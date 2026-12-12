@@ -123,6 +123,8 @@ def test_voice_is_off_by_default_and_uses_muse_spark_1_2():
         ({"voice_mode": "live", "stt_api_key": "  ", "llama_api_key": ""}, "STT_API_KEY"),
         ({"voice_mode": "live", "stt_provider": "disabled", "llama_api_key": "k"}, "STT_PROVIDER"),
         ({"stt_base_url": "http://api.meta.ai/v1"}, "STT_BASE_URL"),
+        ({"stt_provider": "fake"}, "STT_PROVIDER=fake"),
+        ({"voice_mode": "live", "stt_provider": "fake", "llama_api_key": "k"}, "STT_PROVIDER=fake"),
     ],
 )
 def test_unsafe_voice_configuration_is_refused_in_production(over, needle):

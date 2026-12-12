@@ -31,6 +31,8 @@ from app.services.llm import LlmUnavailableError, clean_api_key, content_text, p
 
 log = get_logger("cg.stt")
 MAX_TRANSCRIPT = 1000
+# STT_PROVIDER=fake (development/test only): "brown spots are showing on the leaves"
+FAKE_TRANSCRIPT = "পাতায় বাদামি দাগ দেখা যাচ্ছে"
 _BENGALI = re.compile(r"[ঀ-৿]")
 _LETTER = re.compile(r"[^\W\d_]")
 _FENCE = re.compile(r"^```[a-z]*\s*|\s*```$", re.IGNORECASE)
@@ -94,7 +96,11 @@ class SttService:
     @property
     def configured(self) -> bool:
         s = self.settings
-        return s.voice_mode == "live" and s.stt_provider == "meta" and bool(self.api_key)
+        if s.voice_mode != "live":
+            return False
+        if s.stt_provider == "fake":
+            return not s.is_production
+        return s.stt_provider == "meta" and bool(self.api_key)
 
     async def _within_cap(self) -> bool:
         cap = self.settings.stt_daily_call_cap
@@ -120,6 +126,9 @@ class SttService:
             )
         except AudioError as exc:
             raise SttUnavailableError(f"audio_{exc.reason}") from exc
+        if self.settings.stt_provider == "fake":
+            log.info("stt_call", model="fake", latency_ms=0, seconds=round(info.seconds, 1))
+            return Transcript(FAKE_TRANSCRIPT, 1.0, "fake", 0, info.seconds)
         if not await self._within_cap():
             raise SttUnavailableError("daily_cap")
         body = {

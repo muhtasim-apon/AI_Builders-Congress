@@ -252,3 +252,29 @@ def test_bangla_ratio(text: str, ratio: float) -> None:
 async def test_aclose_closes_the_client() -> None:
     svc = service(never)
     await svc.aclose()
+
+
+# --- STT_PROVIDER=fake (plan.md P8 E2E; development/test only) ------------------------------------
+async def test_fake_provider_returns_the_fixed_transcript_without_any_call() -> None:
+    redis = FakeRedis()
+    svc = service(never, redis=redis, stt_provider="fake", llama_api_key="")
+    assert svc.configured
+    out = await svc.transcribe(AUDIO)
+    assert out.text == stt_module.FAKE_TRANSCRIPT and out.model == "fake"
+    assert out.seconds == pytest.approx(2.0)
+    assert redis.n == 0  # no spend, so no cap use
+
+
+async def test_fake_provider_still_refuses_bad_audio() -> None:
+    svc = service(never, stt_provider="fake")
+    with pytest.raises(SttUnavailableError) as exc:
+        await svc.transcribe(b"RIFF....not a wav")
+    assert exc.value.reason.startswith("audio_")
+
+
+@pytest.mark.parametrize("mode", ["off", "text_only"])
+async def test_fake_provider_is_off_unless_voice_is_live(mode: str) -> None:
+    svc = service(never, stt_provider="fake", voice_mode=mode)
+    assert not svc.configured
+    with pytest.raises(SttUnavailableError):
+        await svc.transcribe(AUDIO)

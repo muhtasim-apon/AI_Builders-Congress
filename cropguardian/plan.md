@@ -463,24 +463,24 @@ Legend: **[existing]** already in the repo · **[new]** to be created · **[chan
 
 **Tasks**
 
-- [ ] Playwright journeys at 360 px, in `bn` and `en`. Chromium runs with `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<clip>`; STT is stubbed in the test environment.
+- [x] Playwright journeys at 360 px, in `bn` and `en`. Chromium runs with `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<clip>`; STT is stubbed in the test environment.
   1. Speech + photo → clarifying question → button answer → advice with citations
   2. Text only, no photo
   3. Offline send → reload → online → exactly one turn
   4. Microphone denied → text path
   5. Escalation → officer card
-- [ ] CSP: zero violations with the production header injected
+- [x] CSP: zero violations with the production header injected
 
 **Verify**
 
-- [ ] `npx playwright test e2e/journeys/voice*.spec.ts`
-- [ ] The full backend and frontend suites
-- [ ] `/security-review` on the diff so far
+- [x] `npx playwright test e2e/journeys/voice*.spec.ts`
+- [x] The full backend and frontend suites
+- [x] `/security-review` on the diff so far
 
 **Done when**
 
-- [ ] All journeys are green on the local stack. **M3: working end-to-end flow by 13 Dec.**
-- [ ] Commit; `PROGRESS.md` line added
+- [x] All journeys are green on the local stack. **M3: working end-to-end flow by 13 Dec.**
+- [x] Commit; `PROGRESS.md` line added
 
 ---
 

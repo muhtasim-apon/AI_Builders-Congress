@@ -77,7 +77,8 @@ class Settings(BaseSettings):
     # off = feature hidden; text_only = typed questions + answers (and text from the phone's own
     # speech recognition); live = also accepts audio (sent to STT_PROVIDER). Off by default.
     voice_mode: Literal["off", "text_only", "live"] = "off"
-    stt_provider: Literal["meta", "disabled"] = "meta"
+    # fake = fixed transcript, no network: local runs and E2E only (refused in staging/production)
+    stt_provider: Literal["meta", "fake", "disabled"] = "meta"
     stt_api_key: str = ""  # empty = reuse LLAMA_API_KEY (same Meta account)
     stt_base_url: str = "https://api.meta.ai/v1"
     stt_model: str = "muse-spark-1.2"  # Meta: audio on muse-spark-1.3 is "not fully supported"
@@ -158,6 +159,8 @@ class Settings(BaseSettings):
             problems.append("SMS_PROVIDER=console prints codes to logs: use disabled")
         if self.sms_provider == "bdbulksms" and not self.sms_api_token.strip():
             problems.append("SMS_API_TOKEN is required when SMS_PROVIDER=bdbulksms")
+        if self.stt_provider == "fake":
+            problems.append("STT_PROVIDER=fake is for local tests only")
         if self.voice_mode == "live" and self.stt_provider != "meta":
             problems.append("VOICE_MODE=live needs STT_PROVIDER=meta (or use text_only)")
         if self.voice_mode == "live" and not (self.stt_api_key or self.llama_api_key).strip():
