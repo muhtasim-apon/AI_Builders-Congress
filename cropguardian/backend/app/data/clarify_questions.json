@@ -1,0 +1,71 @@
+{
+  "version": "clarify-v1",
+  "authorship": "Team-authored, NOT expert-reviewed. Each option restates a visible sign from the BRRI factsheets as summarised in backend/app/ai/prompts/vision_v2.md. Bangla wording to be reviewed by Raisa (plan.md P3).",
+  "questions": [
+    {
+      "id": "spot_shape",
+      "covers": ["brown_spot", "rice_blast"],
+      "text": {
+        "bn": "দাগগুলো কেমন? অনেকগুলো ছোট গোল দাগ, তিলের দানার মতো? নাকি চোখের মতো লম্বাটে দাগ, মাঝখানটা ধূসর বা সাদা?",
+        "en": "What do the spots look like? Many small round spots, like sesame seeds? Or long eye-shaped spots with a grey or white centre?"
+      },
+      "options": [
+        {"id": "small_round", "disease": "brown_spot", "text": {"bn": "ছোট গোল দাগ, তিলের দানার মতো", "en": "Small round spots, like sesame seeds"}},
+        {"id": "eye_shaped_grey", "disease": "rice_blast", "text": {"bn": "চোখের মতো লম্বাটে, মাঝখান ধূসর", "en": "Long and eye-shaped, grey centre"}},
+        {"id": "dont_know", "disease": null, "text": {"bn": "জানি না", "en": "I don't know"}}
+      ]
+    },
+    {
+      "id": "tip_pattern",
+      "covers": ["bacterial_leaf_blight", "leaf_scald"],
+      "text": {
+        "bn": "পাতার আগা বা কিনারা থেকে দাগটা কেমন করে বাড়ছে? ভেজা ভেজা লম্বা দাগ হয়ে হলুদ হয়ে যাচ্ছে? নাকি ঢেউয়ের মতো হালকা আর গাঢ় বাদামি দাগ পরপর?",
+        "en": "How is the mark spreading from the leaf tip or edge? Long water-soaked streaks turning yellow? Or wave-like bands of light and dark brown, one after another?"
+      },
+      "options": [
+        {"id": "wet_yellow_streak", "disease": "bacterial_leaf_blight", "text": {"bn": "ভেজা ভেজা লম্বা দাগ, পরে হলুদ", "en": "Water-soaked streaks, then yellow"}},
+        {"id": "wavy_bands", "disease": "leaf_scald", "text": {"bn": "ঢেউয়ের মতো হালকা-গাঢ় বাদামি দাগ", "en": "Wave-like light and dark brown bands"}},
+        {"id": "dont_know", "disease": null, "text": {"bn": "জানি না", "en": "I don't know"}}
+      ]
+    },
+    {
+      "id": "sheath_position",
+      "covers": ["sheath_blight", "sheath_rot"],
+      "text": {
+        "bn": "দাগটা গাছের কোথায়? গাছের নিচের দিকের খোলে? নাকি একদম উপরের পাতার (ডিগ পাতার) খোলে, যেখান থেকে শীষ বের হয়?",
+        "en": "Where on the plant is the mark? On the sheath near the bottom of the plant? Or on the sheath of the top (flag) leaf, where the panicle comes out?"
+      },
+      "options": [
+        {"id": "lower_sheath", "disease": "sheath_blight", "text": {"bn": "নিচের দিকের খোলে", "en": "On the lower sheath"}},
+        {"id": "flag_leaf_sheath", "disease": "sheath_rot", "text": {"bn": "উপরের ডিগ পাতার খোলে", "en": "On the top flag-leaf sheath"}},
+        {"id": "dont_know", "disease": null, "text": {"bn": "জানি না", "en": "I don't know"}}
+      ]
+    },
+    {
+      "id": "plant_height",
+      "covers": ["bacterial_leaf_blight", "tungro"],
+      "text": {
+        "bn": "গাছগুলো কি খাটো হয়ে গেছে আর কুশি কম, পাতা আগা থেকে হলুদ বা কমলা? নাকি গাছ স্বাভাবিক উঁচু, কিন্তু পাতার কিনারা ধরে লম্বা হলুদ দাগ?",
+        "en": "Have the plants become short with few tillers, leaves yellow or orange from the tip? Or are the plants normal height but with long yellow streaks along the leaf edges?"
+      },
+      "options": [
+        {"id": "short_few_tillers", "disease": "tungro", "text": {"bn": "গাছ খাটো, কুশি কম", "en": "Short plants, few tillers"}},
+        {"id": "normal_height_edge_streak", "disease": "bacterial_leaf_blight", "text": {"bn": "গাছ স্বাভাবিক, কিনারায় হলুদ দাগ", "en": "Normal height, yellow streaks on the edges"}},
+        {"id": "dont_know", "disease": null, "text": {"bn": "জানি না", "en": "I don't know"}}
+      ]
+    },
+    {
+      "id": "tall_or_twisted",
+      "covers": ["bakanae", "ufra"],
+      "text": {
+        "bn": "গাছ কি অন্যগুলোর চেয়ে অস্বাভাবিক লম্বা আর ফ্যাকাশে সবুজ? নাকি নতুন পাতা বা শীষ মোচড়ানো, খোলের ভিতরে আটকে আছে?",
+        "en": "Are the plants unusually taller than the others and pale green? Or are new leaves or panicles twisted and stuck inside the sheath?"
+      },
+      "options": [
+        {"id": "tall_pale", "disease": "bakanae", "text": {"bn": "অস্বাভাবিক লম্বা, ফ্যাকাশে", "en": "Unusually tall and pale"}},
+        {"id": "twisted_stuck", "disease": "ufra", "text": {"bn": "পাতা বা শীষ মোচড়ানো, আটকে আছে", "en": "Leaves or panicle twisted, stuck"}},
+        {"id": "dont_know", "disease": null, "text": {"bn": "জানি না", "en": "I don't know"}}
+      ]
+    }
+  ]
+}

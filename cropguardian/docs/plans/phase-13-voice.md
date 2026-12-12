@@ -249,9 +249,20 @@ Legend: **[existing]** already in the repo · **[new]** to be created · **[chan
 
 **Done when**
 
-- [ ] 100% branch coverage on `voice_policy.py`
-- [ ] Layer checks pass
-- [ ] You have approved the question-bank wording (or flagged lines are fixed)
+- [x] 100% branch coverage on `voice_policy.py`
+- [x] Layer checks pass
+- [ ] You have approved the question-bank wording (or flagged lines are fixed). **Waiting on Raisa.**
+
+**P3 status (Sat 12 Dec, ~23:30): DONE except the Bangla wording review.**
+
+- [x] `backend/app/domain/voice_policy.py` (pure): `risk_reason`, `asks_for_human`, `scrub`, `parse_bank`, `make_state`, `pick_question`, `next_action`
+- [x] `backend/app/data/clarify_questions.json`: 5 questions; every option restates a BRRI sign from `vision_v2.md`; together they cover all 9 knowledge-base diseases; each has a "জানি না" *("I don't know")* option
+- [x] Risk words only match whole words where needed: "বিষয়" *("topic")* does not trigger "বিষ" *("poison")*. Unicode NFC/NFD forms are handled.
+- [x] Scrubbing masks phone numbers in Bangla digits, Latin digits, or 7+ spoken digit words, plus e-mails and self-introduced names. Doses such as "৫ কেজি" *("5 kg")* are kept.
+- [x] `area_alerts` added to the allowed `voice_turns.action` values in migration 0005 (not yet applied anywhere; Supabase SQL regenerated). A test keeps the DB list and the policy list identical (D-045).
+- [x] Tests: 73 unit tests (`tests/unit/test_voice_policy.py`), including property tests (Hypothesis) that the policy never raises and never asks beyond the budget. **100% statement and branch coverage.** Two planted bugs were both caught.
+- [x] Full backend suite: 954 passed, 1 skipped (Windows-only), 1 failed: `test_staff_forced_totp_setup_replay_and_recovery`, which passed 3/3 when rerun alone. No authentication code changed, so this is a pre-existing time-based flaky test.
+- [x] ruff, ruff format, mypy, `check_layers`, `check_forbidden`, `check_honesty`, `check_rls` all pass
 
 ---
 

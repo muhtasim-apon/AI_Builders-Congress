@@ -182,6 +182,34 @@ def test_only_system_updates_but_farmer_deletes_own_with_cascade(api):
         assert cur.fetchone()[0] == 1
 
 
+@pytest.mark.parametrize(
+    "action", ["ask", "advise", "not_sure", "escalate", "out_of_scope", "area_alerts"]
+)
+def test_every_policy_action_is_storable(api, action):
+    from app.domain.voice_policy import ACTIONS
+
+    assert action in ACTIONS  # the DB CHECK and the policy must list the same actions
+    with api.cursor() as cur:
+        system(cur)
+        a = make_user(cur)
+        turn = add_turn(cur, add_conv(cur, a), a)
+        cur.execute("UPDATE voice_turns SET status='done', action=%s WHERE id=%s", (action, turn))
+        assert cur.rowcount == 1
+
+
+def test_db_and_policy_list_the_same_actions():
+    from app.domain.voice_policy import ACTIONS
+
+    with psycopg.connect(OWNER) as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conrelid='voice_turns'::regclass AND pg_get_constraintdef(oid) LIKE '%action%'"
+        )
+        definition = " ".join(r[0] for r in cur.fetchall())
+    for action in ACTIONS:
+        assert f"'{action}'" in definition
+
+
 def test_system_can_update_turn_state(api):
     with api.cursor() as cur:
         system(cur)
