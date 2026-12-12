@@ -407,35 +407,55 @@ Legend: **[existing]** already in the repo · **[new]** to be created · **[chan
 
 **Tasks**
 
-- [ ] Lazy routes `/app/ask`, `/app/ask/:id` → `frontend/src/app/pages/voice.tsx` (separate chunk)
-- [ ] `frontend/src/features/voice/recorder.ts`: `MediaRecorder`, MIME detection from the P1 results, 60 s timer
-- [ ] `frontend/src/features/voice/api.ts`: create turn, poll every 2 s, stop on done/failed
-- [ ] Consent screen; microphone-denied path (text box + answer buttons)
-- [ ] Transcript confirmation ("আপনি বলেছেন…" *"You said…"*)
-- [ ] Clarifying question as buttons + mic
-- [ ] Advice card reusing the scan result's advice rendering + `useSpeech()` read-aloud
-- [ ] `frontend/src/lib/outbox.ts`: voice item type; resend with the same Idempotency-Key
-- [ ] `OfficerHelpCard`:
+- [x] Lazy routes `/app/ask`, `/app/ask/:id` → `frontend/src/app/pages/voice.tsx` (separate chunk)
+- [x] `frontend/src/features/voice/recorder.ts`: `MediaRecorder`, MIME detection from the P1 results, 60 s timer
+- [x] `frontend/src/features/voice/api.ts`: create turn, poll every 2 s, stop on done/failed
+- [x] Consent screen; microphone-denied path (text box + answer buttons)
+- [x] Transcript confirmation ("আপনি বলেছেন…" *"You said…"*)
+- [x] Clarifying question as buttons + mic
+- [x] Advice card reusing the scan result's advice rendering + `useSpeech()` read-aloud
+- [x] `frontend/src/lib/outbox.ts`: voice item type; resend with the same Idempotency-Key
+- [x] `OfficerHelpCard`:
   - `tel:` button (only if D5 is verified)
   - office guidance
   - "সারাংশ শেয়ার করুন" *("Share summary")*: preview first, then the Web Share API
-- [ ] Entry buttons in `frontend/src/app/pages/farmer.tsx`: home + result page
-- [ ] All strings in `frontend/src/i18n/bn.json` first, then `en.json`
-- [ ] "Delete all" in the conversation view
+- [x] Entry buttons in `frontend/src/app/pages/farmer.tsx`: home + result page
+- [x] All strings in `frontend/src/i18n/bn.json` first, then `en.json`
+- [x] "Delete all" in the conversation view
 
 **Verify**
 
-- [ ] `npm test` (component tests for every state: recording, sending, queued, polling, question, advice, error, mic denied)
-- [ ] `npm run lint`, typecheck, `check_i18n.py`
-- [ ] Bundle budget (`check-budgets.mjs`)
-- [ ] axe
+- [x] `npm test` (component tests for every state: recording, sending, queued, polling, question, advice, error, mic denied)
+- [x] `npm run lint`, typecheck, `check_i18n.py`
+- [x] Bundle budget (`check-budgets.mjs`)
+- [x] axe
 
 **Done when**
 
-- [ ] All green
-- [ ] Farmer bundle ≤ 170 KB
-- [ ] axe shows 0 serious/critical issues
-- [ ] A manual run in desktop Chrome against the local API works
+- [x] All green
+- [x] Farmer bundle ≤ 170 KB
+- [x] axe shows 0 serious/critical issues
+- [x] A manual run in desktop Chrome against the local API works
+
+**P7 status (Sat 12 Dec): DONE.** Design choices in D-048.
+
+- [x] Route `/app/ask/:id?` → `frontend/src/app/pages/voice.tsx`, its own chunk (59.3 KB of the 120 KB route budget). One route with an optional id, and the page transition keys all `/app/ask/…` paths alike, so the page stays mounted when a new conversation gets its id (otherwise the turn being polled was lost).
+- [x] `features/voice/recorder.ts`: `MediaRecorder` (webm/opus or mp4, whatever the phone has), then decode + resample to 16 kHz mono WAV on the phone (`features/voice/wav.ts`), stops itself at `max_seconds` from the server. Errors map to denied / no device / unsupported / too short.
+- [x] `features/voice/browserStt.ts`: Chrome speech recognition (bn-BD) only when the server has no STT (`text_only`); needs the same consent; sent as `stt=browser`.
+- [x] `features/voice/api.ts`: config, consent, conversations, turns, help; `useTurnPoll` polls every 2 s and stops on done/failed.
+- [x] Consent sheet shows the server's `voice-v1` text; "I agree" starts the recording straight away, "Not now" moves focus to the text box. Mic denied / unsupported → plain message + text box.
+- [x] "আপনি বলেছেন / লিখেছেন / আপনার উত্তর" for each turn, plus "ভুল শুনেছে? আবার বলুন" after audio.
+- [x] Bank question as big option buttons (and the mic stays available); advice reuses the scan result's advice card, sources and read-aloud, moved to `features/scans/AdviceViews.tsx` (scan page unchanged).
+- [x] Not sure, escalate (risk reason in plain words; `health_emergency` says "go to the nearest hospital now" with **no number**), out of scope, area alerts, failed turn: each its own card.
+- [x] `OfficerHelpCard`: `tel:` buttons only for numbers the server marks verified (none yet, D5); office guidance; "সারাংশ শেয়ার করুন" opens a preview first (disease + advice steps only, never the farmer's words or phone), then the Web Share API or copy.
+- [x] Offline: the turn waits in a separate IndexedDB store (`cg-voice-outbox`, same Idempotency-Key, max 20), sent when back online; "Delete all" clears it too.
+- [x] Entry buttons: farmer home ("কথা বলে প্রশ্ন করুন") and the scan result ("এই ফলাফল নিয়ে প্রশ্ন করুন" → `/app/ask?scan=<id>`).
+- [x] 88 new strings in `bn.json` first, then `en.json`; Bangla numerals for seconds/days/counts. `check_i18n`: 556 keys, identical.
+- [x] Backend: the turn view now includes `answer_option_id` (the farmer's own choice), so the page can show "your answer".
+- [x] Tests: `voice.test.tsx` 13 page tests (typed → question → answer → advice; polling; consent; recording; mic denied; no mic; STT unavailable; escalation + share preview; verified number → call button; offline; voice off; delete all; failed turn), 3 with axe (0 violations), plus `wav.test.ts` and `recorder.test.ts` (11). Full frontend suite 295/295 with 2 workers; with all workers the shared machine (other apps running) makes timing tests in `auth`/`guards`/`voice` fail at random, and they pass when rerun. `tokens.test.ts` still fails on the CRLF checkout (known since P0).
+- [x] `eslint --max-warnings 0`, typecheck, build, CSP check, budgets: initial JS 161.2 / 170 KB.
+- [x] Manual run (headless Chromium 360×740 against the local API + test DB, `VOICE_MODE=text_only`): sign-in, home entry, consent sheet, typed question → not sure, risk words → escalation with office guidance and no phone link, share preview without the farmer's words, delete all → home. Only console message: an existing React prop warning from the landing page.
+- [ ] Real phone with a real microphone and Meta STT: P10 (needs the key and phones).
 
 ---
 

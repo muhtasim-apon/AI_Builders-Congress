@@ -19,7 +19,10 @@ export function AnimatedOutlet({
   const location = useLocation()
   const outlet = useOutlet()
   const section = location.pathname.split('/')[1] || 'root'
-  const key = depth === 'section' ? section : location.pathname
+  // A voice conversation gets its id in the URL after the first question: same page, so the same
+  // key, otherwise the remount would drop the turn being polled.
+  const page = location.pathname.replace(/^\/app\/ask\/.*$/, '/app/ask')
+  const key = depth === 'section' ? section : page
   // The farmer app has a fixed bottom bar: a transformed ancestor would move it mid-animation, so
   // entering it fades at section level and the 3D swing happens inside it (page level).
   const cls = depth === 'section' && section === 'app' ? 'cg-fade-only' : 'cg-page-in'

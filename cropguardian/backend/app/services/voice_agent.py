@@ -413,6 +413,7 @@ class VoiceAgent:
             "conversation_id": str(row["conversation_id"]),
             "status": row["status"],
             "input_kind": row["input_kind"],
+            "answer_option_id": row.get("answer_option_id"),
             "transcript": self._transcript(row.get("transcript_enc")),
             "action": row.get("action"),
             "reply": reply or None,
