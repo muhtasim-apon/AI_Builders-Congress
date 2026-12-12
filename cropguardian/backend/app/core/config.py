@@ -73,6 +73,21 @@ class Settings(BaseSettings):
     llm_daily_budget_usd: float = Field(default=2.0, ge=0)
     advice_mode: Literal["live", "static"] = "live"
 
+    # --- voice agent (plan.md, DECISIONS D-043) -------------------------------------------------
+    # off = feature hidden; text_only = typed questions + answers (and text from the phone's own
+    # speech recognition); live = also accepts audio (sent to STT_PROVIDER). Off by default.
+    voice_mode: Literal["off", "text_only", "live"] = "off"
+    stt_provider: Literal["meta", "disabled"] = "meta"
+    stt_api_key: str = ""  # empty = reuse LLAMA_API_KEY (same Meta account)
+    stt_base_url: str = "https://api.meta.ai/v1"
+    stt_model: str = "muse-spark-1.2"  # Meta: audio on muse-spark-1.3 is "not fully supported"
+    stt_language: str = "bn-BD"
+    stt_timeout_s: float = Field(default=20.0, ge=2, le=60)
+    stt_daily_call_cap: int = Field(default=300, ge=0, le=20_000)
+    voice_max_seconds: int = Field(default=30, ge=5, le=60)
+    voice_max_audio_kb: int = Field(default=1024, ge=64, le=2048)  # 30 s of 16 kHz WAV ~ 960 KB
+    voice_retention_days: int = Field(default=30, ge=1, le=90)
+
     # --- outbound allow-list (spec 16.7 / 17.3) -----------------------------------------------
     outbound_allowlist: list[str] = Field(
         default_factory=lambda: ["api.meta.ai", "api.open-meteo.com", "api.bdbulksms.net"]
@@ -143,6 +158,12 @@ class Settings(BaseSettings):
             problems.append("SMS_PROVIDER=console prints codes to logs: use disabled")
         if self.sms_provider == "bdbulksms" and not self.sms_api_token.strip():
             problems.append("SMS_API_TOKEN is required when SMS_PROVIDER=bdbulksms")
+        if self.voice_mode == "live" and self.stt_provider != "meta":
+            problems.append("VOICE_MODE=live needs STT_PROVIDER=meta (or use text_only)")
+        if self.voice_mode == "live" and not (self.stt_api_key or self.llama_api_key).strip():
+            problems.append("VOICE_MODE=live needs STT_API_KEY or LLAMA_API_KEY")
+        if not self.stt_base_url.startswith("https://"):
+            problems.append("STT_BASE_URL must be https")
         if self.email_provider == "console":
             problems.append("EMAIL_PROVIDER=console prints links to logs: use disabled")
         if problems:

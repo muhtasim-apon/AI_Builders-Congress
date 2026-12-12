@@ -270,26 +270,37 @@ Legend: **[existing]** already in the repo · **[new]** to be created · **[chan
 
 **Tasks**
 
-- [ ] `backend/app/services/stt.py` → `SttService`, built on:
+- [x] `backend/app/services/stt.py` → `SttService`, built on:
   - `AllowListedClient`
   - circuit breaker
   - 1 retry on timeout/429/5xx
   - daily cap in Redis that fails closed
   - (or the browser-STT path from D1, where the client sends text plus `stt=browser`)
-- [ ] `backend/app/services/llm.py`: `intent()` method
-- [ ] `backend/app/ai/prompts/intent_v1.md`. The name must have no inner underscore: `prompt()` validates `[a-z]+_v\d+`.
-- [ ] `backend/app/ai/prompts/advice_v2.md`: the scrubbed farmer question goes inside `<farmer_question>` as data
-- [ ] `backend/app/core/config.py`: the new settings (Appendix C); production refuses to start if `VOICE_MODE=live` without a key
-- [ ] Unit tests with fake HTTP: timeout, 429, 5xx, cap reached, Redis down, non-allow-listed host, an intent `question_id` outside the allowed list
+- [x] `backend/app/services/llm.py`: `intent()` method
+- [x] `backend/app/ai/prompts/intent_v1.md`. The name must have no inner underscore: `prompt()` validates `[a-z]+_v\d+`.
+- [x] `backend/app/ai/prompts/advice_v2.md`: the scrubbed farmer question goes inside `<farmer_question>` as data
+- [x] `backend/app/core/config.py`: the new settings (Appendix C); production refuses to start if `VOICE_MODE=live` without a key
+- [x] Unit tests with fake HTTP: timeout, 429, 5xx, cap reached, Redis down, non-allow-listed host, an intent `question_id` outside the allowed list
 
 **Verify**
 
-- [ ] `pytest backend/tests/unit/test_stt_service.py test_llm_intent.py test_config.py`
+- [x] `pytest backend/tests/unit/test_stt_service.py test_llm_intent.py test_config.py`
 
 **Done when**
 
-- [ ] All failure-mode tests pass
-- [ ] The config test proves the fail-closed start
+- [x] All failure-mode tests pass
+- [x] The config test proves the fail-closed start
+
+**P4 status (Sat 12 Dec): DONE.** D-043 approved by Raisa; provider Meta `muse-spark-1.2` (D1).
+
+- [x] `backend/app/domain/audio.py` (pure): checks the WAV header itself. Only mono 16-bit PCM, 8–48 kHz, 0.3 s up to `VOICE_MAX_SECONDS` (30 s), at most `VOICE_MAX_AUDIO_KB` (1 MB). Renamed MP3/WebM, float WAV, stereo and cut-off files are refused with a short reason code **before** any network call or budget spend. The phone converts to 16 kHz WAV (P7).
+- [x] `backend/app/services/stt.py` → `SttService.transcribe()`: Meta chat completions with an `input_audio` WAV part, `AllowListedClient` + breaker, 1 retry on timeout/429/5xx, its own daily cap `cg:stt_calls:<date>` that fails closed (no Redis, Redis error, cap 0). Empty or fenced replies become `empty_transcript`, not an empty question. A `bangla_ratio` (share of Bengali letters) is returned so P5 can treat a non-Bangla transcript as misheard. Logs carry only model, latency, seconds, empty, ratio and a reason code; a test proves the transcript and key never appear.
+- [x] `backend/app/services/llm.py`: the retry loop is now a shared `post_chat()` (no behaviour change; old tests green); `intent()` (prompt `intent_v1`, farmer words inside `<farmer_words>` as data, angle brackets removed, 1000-char cap); `advice(..., question=)` switches to `advice_v2` with `<farmer_question>`. Without a question, advice is unchanged (`advice_v1`).
+- [x] `backend/app/core/config.py`: `VOICE_MODE` (`off` default / `text_only` / `live`), `STT_*`, `VOICE_MAX_SECONDS`, `VOICE_MAX_AUDIO_KB`, `VOICE_RETENTION_DAYS`, all bounded. Production refuses to start with `VOICE_MODE=live` and no key, a disabled provider, or a non-https `STT_BASE_URL`.
+- [x] The LLM's suggested `question_id` is never used: the policy picks questions from the bank only (P3). P5 adds an orchestrator test that an out-of-list id has no effect.
+- [x] Tests: `test_audio.py`, `test_stt_service.py`, `test_llm_intent.py`, voice cases in `test_config.py`. `audio.py` and `stt.py`: 100% statement and branch coverage. Full backend suite: 1028 passed, 1 skipped (Windows-only), 0 failed.
+- [x] ruff, ruff format, mypy (project config; plus strict on the 4 changed modules), `check_layers`, `check_forbidden`, `check_honesty`, `check_rls` all pass
+- [ ] Real Bangla clips through Meta: still waiting on the P1 phone test and a local key
 
 ---
 

@@ -37,6 +37,8 @@ from app.core.logging import get_logger
 PROMPT_DIR = Path(__file__).resolve().parent.parent / "ai" / "prompts"
 VISION_PROMPT_VERSION = "vision_v2"  # v2 adds BRRI visual signs per label (D-041)
 ADVICE_PROMPT_VERSION = "advice_v1"
+ADVICE_QUESTION_PROMPT_VERSION = "advice_v2"  # voice agent: also sees the farmer's question
+INTENT_PROMPT_VERSION = "intent_v1"
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 log = get_logger("cg.llm")
 
@@ -99,6 +101,51 @@ def _content_text(payload: Any) -> str:
     return ""
 
 
+async def post_chat(
+    client: AllowListedClient, base_url: str, api_key: str, body: dict[str, Any]
+) -> dict[str, Any]:
+    """POST one OpenAI-compatible chat completion: ONE retry on timeout / 429 / 5xx, and one retry
+    without `response_format` if the endpoint rejects it. Raises LlmUnavailableError otherwise.
+    Shared by the LLM and the speech-to-text service (same Meta endpoint)."""
+    url = base_url.rstrip("/") + "/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    last = "unknown"
+    for attempt in range(2):  # one retry
+        try:
+            response = await client.request("POST", url, headers=headers, json=body)
+        except (OutboundBlockedError, CircuitOpenError) as exc:
+            raise LlmUnavailableError(type(exc).__name__) from exc
+        except HTTPError as exc:
+            last = type(exc).__name__
+            continue
+        if response.status_code == 400 and "response_format" in body and attempt == 0:
+            body = {k: v for k, v in body.items() if k != "response_format"}
+            last = "http_400_response_format"
+            continue
+        if response.status_code in (429, 500, 502, 503, 504):
+            last = f"http_{response.status_code}"
+            continue
+        if response.status_code != 200:
+            raise LlmUnavailableError(f"http_{response.status_code}")
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise LlmUnavailableError("non_json_body") from exc
+        if not isinstance(payload, dict):
+            raise LlmUnavailableError("non_object_body")
+        return payload
+    raise LlmUnavailableError(last)
+
+
+def content_text(payload: Any) -> str:
+    """Public alias: the text of a chat-completion payload (used by the STT service)."""
+    return _content_text(payload)
+
+
 @dataclass(frozen=True)
 class LlmReply:
     data: dict[str, Any] | None
@@ -144,38 +191,7 @@ class LlamaService:
         return count <= cap
 
     async def _post(self, body: dict[str, Any]) -> dict[str, Any]:
-        url = self.settings.llm_base_url.rstrip("/") + "/chat/completions"
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        }
-        last = "unknown"
-        for attempt in range(2):  # one retry
-            try:
-                response = await self.client.request("POST", url, headers=headers, json=body)
-            except (OutboundBlockedError, CircuitOpenError) as exc:
-                raise LlmUnavailableError(type(exc).__name__) from exc
-            except HTTPError as exc:
-                last = type(exc).__name__
-                continue
-            if response.status_code == 400 and "response_format" in body and attempt == 0:
-                body = {k: v for k, v in body.items() if k != "response_format"}
-                last = "http_400_response_format"
-                continue
-            if response.status_code in (429, 500, 502, 503, 504):
-                last = f"http_{response.status_code}"
-                continue
-            if response.status_code != 200:
-                raise LlmUnavailableError(f"http_{response.status_code}")
-            try:
-                payload = response.json()
-            except ValueError as exc:
-                raise LlmUnavailableError("non_json_body") from exc
-            if not isinstance(payload, dict):
-                raise LlmUnavailableError("non_object_body")
-            return payload
-        raise LlmUnavailableError(last)
+        return await post_chat(self.client, self.settings.llm_base_url, self.api_key, body)
 
     async def _complete(
         self, messages: list[dict[str, Any]], *, max_tokens: int, kind: str
@@ -226,16 +242,49 @@ class LlamaService:
         ]
         return await self._complete(messages, max_tokens=1_000, kind="vision")
 
-    async def advice(self, disease_bn: str, sources: list[tuple[str, str]]) -> LlmReply:
+    async def advice(
+        self, disease_bn: str, sources: list[tuple[str, str]], question: str | None = None
+    ) -> LlmReply:
+        """`question` (already scrubbed; voice agent only) switches to the question-aware prompt."""
         passages = "\n".join(
             f'<source id="{cid}">{_strip_tags(text)}</source>' for cid, text in sources
         )
-        user = f"রোগ: {_strip_tags(disease_bn)}\n\n{passages}\n\nএখন শুধু JSON অবজেক্টটি লিখুন।"
+        asked = ""
+        if question:
+            asked = f"<farmer_question>{_strip_tags(question)[:1000]}</farmer_question>\n\n"
+        user = (
+            f"রোগ: {_strip_tags(disease_bn)}\n\n{asked}{passages}\n\n" "এখন শুধু JSON অবজেক্টটি লিখুন।"
+        )
+        version = ADVICE_QUESTION_PROMPT_VERSION if question else ADVICE_PROMPT_VERSION
         messages = [
-            {"role": "system", "content": prompt(ADVICE_PROMPT_VERSION)},
+            {"role": "system", "content": prompt(version)},
             {"role": "user", "content": user},
         ]
         return await self._complete(messages, max_tokens=2_000, kind="advice")
+
+    async def intent(
+        self,
+        transcript: str,
+        *,
+        diseases: dict[str, str],
+        question_ids: list[str],
+        photo_label: str | None,
+    ) -> LlmReply:
+        """Read what the farmer means. `transcript` must already be scrubbed (voice_policy.scrub).
+        The reply is only a SUGGESTION: voice_policy.make_state sanitises it."""
+        labels = "\n".join(f"- {code}: {name}" for code, name in sorted(diseases.items()))
+        user = (
+            f"Allowed disease labels:\n{labels}\n\n"
+            f"Allowed question ids: {', '.join(sorted(question_ids)) or '(none)'}\n"
+            f"Photo result: {_strip_tags(photo_label or 'no photo')}\n\n"
+            f"<farmer_words>{_strip_tags(transcript)[:1000]}</farmer_words>\n\n"
+            "Reply with the JSON object only."
+        )
+        messages = [
+            {"role": "system", "content": prompt(INTENT_PROMPT_VERSION)},
+            {"role": "user", "content": user},
+        ]
+        return await self._complete(messages, max_tokens=400, kind="intent")
 
     async def aclose(self) -> None:
         await self.client.aclose()
