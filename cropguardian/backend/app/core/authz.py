@@ -88,6 +88,8 @@ POLICIES: dict[str, Policy] = {
     "auth:recovery_codes": Policy(frozenset({"reviewer", "admin"}), step_up=True, allow_demo=False),
     "scans:create": Policy(frozenset({"farmer"}), owner_only=True),
     "scans:read": Policy(frozenset({"farmer"}), owner_only=True),
+    # voice agent: farmers only; no staff branch (staff never read conversations, D-044)
+    "voice:use": Policy(frozenset({"farmer"}), owner_only=True),
     "alerts:read": Policy(frozenset({"farmer", "reviewer", "admin"})),
     "scans:stats": Policy(frozenset({"reviewer", "admin"})),  # counts only, tenant-scoped by RLS
     # Approving an outbreak alert is the one action that reaches farmers: real staff need a fresh

@@ -308,14 +308,14 @@ Legend: **[existing]** already in the repo · **[new]** to be created · **[chan
 
 **Tasks**
 
-- [ ] `backend/app/services/scans.py`: extract the diagnosis step into a reusable method (no behaviour change; existing tests stay green)
-- [ ] `backend/app/services/voice_agent.py`, the pipeline from Appendix C:
+- [x] `backend/app/services/scans.py`: extract the diagnosis step into a reusable method (no behaviour change; existing tests stay green)
+- [x] `backend/app/services/voice_agent.py`, the pipeline from Appendix C:
   - STT → scrub → (photo: `ScanService`) → intent → `next_action` → `kb_search` → advice → `advice_validator` → static card fallback
-- [ ] Transcript stored encrypted (`transcript_enc`), reusing the helper behind `push_subscriptions.endpoint_enc`
-- [ ] `backend/app/jobs/worker.py`:
+- [x] Transcript stored encrypted (`transcript_enc`), reusing the helper behind `push_subscriptions.endpoint_enc`
+- [x] `backend/app/jobs/worker.py`:
   - `voice_turn` job with `job_id = turn_id`
   - daily `purge_voice` cron (deletes rows older than `VOICE_RETENTION_DAYS`)
-- [ ] Service tests with fake STT/LLM:
+- [x] Service tests with fake STT/LLM:
   - clarify path
   - advise path
   - 2× not_sure → escalate
@@ -325,14 +325,30 @@ Legend: **[existing]** already in the repo · **[new]** to be created · **[chan
 
 **Verify**
 
-- [ ] `pytest backend/tests/unit/test_voice_agent.py backend/tests/integration/test_voice_jobs.py`
-- [ ] The full suite
+- [x] `pytest backend/tests/unit/test_voice_agent.py backend/tests/integration/test_voice_jobs.py`
+- [x] The full suite
 
 **Done when**
 
-- [ ] Every path above is tested and green
-- [ ] Purge deletes only expired rows
-- [ ] Existing scan tests are unchanged and green
+- [x] Every path above is tested and green
+- [x] Purge deletes only expired rows
+- [x] Existing scan tests are unchanged and green
+
+**P5 status (Sat 12 Dec): DONE.** Design choices in D-046.
+
+- [x] `backend/app/services/scans.py`: `diagnose()` extracted from `create()`; `make_advice(disease, question=None)` re-ranks with the farmer's words and uses `advice_v2` only when there is a question. All existing scan tests unchanged and green.
+- [x] `backend/app/services/voice_agent.py` → `VoiceAgent`:
+  - request half `submit_turn`: input checks → voice consent for audio **and** browser speech (403 otherwise, before any audio moves) → STT in memory → Bangla check (`not_understood` below 50% Bengali letters) → scrub → encrypt (`security.encrypt`, purpose `voice_transcript`) → `queued` row. Only scrubbed text is ever stored or shown to the LLM.
+  - job half `process_turn`: claim `queued → processing` once → photo result (the conversation's scan on the first turn, or the turn's own scan) → intent (skipped for button answers, risk words and "talk to a person") → `next_action` → advice / bank question / approved alerts → `done`. Any unexpected error marks the turn `failed / internal`; it never raises to arq.
+  - a button answer always answers the conversation's most recent question
+  - `create_conversation` (own scan only), `get_turn` (RLS: other farmers get 404), `purge`
+- [x] `backend/app/jobs/worker.py`: `voice_turn` (job id `voice_turn:<turn id>`, `max_tries=1`), daily `purge_voice` at 03:00 Dhaka behind the cron lock; `enqueue_voice_turn` sends only the id. The in-process worker shares the API's services; the separate worker container builds its own.
+- [x] `purge` deletes expired conversations (turns cascade) and marks turns stuck in `queued`/`processing` for 10+ minutes as `failed / stuck`, so the phone stops polling.
+- [x] Migration `0006_voice_area_alerts.py` + `infra/supabase/0006_voice_area_alerts.sql`: `main` already has `0005` (PR #57), so the P3 `area_alerts` change moved out of `0005` into its own migration. Up, down (with an `area_alerts` row) and up pass; the SQL file works once on a 0005 database and is refused on a second run. P11's officer migration becomes `0007`.
+- [x] `core/authz.py`: `voice:use` (farmers only, no staff).
+- [x] Tests: 35 unit (`tests/unit/test_voice_agent.py`) + 22 integration (`tests/integration/test_voice_jobs.py`): clarify, advise (photo / answer / words), healthy, 2× not_sure → escalate, LLM down, validator failure → static card, non-rice → out_of_scope, out-of-list question id ignored, area alerts (approved + own division + own tenant only), RT1–RT8, consent, STT failures store nothing, cross-farmer access, staff refused, expiry, purge, worker functions. `voice_agent.py` 96% branch coverage (uncovered: the concurrent-duplicate race path copied from `scans.py`). Three planted bugs were all caught.
+- [x] Full backend suite: 1085 passed, 1 skipped (Windows-only), 0 failed. ruff, ruff format, mypy (project config; strict on `voice_agent.py`), `check_layers`, `check_forbidden`, `check_honesty`, `check_rls` all pass.
+- [ ] RT4 needs a reviewed emergency line in `bn.json` (P7). The emergency number must be sourced first, like D5. The backend returns reason `health_emergency`.
 
 ---
 
@@ -438,7 +454,7 @@ Legend: **[existing]** already in the repo · **[new]** to be created · **[chan
 **Tasks** (needs the owner, D8)
 
 - [ ] Push `raisa/voice-agent`; open a PR with the scope + D-043; CI green; owner merges
-- [ ] Owner runs `infra/supabase/0005_voice.sql` in the Supabase SQL Editor; I verify read-only (tables, RLS, policies)
+- [ ] Owner runs `infra/supabase/0005_voice.sql`, then `infra/supabase/0006_voice_area_alerts.sql`, in the Supabase SQL Editor; I verify read-only (tables, RLS, policies, the `area_alerts` action)
 - [ ] Render env vars: `VOICE_MODE=live` (demo tenant first), STT key, caps
 - [ ] Vercel: new `Permissions-Policy` header deployed
 - [ ] Smoke test: `/health`, then the demo farmer journey from a laptop
@@ -475,7 +491,7 @@ Scope depends on D4/D6. Real officers only if verified; otherwise **one labelled
 
 **Tasks**
 
-- [ ] Migration `0006_officer_help.py` + `infra/supabase/0006_officer_help.sql`:
+- [ ] Migration `0007_officer_help.py` + `infra/supabase/0007_officer_help.sql` (0006 is taken by the `area_alerts` action, D-046):
   - roles `OFFICER` / `DEMO_OFFICER`
   - `officer_keys` (public key JWK, fingerprint, `verified_by`, `verified_at`)
   - `help_requests` (farmer, officer, region/upazila, status `sent|seen|closed`, ciphertext, ephemeral public key, `expires_at`)
@@ -514,7 +530,7 @@ Scope depends on D4/D6. Real officers only if verified; otherwise **one labelled
 
 **Tasks**
 
-- [ ] Owner merges and applies `0006` SQL; deploy
+- [ ] Owner merges and applies `0007` SQL; deploy
 - [ ] Run **all** §5 tests (A–F) on real phones against the hosted URL
 
 **Done when**
@@ -760,11 +776,12 @@ Vercel  /api/* rewrite                                                        [e
       │ HTTPS
 Render API (FastAPI)
   POST /api/v1/voice/conversations/{id}/turns → 202 {turn_id}                 [new]
-     checks: auth + CSRF, MIME/magic bytes, ≤60 s / ≤1 MB, rate limit, consent
-  arq job: voice_turn(turn_id)  (arq job_id = turn_id, so no duplicate runs)  [new]
-     1. SttService.transcribe(audio) ──TLS──► STT provider                    [new]
+     checks: auth + CSRF, WAV header, ≤30 s / ≤1 MB, rate limit, consent
+     1. SttService.transcribe(audio) ──TLS──► STT provider  (in the REQUEST:  [new]
+        arq job arguments live in Redis, so audio never goes to the queue, D-046)
         audio is held only in memory, then discarded
-     2. voice_policy.scrub(transcript): remove phone-number / name patterns   [new, pure]
+     2. voice_policy.scrub(transcript), encrypt, store a `queued` turn        [new, pure]
+  arq job: voice_turn(turn_id)  (job id = turn id, so no duplicate runs)      [new]
      3. if a photo exists: ScanService diagnosis ──► Llama vision             [existing]
         creates a scans row, so outbreak counting still works
      4. LlamaService.intent(transcript, diagnosis, allowed_question_ids)      [new method]
@@ -878,7 +895,7 @@ No tool can send alerts, name chemicals, or read other farmers' data.
 - `consents.purpose` CHECK gains `'voice_processing'`
 - FORCE RLS following the `scans` pattern; `check_rls.py` must pass
 
-**Migration `0006_officer_help.py` + `infra/supabase/0006_officer_help.sql`** (P11)
+**Migration `0007_officer_help.py` + `infra/supabase/0007_officer_help.sql`** (P11)
 
 - `users.role` CHECK gains `OFFICER`, `DEMO_OFFICER`
 - `officer_keys`: `user_id, public_key_jwk, fingerprint, verified_by, verified_at`

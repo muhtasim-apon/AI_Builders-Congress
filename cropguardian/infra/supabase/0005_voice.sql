@@ -40,7 +40,7 @@ CREATE TABLE voice_turns (
   status           text NOT NULL DEFAULT 'queued'
                      CHECK (status IN ('queued','processing','done','failed')),
   action           text CHECK (action IS NULL OR action IN
-                     ('ask','advise','not_sure','escalate','out_of_scope','area_alerts')),
+                     ('ask','advise','not_sure','escalate','out_of_scope')),
   question_id      text CHECK (question_id IS NULL OR question_id ~ '^[a-z0-9_]{1,40}$'),
   reply            jsonb NOT NULL DEFAULT '{}',
   citations        text[] NOT NULL DEFAULT '{}',

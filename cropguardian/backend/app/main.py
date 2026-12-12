@@ -51,7 +51,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await seed_demo_users(app.state.engine)
             except Exception as exc:  # non-fatal: the API must still start if the schema is behind
                 log.warning("demo_seed_failed", error_type=type(exc).__name__)
-        app.state.worker = await start_inprocess_worker(settings)
+        app.state.worker = await start_inprocess_worker(
+            settings,
+            voice=app.state.container.voice if app.state.container is not None else None,
+        )
         log.info("startup", env=settings.cg_env, jobs_mode=settings.jobs_mode)
         try:
             yield

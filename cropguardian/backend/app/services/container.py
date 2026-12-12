@@ -17,7 +17,9 @@ from app.services.auth import AuthService
 from app.services.llm import LlamaService
 from app.services.notify import Notifier
 from app.services.scans import ScanService
+from app.services.stt import SttService
 from app.services.users import UsersService
+from app.services.voice_agent import VoiceAgent
 
 
 @dataclass
@@ -33,11 +35,15 @@ class Container:
     users: UsersService
     llm: LlamaService | None = None
     scans: ScanService | None = None
+    stt: SttService | None = None
+    voice: VoiceAgent | None = None
 
     async def close(self) -> None:
         await self.notifier.aclose()
         if self.llm is not None:
             await self.llm.aclose()
+        if self.stt is not None:
+            await self.stt.aclose()
         if self.redis is not None:
             await self.redis.aclose()
 
@@ -60,7 +66,9 @@ def build_container(settings: Settings, engine: AsyncEngine) -> Container:
     )  # fmt: skip
     llm = LlamaService(settings, redis)
     scans = ScanService(engine, llm, settings.max_upload_mb)
+    stt = SttService(settings, redis)
+    voice = VoiceAgent(engine, settings, llm, stt, scans)
     return Container(
         settings, engine, redis, sessions, limiter, captcha, notifier, auth, UsersService(engine),
-        llm, scans,
+        llm, scans, stt, voice,
     )  # fmt: skip
