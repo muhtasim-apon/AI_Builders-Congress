@@ -136,3 +136,32 @@ def test_validation_error_does_not_echo_values(settings):
     r = TestClient(app).get("/n", params={"x": "super-secret-value"})
     assert r.status_code == 422
     assert "super-secret-value" not in r.text
+
+
+@pytest.mark.security
+def test_permissions_policy_allows_the_microphone_only_for_our_own_origin(client):
+    """Voice agent (D-044): the phone's microphone works on our pages and nowhere else (no
+    embedded third party); payment and USB stay off. Nginx and Vercel send the same header."""
+    policy = client.get("/health").headers["permissions-policy"]
+    directives = dict(part.strip().split("=", 1) for part in policy.split(","))
+    assert directives["microphone"] == "(self)"
+    assert directives["camera"] == "(self)"
+    assert directives["payment"] == "()" and directives["usb"] == "()"
+    assert "*" not in policy
+
+
+def test_every_hosting_layer_sends_the_same_microphone_rule():
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3]
+    nginx = (root / "infra" / "nginx" / "security-headers.conf").read_text(encoding="utf-8")
+    vercel = json.loads((root / "frontend" / "vercel.json").read_text(encoding="utf-8"))
+    values = [
+        h["value"]
+        for block in vercel["headers"]
+        for h in block["headers"]
+        if h["key"].lower() == "permissions-policy"
+    ]
+    assert values and all("microphone=(self)" in v for v in values)
+    assert 'Permissions-Policy "camera=(self), microphone=(self)' in nginx

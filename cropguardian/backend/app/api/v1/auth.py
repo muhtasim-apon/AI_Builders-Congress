@@ -115,7 +115,11 @@ async def register_farmer(
         optional_consents={"training_use": body.training_use, "push_alerts": body.push_alerts},
         captcha=body.captcha, honeypot=body.website,
     )  # fmt: skip
-    return {"status": "otp_sent"}  # identical whether or not the number was already registered
+    # Identical whether or not the number was already registered. While the temporary skip is on
+    # (DECISIONS D-043) every caller gets "verification_skipped" and is sent to sign in instead.
+    if container.settings.phone_verification_skipped(utcnow()):
+        return {"status": "verification_skipped"}
+    return {"status": "otp_sent"}
 
 
 @router.post("/auth/register/staff", status_code=201)

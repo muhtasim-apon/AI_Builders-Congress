@@ -1,0 +1,142 @@
+"""Voice agent endpoints (phase 13, DECISIONS D-044).
+
+Contract: docs/plans/phase-13-voice-api-contract.md
+
+GET    /api/v1/voice/status                       feature mode + limits (always answers)
+POST   /api/v1/voice/conversations                start (optional scan_id = "ask about this result")
+GET    /api/v1/voice/conversations                the farmer's own, newest first
+GET    /api/v1/voice/conversations/{id}           one, with its turns
+DELETE /api/v1/voice/conversations/{id}           delete it and all its turns
+POST   /api/v1/voice/conversations/{id}/turns     multipart audio, text or answer (+ image)
+GET    /api/v1/voice/turns/{id}                   poll every 2 s
+GET    /api/v1/help/contacts?region=BD-X          office guidance (+ a call centre once verified)
+
+Farmers only (real or demo). Another farmer's id answers 404, never 403. VOICE_MODE=off makes
+every endpoint but /status answer 404.
+"""
+
+from __future__ import annotations
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, File, Form, Header, Query, Response, UploadFile
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.api import deps
+from app.api.v1.scans import Me
+from app.core.authz import Principal, Resource, authorize
+from app.core.errors import AppError
+from app.services.scans import looks_like_image
+from app.services.voice_agent import VoiceAgent
+
+router = APIRouter(prefix="/api/v1", dependencies=deps.COMMON_DEPS, tags=["voice"])
+
+
+async def farmer_dep(p: Me) -> Principal:
+    """Deny-first: staff get 403 before any multipart body is parsed or read."""
+    authorize(p, "voice:use", Resource(owner_id=p.user_id, tenant_id=p.tenant_id))
+    return p
+
+
+Farmer = Annotated[Principal, Depends(farmer_dep)]
+
+
+def voice_of(container: deps.Ctn) -> VoiceAgent:
+    if container.voice is None:
+        raise AppError(503, "service_unavailable")
+    return container.voice
+
+
+class ConversationIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    region_code: str = Field(pattern=r"^BD-[A-H]$")
+    scan_id: str | None = Field(default=None, max_length=36)
+
+
+@router.get("/voice/status")
+async def voice_status(p: Farmer, container: deps.Ctn) -> dict[str, Any]:
+    agent = voice_of(container)
+    granted = await agent.consent_granted(p)
+    return agent.status(p, granted)
+
+
+@router.post("/voice/conversations", status_code=201)
+async def create_conversation(
+    body: ConversationIn, p: Farmer, container: deps.Ctn
+) -> dict[str, Any]:
+    await container.limiter.enforce("voice_conversation", p.user_id)
+    return await voice_of(container).create_conversation(
+        p, region_code=body.region_code, scan_id=body.scan_id
+    )
+
+
+@router.get("/voice/conversations")
+async def list_conversations(p: Farmer, container: deps.Ctn) -> dict[str, Any]:
+    return {"conversations": await voice_of(container).list_conversations(p)}
+
+
+@router.get("/voice/conversations/{conversation_id}")
+async def get_conversation(conversation_id: str, p: Farmer, container: deps.Ctn) -> dict[str, Any]:
+    return await voice_of(container).get_conversation(p, conversation_id)
+
+
+@router.delete("/voice/conversations/{conversation_id}", status_code=204)
+async def delete_conversation(conversation_id: str, p: Farmer, container: deps.Ctn) -> Response:
+    await voice_of(container).delete_conversation(p, conversation_id)
+    return Response(status_code=204)
+
+
+async def _read_capped(upload: UploadFile | None, limit: int, too_big: str) -> bytes | None:
+    if upload is None:
+        return None
+    raw = await upload.read(limit + 1)  # never read more than the limit + 1 byte
+    if len(raw) > limit:
+        raise AppError(413, too_big)
+    return raw or None
+
+
+@router.post("/voice/conversations/{conversation_id}/turns", status_code=202)
+async def add_turn(
+    conversation_id: str,
+    p: Farmer,
+    container: deps.Ctn,
+    ctx: deps.Ctx,
+    response: Response,
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key", max_length=80)],
+    audio: Annotated[UploadFile | None, File()] = None,
+    image: Annotated[UploadFile | None, File()] = None,
+    text: Annotated[str | None, Form(max_length=2000)] = None,
+    answer_option_id: Annotated[str | None, Form(max_length=80)] = None,
+) -> dict[str, Any]:
+    agent = voice_of(container)
+    agent.ensure_enabled(p)  # VOICE_MODE=off answers 404 before any upload is checked or kept
+    if not await agent.turn_exists(p, idempotency_key):  # a retry of a sent turn costs nothing
+        await container.limiter.enforce("voice_turn", p.user_id)
+    settings = container.settings
+    audio_bytes = await _read_capped(audio, settings.voice_max_audio_bytes, "audio_too_large")
+    audio_type = agent.audio_type(audio_bytes) if audio_bytes is not None else None
+    image_bytes = await _read_capped(
+        image, settings.max_upload_mb * 1024 * 1024, "payload_too_large"
+    )
+    if image_bytes is not None and not looks_like_image(image_bytes):
+        raise AppError(415, "unsupported_image_type")
+    reply, created = await agent.add_turn(
+        p, conversation_id, idempotency_key=idempotency_key, request_id=ctx.request_id,
+        audio=audio_bytes, audio_type=audio_type, text_in=text,
+        answer_option_id=answer_option_id, image=image_bytes,
+    )  # fmt: skip
+    if not created:
+        response.status_code = 200
+    return reply
+
+
+@router.get("/voice/turns/{turn_id}")
+async def get_turn(turn_id: str, p: Farmer, container: deps.Ctn) -> dict[str, Any]:
+    return await voice_of(container).get_turn(p, turn_id)
+
+
+@router.get("/help/contacts")
+async def help_contacts(
+    p: Farmer, container: deps.Ctn, region: Annotated[str, Query(max_length=8)]
+) -> dict[str, Any]:
+    return voice_of(container).help_contacts(p, region)

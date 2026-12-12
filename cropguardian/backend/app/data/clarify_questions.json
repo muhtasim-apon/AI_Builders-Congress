@@ -1,0 +1,61 @@
+{
+  "version": "clarify-v1",
+  "label": "team-authored, not expert-reviewed",
+  "review": "Bangla wording to be reviewed by Raisa (sync plan S2). Signs follow the BRRI symptom text in kb_brri_rice.json.",
+  "questions": [
+    {
+      "id": "spot_shape",
+      "for": ["brown_spot", "rice_blast"],
+      "text_bn": "দাগগুলো কি গোল বা তিলের বীজের মতো, নাকি চোখের মতো লম্বাটে আর মাঝখানটা ধূসর?",
+      "text_en": "Are the spots round like sesame seeds, or long and eye-shaped with a grey centre?",
+      "options": [
+        {"id": "spot_shape.round_brown", "points_to": "brown_spot", "text_bn": "গোল বা তিলের মতো, বাদামি", "text_en": "Round or sesame-like, brown"},
+        {"id": "spot_shape.eye_grey", "points_to": "rice_blast", "text_bn": "চোখের মতো লম্বাটে, মাঝখান ধূসর", "text_en": "Long and eye-shaped, grey centre"},
+        {"id": "spot_shape.unknown", "points_to": null, "text_bn": "জানি না", "text_en": "I don't know"}
+      ]
+    },
+    {
+      "id": "leaf_tip",
+      "for": ["leaf_scald", "bacterial_leaf_blight"],
+      "text_bn": "দাগ কি পাতার আগা থেকে শুরু হয়ে নিচের দিকে নামছে? দেখতে কেমন?",
+      "text_en": "Does the damage start at the leaf tip and move down? What does it look like?",
+      "options": [
+        {"id": "leaf_tip.wavy_bands", "points_to": "leaf_scald", "text_bn": "হ্যাঁ, ঢেউয়ের মতো বাদামি দাগ", "text_en": "Yes, wave-like brown bands"},
+        {"id": "leaf_tip.yellow_edges", "points_to": "bacterial_leaf_blight", "text_bn": "হ্যাঁ, কিনারা ধরে হলুদ হয়ে শুকিয়ে যাচ্ছে", "text_en": "Yes, yellowing and drying along the edges"},
+        {"id": "leaf_tip.unknown", "points_to": null, "text_bn": "না / জানি না", "text_en": "No / I don't know"}
+      ]
+    },
+    {
+      "id": "where_on_plant",
+      "for": ["sheath_blight", "sheath_rot", "brown_spot", "rice_blast"],
+      "text_bn": "দাগ কোথায় বেশি দেখছেন?",
+      "text_en": "Where do you see the spots most?",
+      "options": [
+        {"id": "where_on_plant.lower_sheath", "points_to": "sheath_blight", "text_bn": "গাছের নিচের দিকের খোলে, পানির কাছে", "text_en": "On the lower sheath, near the water"},
+        {"id": "where_on_plant.flag_sheath", "points_to": "sheath_rot", "text_bn": "ডিগপাতার খোলে, শিষ বের হওয়ার জায়গায়", "text_en": "On the flag-leaf sheath, where the panicle comes out"},
+        {"id": "where_on_plant.leaves", "points_to": null, "text_bn": "পাতায়", "text_en": "On the leaves"}
+      ]
+    },
+    {
+      "id": "plant_height",
+      "for": ["tungro", "bakanae"],
+      "text_bn": "আক্রান্ত গাছের রং আর উচ্চতা কেমন?",
+      "text_en": "What colour and height are the affected plants?",
+      "options": [
+        {"id": "plant_height.short_yellow", "points_to": "tungro", "text_bn": "হলদে বা কমলা, খাটো হয়ে বসে গেছে", "text_en": "Yellow or orange, short and stunted"},
+        {"id": "plant_height.tall_pale", "points_to": "bakanae", "text_bn": "অস্বাভাবিক লম্বা, লিকলিকে, ফ্যাকাশে সবুজ", "text_en": "Unusually tall, thin, pale green"},
+        {"id": "plant_height.normal", "points_to": null, "text_bn": "স্বাভাবিক / জানি না", "text_en": "Normal / I don't know"}
+      ]
+    },
+    {
+      "id": "white_patches",
+      "for": ["ufra"],
+      "text_bn": "কচি পাতা আর খোলের জোড়ায় কি সাদা ছিটা-ফোটা দাগ আছে?",
+      "text_en": "Are there white specks where the young leaf meets the sheath?",
+      "options": [
+        {"id": "white_patches.yes", "points_to": "ufra", "text_bn": "হ্যাঁ, সাদা ছিটা-ফোটা দাগ", "text_en": "Yes, white specks"},
+        {"id": "white_patches.no", "points_to": null, "text_bn": "না / জানি না", "text_en": "No / I don't know"}
+      ]
+    }
+  ]
+}

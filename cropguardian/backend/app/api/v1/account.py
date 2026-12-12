@@ -103,7 +103,7 @@ async def consent_wording() -> dict[str, Any]:
                 "title": dict(c.title),
                 "body": dict(c.body),
             }
-            for c in consent_texts.current_texts()
+            for c in consent_texts.current_texts(consent_texts.SIGNUP_PURPOSES)
         ],
     }
 

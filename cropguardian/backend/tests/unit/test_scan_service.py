@@ -257,7 +257,9 @@ class StubLlm:
         self.replies = replies
         self.calls = 0
 
-    async def advice(self, disease_bn: str, sources: list[tuple[str, str]]) -> LlmReply:
+    async def advice(
+        self, disease_bn: str, sources: list[tuple[str, str]], question: str | None = None
+    ) -> LlmReply:
         self.calls += 1
         item = self.replies.pop(0)
         if isinstance(item, Exception):

@@ -12,7 +12,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import account, auth, health, scans
+from app.api.v1 import account, auth, health, scans, voice
+from app.core.clock import utcnow
 from app.core.config import Settings, get_settings
 from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging, get_logger
@@ -28,6 +29,8 @@ from app.db.session import make_engine
 from app.jobs.worker import start_inprocess_worker, stop_inprocess_worker
 from app.services.container import build_container
 from app.services.demo import seed_demo_users
+
+VOICE_TURN_PATH = r"/api/v1/voice/conversations/[0-9a-fA-F-]{36}/turns"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -51,8 +54,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await seed_demo_users(app.state.engine)
             except Exception as exc:  # non-fatal: the API must still start if the schema is behind
                 log.warning("demo_seed_failed", error_type=type(exc).__name__)
-        app.state.worker = await start_inprocess_worker(settings)
+        app.state.worker = await start_inprocess_worker(settings, app.state.engine)
         log.info("startup", env=settings.cg_env, jobs_mode=settings.jobs_mode)
+        if settings.phone_verification == "skip":  # DECISIONS D-043: must be visible in the logs
+            until = settings.phone_verification_skip_until
+            active = settings.phone_verification_skipped(utcnow())
+            log.warning(
+                "phone_verification_skip_active" if active else "phone_verification_skip_inactive",
+                until=until.isoformat() if until else None,
+            )
         try:
             yield
         finally:
@@ -78,11 +88,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # add_middleware wraps outward: the LAST added runs FIRST. Spec order is
     # request-id -> request log -> trusted host -> body limit -> security headers: add in reverse.
     app.add_middleware(SecurityHeadersMiddleware, csp=build_csp())
-    # 1 MiB everywhere except the photo upload (its own limit + multipart overhead).
+    # 1 MiB everywhere except the photo upload and a voice turn (clip + optional photo), each
+    # with its own limit + multipart overhead. The handlers check every part again.
+    photo = settings.max_upload_mb * 1024 * 1024
     app.add_middleware(
         BodySizeLimitMiddleware,
         max_bytes=1_048_576,
-        overrides={"/api/v1/scans": settings.max_upload_mb * 1024 * 1024 + 65_536},
+        overrides={"/api/v1/scans": photo + 65_536},
+        pattern_overrides=((VOICE_TURN_PATH, photo + settings.voice_max_audio_bytes + 65_536),),
     )
     app.add_middleware(LivenessExemptTrustedHost, allowed_hosts=settings.trusted_hosts)
     if settings.cors_origins:
@@ -102,6 +115,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(account.router)
     app.include_router(scans.router)
     app.include_router(scans.public_router)
+    app.include_router(voice.router)
     if settings.cg_env == "test":
         from app.api.v1 import test_support
 

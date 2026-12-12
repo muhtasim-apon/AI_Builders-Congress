@@ -109,13 +109,18 @@ class ProcessedImage:
     quality_issue: str | None
 
 
+def looks_like_image(raw: bytes) -> bool:
+    """JPEG, PNG or WebP by the file's first bytes (the client's label is not trusted)."""
+    is_webp = raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
+    return is_webp or any(raw.startswith(m) for m in _MAGIC)
+
+
 def process_image(raw: bytes, max_bytes: int) -> ProcessedImage:
     if not raw:
         raise AppError(422, "image_missing")
     if len(raw) > max_bytes:
         raise AppError(413, "payload_too_large")
-    is_webp = raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
-    if not (is_webp or any(raw.startswith(m) for m in _MAGIC)):
+    if not looks_like_image(raw):
         raise AppError(415, "unsupported_image_type")
     Image.MAX_IMAGE_PIXELS = MAX_PIXELS
     try:
@@ -259,7 +264,15 @@ class ScanService:
             "citations": cites,
         }
 
-    async def make_advice(self, disease: str) -> tuple[dict[str, Any], list[str], str]:
+    def citations_view(self, chunk_ids: list[str]) -> list[dict[str, Any]]:
+        """Resolved citations for ids (unknown ids are dropped)."""
+        return [c for c in (self._citation_view(i) for i in chunk_ids) if c]
+
+    async def make_advice(
+        self, disease: str, question: str | None = None
+    ) -> tuple[dict[str, Any], list[str], str]:
+        """Validated advice for a disease. `question` (voice agent, already scrubbed) only lets the
+        farmer's words order the steps; scans call this without it (behaviour unchanged)."""
         hits = kb_search.search(self.kb.chunks, disease=disease, k=kb_search.MAX_K)
         if not hits:
             return {}, [], "none"
@@ -268,7 +281,9 @@ class ScanService:
         sources = [(h.chunk.id, h.chunk.indexed) for h in hits]
         for _attempt in range(2):  # first try + one retry
             try:
-                reply = await self.llm.advice(self.kb.diseases[disease]["bn"], sources)
+                reply = await self.llm.advice(
+                    self.kb.diseases[disease]["bn"], sources, question=question
+                )
             except LlmUnavailableError:
                 break
             errors = advice_validator.validate(reply.data, retrieved)

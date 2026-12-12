@@ -8,14 +8,17 @@ from __future__ import annotations
 
 import hmac
 import os
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import AwareDatetime, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _INSECURE_SECRETS = {"", "change-me", "changeme", "secret", "password", "dev-secret"}
 _MIN_SECRET_LEN = 32
+# Longest a temporary phone-verification skip may be set for in production (DECISIONS D-043).
+MAX_VERIFICATION_SKIP = timedelta(days=7)
 DEV_SECRET = "dev-only-secret-key-never-use-in-production-0000"  # noqa: S105
 
 
@@ -75,8 +78,29 @@ class Settings(BaseSettings):
 
     # --- outbound allow-list (spec 16.7 / 17.3) -----------------------------------------------
     outbound_allowlist: list[str] = Field(
-        default_factory=lambda: ["api.meta.ai", "api.open-meteo.com", "api.bdbulksms.net"]
+        default_factory=lambda: [
+            "api.meta.ai",
+            "api.open-meteo.com",
+            "api.bdbulksms.net",
+            "api.sarvam.ai",
+        ]
     )
+
+    # --- voice agent (phase 13, DECISIONS D-044) ----------------------------------------------
+    # off = kill switch (every voice endpoint 404s). text_only = typed questions and answer buttons.
+    # live = microphone too. Speech-to-text: sarvam (server; the key is a Render secret, never
+    # logged), browser (the phone transcribes and sends text) or fake (local development/tests).
+    voice_mode: Literal["off", "text_only", "live"] = "off"
+    stt_provider: Literal["sarvam", "browser", "fake"] = "sarvam"
+    stt_api_key: str = ""
+    stt_base_url: str = "https://api.sarvam.ai"
+    stt_model: str = "saaras:v4"
+    stt_language: str = "bn-IN"
+    stt_timeout_s: float = Field(default=15.0, ge=2, le=60)
+    stt_daily_call_cap: int = Field(default=300, ge=0, le=20_000)
+    voice_max_seconds: int = Field(default=30, ge=5, le=30)  # Sarvam's REST limit is 30 s
+    voice_max_audio_bytes: int = Field(default=1_048_576, ge=10_000, le=5_000_000)
+    voice_retention_days: int = Field(default=30, ge=1, le=365)
 
     # --- identity (Phase 1) -------------------------------------------------------------------
     public_origin: str = ""  # origin used in emailed links; defaults to app_base_url
@@ -86,6 +110,11 @@ class Settings(BaseSettings):
     sms_api_token: str = ""
     sms_api_url: str = "https://api.bdbulksms.net/api.php"
     email_provider: Literal["console", "disabled"] = "console"
+    # Temporary switch while the SMS gateway is not approved (DECISIONS D-043): "skip" lets a
+    # PENDING farmer finish sign-up with the right password. It is active only until the expiry,
+    # so a forgotten switch turns itself off. Default "sms" = the code must be confirmed.
+    phone_verification: Literal["sms", "skip"] = "sms"
+    phone_verification_skip_until: AwareDatetime | None = None
     demo_enabled: bool = False
     demo_seed_on_start: bool = False
     trusted_proxy_hops: int = Field(
@@ -104,6 +133,11 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.cg_env in ("production", "staging")
+
+    def phone_verification_skipped(self, now: datetime) -> bool:
+        """True only while a skip is switched on AND its expiry is still ahead (fails closed)."""
+        until = self.phone_verification_skip_until
+        return self.phone_verification == "skip" and until is not None and now < until
 
     @model_validator(mode="after")
     def _validate_production(self) -> Settings:  # noqa: PLR0912
@@ -145,10 +179,25 @@ class Settings(BaseSettings):
             problems.append("SMS_API_TOKEN is required when SMS_PROVIDER=bdbulksms")
         if self.email_provider == "console":
             problems.append("EMAIL_PROVIDER=console prints links to logs: use disabled")
+        if self.voice_mode == "live" and self.stt_provider == "sarvam" and not self.stt_api_key:
+            problems.append("STT_API_KEY is required when VOICE_MODE=live and STT_PROVIDER=sarvam")
+        if self.stt_provider == "fake" and self.voice_mode != "off":
+            problems.append("STT_PROVIDER=fake is for local development and tests only")
+        problems.extend(self._verification_skip_problems())
         if problems:
             # Only the *names* of failed checks are reported; values are never echoed.
             raise ConfigError("insecure production configuration: " + "; ".join(problems))
         return self
+
+    def _verification_skip_problems(self) -> list[str]:
+        if self.phone_verification != "skip":
+            return []
+        until = self.phone_verification_skip_until
+        if until is None:
+            return ["PHONE_VERIFICATION=skip needs PHONE_VERIFICATION_SKIP_UNTIL"]
+        if until > datetime.now(UTC) + MAX_VERIFICATION_SKIP:
+            return ["PHONE_VERIFICATION_SKIP_UNTIL must be at most 7 days ahead"]
+        return []
 
 
 @lru_cache

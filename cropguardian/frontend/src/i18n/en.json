@@ -188,6 +188,7 @@
       "password": "Password",
       "passwordHint": "At least 8 characters. Avoid easy passwords.",
       "submit": "Register",
+      "createdSignIn": "Account created. Sign in now with your mobile number and password.",
       "haveAccount": "Already registered?",
       "loginLink": "Sign in"
     },

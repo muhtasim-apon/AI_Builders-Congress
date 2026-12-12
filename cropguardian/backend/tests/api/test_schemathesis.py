@@ -30,7 +30,13 @@ def _free_port() -> int:
 def base_url():
     flush_redis()
     port = _free_port()
-    app = create_app(make_settings(trusted_hosts=["127.0.0.1", "localhost", "testserver"]))
+    app = create_app(
+        make_settings(
+            trusted_hosts=["127.0.0.1", "localhost", "testserver"],
+            voice_mode="live",  # fuzz the voice routes switched on (offline fake speech-to-text)
+            stt_provider="fake",
+        )
+    )
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()

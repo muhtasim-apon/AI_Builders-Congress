@@ -34,7 +34,10 @@ SECURITY_HEADERS: dict[str, str] = {
     "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
-    "Permissions-Policy": "camera=(self), microphone=(), geolocation=(self), payment=(), usb=()",
+    # microphone: our own pages only, for the voice agent (D-044)
+    "Permissions-Policy": (
+        "camera=(self), microphone=(self), geolocation=(self), payment=(), usb=()"
+    ),
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
     "X-Frame-Options": "DENY",
@@ -73,18 +76,29 @@ class BodySizeLimitMiddleware:
         app: ASGIApp,
         max_bytes: int = 1_048_576,
         overrides: dict[str, int] | None = None,
+        pattern_overrides: tuple[tuple[str, int], ...] = (),
     ) -> None:
         self.app = app
         self.default_max = max_bytes
         self.max_bytes = max_bytes
-        # exact-path overrides only (no prefixes), so a larger limit cannot leak to other routes
+        # exact-path overrides (no prefixes), so a larger limit cannot leak to other routes.
+        # Pattern overrides must match the WHOLE path (for routes with an id in them).
         self.overrides = dict(overrides or {})
+        self.patterns = tuple((re.compile(rx), limit) for rx, limit in pattern_overrides)
+
+    def limit_for(self, path: str) -> int:
+        if path in self.overrides:
+            return self.overrides[path]
+        for pattern, limit in self.patterns:
+            if pattern.fullmatch(path):
+                return limit
+        return self.default_max
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        limit = self.overrides.get(scope.get("path", ""), self.default_max)
+        limit = self.limit_for(scope.get("path", ""))
         if limit != self.default_max:
             await BodySizeLimitMiddleware(self.app, limit)(scope, receive, send)
             return

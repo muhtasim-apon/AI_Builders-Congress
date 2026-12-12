@@ -29,6 +29,15 @@ services:
       - { key: LLAMA_API_KEY, sync: false }        # Meta Model API key (LLM_<id>_<secret>)
       - { key: SMS_PROVIDER, value: bdbulksms }     # real OTP SMS (DECISIONS D-042)
       - { key: SMS_API_TOKEN, sync: false }         # BD Bulk SMS token (gwb.li/token); never logged
+      # Temporary skip of phone confirmation (DECISIONS D-043): set by hand in the dashboard only
+      # while SMS is unavailable, never in this file: PHONE_VERIFICATION=skip and
+      # PHONE_VERIFICATION_SKIP_UNTIL=<UTC time, at most 7 days ahead>. Delete both afterwards.
+      # Voice agent (DECISIONS D-044). Stays off until migration 0005 is applied in Supabase and
+      # Sarvam's training opt-out + short retention are set; then VOICE_MODE=live.
+      - { key: VOICE_MODE, value: "off" }           # off | text_only | live
+      - { key: STT_PROVIDER, value: sarvam }        # sarvam | browser (fake is refused in production)
+      - { key: STT_API_KEY, sync: false }           # Sarvam API subscription key; never logged
+      - { key: STT_DAILY_CALL_CAP, value: "300" }   # fails closed when reached
       - { key: S3_ENDPOINT_URL, sync: false }       # Supabase Storage S3 endpoint
       - { key: S3_ACCESS_KEY, sync: false }
       - { key: S3_SECRET_KEY, sync: false }

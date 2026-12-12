@@ -99,3 +99,24 @@ routes:
     kind: staff_only
     ok: [200]
     overrides: {demo_reviewer: allow, demo_admin: allow}  # counts of their own (demo) tenant only
+  # --- voice agent (phase 13, D-044; migration 0005). Farmers only; foreign ids answer 404 ------
+  "GET /api/v1/voice/status": {kind: farmer_only, ok: [200]}
+  "POST /api/v1/voice/conversations": {kind: farmer_only, ok: [201], body: {region_code: "BD-C"}}
+  "GET /api/v1/voice/conversations": {kind: farmer_only, ok: [200]}
+  "GET /api/v1/voice/conversations/{conversation_id}":
+    kind: farmer_only
+    ok: [404]
+    path: {conversation_id: "00000000-0000-4000-8000-000000000000"}
+  "DELETE /api/v1/voice/conversations/{conversation_id}":
+    kind: farmer_only
+    ok: [404]
+    path: {conversation_id: "00000000-0000-4000-8000-000000000000"}
+  "POST /api/v1/voice/conversations/{conversation_id}/turns":
+    kind: farmer_only
+    ok: [422]  # JSON instead of multipart and no Idempotency-Key: authz passes first
+    path: {conversation_id: "00000000-0000-4000-8000-000000000000"}
+  "GET /api/v1/voice/turns/{turn_id}":
+    kind: farmer_only
+    ok: [404]
+    path: {turn_id: "00000000-0000-4000-8000-000000000000"}
+  "GET /api/v1/help/contacts": {kind: farmer_only, ok: [422]}  # region query missing

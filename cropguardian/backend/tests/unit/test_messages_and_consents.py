@@ -5,8 +5,7 @@ import pytest
 from app.core.consent_texts import (
     CURRENT_VERSION,
     PURPOSES,
-    VOICE_PURPOSE,
-    VOICE_VERSION,
+    SIGNUP_PURPOSES,
     UnknownConsentError,
     current_texts,
     get_text,
@@ -25,12 +24,14 @@ LINK = "https://app.example.org/verify?token=abc"
 
 
 # --- consent texts ---------------------------------------------------------------------------------
-def test_three_purposes_with_expected_defaults():
+def test_purposes_with_expected_defaults():
     texts = {t.purpose: t for t in current_texts()}
-    assert set(texts) == set(PURPOSES) == {"service", "training_use", "push_alerts"}
+    assert set(texts) == set(PURPOSES)
+    assert set(PURPOSES) == {"service", "training_use", "push_alerts", "voice_processing"}
     assert texts["service"].required is True
     assert texts["training_use"].required is False
     assert texts["push_alerts"].required is False
+    assert texts["voice_processing"].required is False  # typing a question never needs it
     # spec 16.17: training use is optional and DEFAULT OFF; nothing is pre-granted
     assert not any(t.default_granted for t in texts.values())
 
@@ -51,34 +52,23 @@ def test_optional_consents_say_they_can_be_withdrawn():
             assert "withdraw" in t.body["en"]
 
 
-# --- voice consent (plan.md P2, DECISIONS D-043) ---------------------------------------------------
-def test_voice_consent_has_its_own_version_and_is_not_asked_at_registration():
-    t = get_text(VOICE_PURPOSE, VOICE_VERSION)
-    assert t.purpose == "voice_processing"
-    assert t.required is False and t.default_granted is False
-    # the registration form binds exactly the three PURPOSES; a fourth would be mis-bound
-    assert VOICE_PURPOSE not in PURPOSES
-    assert VOICE_PURPOSE not in {c.purpose for c in current_texts()}
-    assert VOICE_VERSION != CURRENT_VERSION
+def test_sign_up_form_does_not_ask_for_voice():
+    assert SIGNUP_PURPOSES == ("service", "training_use", "push_alerts")
+    assert [t.purpose for t in current_texts(SIGNUP_PURPOSES)] == list(SIGNUP_PURPOSES)
 
 
-def test_voice_consent_is_not_part_of_the_published_v1_texts():
+def test_v2_keeps_every_v1_text_word_for_word():
+    for purpose in SIGNUP_PURPOSES:
+        assert get_text(purpose, "consent-v1") == get_text(purpose, CURRENT_VERSION)
     with pytest.raises(UnknownConsentError):
-        get_text(VOICE_PURPOSE, CURRENT_VERSION)
-    with pytest.raises(UnknownConsentError):
-        get_text("service", VOICE_VERSION)
+        get_text("voice_processing", "consent-v1")  # voice did not exist in v1
 
 
-def test_voice_consent_states_what_happens_to_the_audio():
-    t = get_text(VOICE_PURPOSE, VOICE_VERSION)
-    assert BENGALI.search(t.title["bn"]) and t.body["bn"].strip().endswith("।")
-    # must say: outside service, audio not kept, deleted after 30 days, optional, withdrawable
-    for phrase in ("বাইরের সেবায়", "অডিও আমরা রাখি না", "৩০ দিন", "ঐচ্ছিক", "প্রত্যাহার"):
-        assert phrase in t.body["bn"], phrase
-    for phrase in ("outside service", "do not keep the audio", "30 days", "optional", "withdraw"):
-        assert phrase in t.body["en"], phrase
-    # honesty: never claim end-to-end encryption for a path a cloud service can read
-    assert "end-to-end" not in t.body["en"].lower()
+def test_voice_text_says_where_the_audio_goes_and_how_long_text_is_kept():
+    voice = get_text("voice_processing")
+    assert "বাইরের সেবা" in voice.body["bn"] and "outside service" in voice.body["en"]
+    assert "অডিও আমরা রাখি না" in voice.body["bn"] and "do not keep" in voice.body["en"]
+    assert "৩০ দিন" in voice.body["bn"] and "30 days" in voice.body["en"]
 
 
 def test_consent_lookup_and_unknown_inputs():

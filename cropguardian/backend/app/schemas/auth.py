@@ -101,5 +101,5 @@ class ProfilePatch(Strict):
 
 
 class ConsentPut(Strict):
-    purpose: Literal["training_use", "push_alerts", "service"]
+    purpose: Literal["training_use", "push_alerts", "service", "voice_processing"]
     granted: bool

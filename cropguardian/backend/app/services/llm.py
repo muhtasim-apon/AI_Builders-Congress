@@ -37,6 +37,8 @@ from app.core.logging import get_logger
 PROMPT_DIR = Path(__file__).resolve().parent.parent / "ai" / "prompts"
 VISION_PROMPT_VERSION = "vision_v2"  # v2 adds BRRI visual signs per label (D-041)
 ADVICE_PROMPT_VERSION = "advice_v1"
+ADVICE_QUESTION_PROMPT_VERSION = "advice_v2"  # the voice agent adds the farmer's question (D-044)
+INTENT_PROMPT_VERSION = "intent_v1"
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 log = get_logger("cg.llm")
 
@@ -226,16 +228,57 @@ class LlamaService:
         ]
         return await self._complete(messages, max_tokens=1_000, kind="vision")
 
-    async def advice(self, disease_bn: str, sources: list[tuple[str, str]]) -> LlmReply:
+    async def advice(
+        self, disease_bn: str, sources: list[tuple[str, str]], question: str | None = None
+    ) -> LlmReply:
+        """Grounded advice. With `question` (the voice agent; already scrubbed of personal data)
+        the advice_v2 prompt lets the farmer's own words order the steps; it stays data."""
         passages = "\n".join(
             f'<source id="{cid}">{_strip_tags(text)}</source>' for cid, text in sources
         )
-        user = f"রোগ: {_strip_tags(disease_bn)}\n\n{passages}\n\nএখন শুধু JSON অবজেক্টটি লিখুন।"
+        asked = (
+            f"<farmer_question>{_strip_tags(question)}</farmer_question>\n\n" if question else ""
+        )
+        user = f"রোগ: {_strip_tags(disease_bn)}\n\n{asked}{passages}\n\nএখন শুধু JSON অবজেক্টটি লিখুন।"
+        version = ADVICE_QUESTION_PROMPT_VERSION if question else ADVICE_PROMPT_VERSION
         messages = [
-            {"role": "system", "content": prompt(ADVICE_PROMPT_VERSION)},
+            {"role": "system", "content": prompt(version)},
             {"role": "user", "content": user},
         ]
         return await self._complete(messages, max_tokens=2_000, kind="advice")
+
+    async def intent(
+        self,
+        question: str,
+        *,
+        diseases: dict[str, dict[str, str]],
+        questions: list[tuple[str, str]],
+        photo: str | None = None,
+        previous: list[tuple[str, str]] | None = None,
+    ) -> LlmReply:
+        """Classify the farmer's words (voice agent, D-044). `question` must already be scrubbed;
+        the reply is only a suggestion that `voice_policy.parse_intent` checks."""
+        disease_lines = "\n".join(
+            f"{code}: {_strip_tags(n.get('bn', ''))} ({_strip_tags(n.get('en', ''))})"
+            for code, n in diseases.items()
+        )
+        question_lines = "\n".join(f"{qid}: {_strip_tags(text)}" for qid, text in questions)
+        earlier = "\n".join(
+            f"প্রশ্ন: {_strip_tags(q)} / উত্তর: {_strip_tags(a)}" for q, a in previous or []
+        )
+        user = (
+            f"<diseases>\n{disease_lines}\n</diseases>\n"
+            f"<questions>\n{question_lines}\n</questions>\n"
+            f"<photo_diagnosis>{_strip_tags(photo) if photo else 'none'}</photo_diagnosis>\n"
+            f"<previous>{earlier or 'none'}</previous>\n"
+            f"<farmer_question>{_strip_tags(question)}</farmer_question>\n\n"
+            "Reply with the JSON object only."
+        )
+        messages = [
+            {"role": "system", "content": prompt(INTENT_PROMPT_VERSION)},
+            {"role": "user", "content": user},
+        ]
+        return await self._complete(messages, max_tokens=400, kind="intent")
 
     async def aclose(self) -> None:
         await self.client.aclose()

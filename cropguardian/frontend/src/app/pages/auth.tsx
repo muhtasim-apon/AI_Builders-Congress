@@ -42,6 +42,10 @@ type LoginValues = z.infer<typeof loginSchema>
 export function LoginPage({ staff = false }: { staff?: boolean }) {
   const { t } = useTranslation()
   const afterSignIn = useAfterSignIn()
+  const location = useLocation()
+  // set by the register page while phone confirmation is temporarily skipped (DECISIONS D-043);
+  // the phone number travels in router state, never in the URL
+  const arrival = location.state as { phone?: string; registered?: boolean } | null
   const [needCaptcha, setNeedCaptcha] = useState(false)
   const captcha = useCaptcha(needCaptcha)
   const [error, setError] = useState<unknown>(null)
@@ -52,7 +56,7 @@ export function LoginPage({ staff = false }: { staff?: boolean }) {
     formState: { errors, isSubmitting },
   } = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { identifier: '', password: '', keep: false },
+    defaultValues: { identifier: staff ? '' : (arrival?.phone ?? ''), password: '', keep: false },
   })
 
   const onSubmit = handleSubmit(async (values) => {
@@ -78,6 +82,7 @@ export function LoginPage({ staff = false }: { staff?: boolean }) {
   return (
     <section>
       <h1>{t(staff ? 'auth.staff.title' : 'auth.login.title')}</h1>
+      {!staff && arrival?.registered ? <Notice>{t('auth.register.createdSignIn')}</Notice> : null}
       <form onSubmit={onSubmit} noValidate>
         <Field
           label={t('auth.login.identifier')}
@@ -212,7 +217,7 @@ export function RegisterPage() {
       return
     }
     try {
-      await authApi.registerFarmer({
+      const reply = await authApi.registerFarmer({
         phone: values.phone,
         password: values.password,
         display_name: values.display_name,
@@ -224,6 +229,11 @@ export function RegisterPage() {
         website: values.website,
       })
       // the phone number travels in router state, never in the URL
+      if (reply.status === 'verification_skipped') {
+        // phone confirmation is temporarily off (DECISIONS D-043): sign in with the new password
+        navigate('/login', { state: { phone: values.phone, registered: true } })
+        return
+      }
       navigate('/verify', { state: { phone: values.phone } })
     } catch (err) {
       setError(err)

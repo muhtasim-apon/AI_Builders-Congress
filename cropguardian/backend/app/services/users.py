@@ -19,7 +19,7 @@ from app.db.session import session_scope
 from app.domain.phone import mask_phone
 from app.services import events
 
-OPTIONAL_CONSENTS = ("training_use", "push_alerts")
+OPTIONAL_CONSENTS = ("training_use", "push_alerts", "voice_processing")
 
 
 @dataclass(frozen=True)

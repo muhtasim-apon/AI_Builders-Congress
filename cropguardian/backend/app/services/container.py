@@ -17,7 +17,9 @@ from app.services.auth import AuthService
 from app.services.llm import LlamaService
 from app.services.notify import Notifier
 from app.services.scans import ScanService
+from app.services.stt import SttService
 from app.services.users import UsersService
+from app.services.voice_agent import VoiceAgent
 
 
 @dataclass
@@ -33,9 +35,13 @@ class Container:
     users: UsersService
     llm: LlamaService | None = None
     scans: ScanService | None = None
+    voice: VoiceAgent | None = None
 
     async def close(self) -> None:
         await self.notifier.aclose()
+        if self.voice is not None:
+            await self.voice.aclose()
+            await self.voice.stt.aclose()
         if self.llm is not None:
             await self.llm.aclose()
         if self.redis is not None:
@@ -60,7 +66,11 @@ def build_container(settings: Settings, engine: AsyncEngine) -> Container:
     )  # fmt: skip
     llm = LlamaService(settings, redis)
     scans = ScanService(engine, llm, settings.max_upload_mb)
+    # disease names bias speech-to-text towards the words farmers use for them (Sarvam keyterms)
+    keyterms = tuple(n for names in scans.kb.diseases.values() for n in names.values())
+    stt = SttService(settings, redis, keyterms=keyterms)
+    voice = VoiceAgent(settings, engine, llm, stt, scans)
     return Container(
         settings, engine, redis, sessions, limiter, captcha, notifier, auth, UsersService(engine),
-        llm, scans,
+        llm, scans, voice,
     )  # fmt: skip
