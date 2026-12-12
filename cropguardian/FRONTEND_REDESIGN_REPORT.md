@@ -43,6 +43,16 @@ No backend contract, permission or diagnosis threshold changed.
 
 The browser checks use synthetic API fixtures (`runs/redesign/verification.json`). They are visual and interaction evidence only, not live backend validation. Unit tests were run with `--testTimeout=30000` because this machine was under heavy load; with the default 5 s timeout some lazy-route tests timed out without assertion failures.
 
+## Typography refinement (follow-up)
+
+Noto Sans Bengali replaces Hind Siliguri for all Bangla. English uses Manrope for display headings and Inter for body text and numbers. A token scale (`--fs-*`, `--fw-*`, `--lh-*`) now drives headings, buttons, navigation, statistics and Tailwind sizes; see `DESIGN_SYSTEM.md`. Fixes found while checking it:
+
+- Bangla line-height overrides were out-ranked by `:root[data-theme]`, so headings sat at 1.1–1.22. The type tokens moved to the plain `:root` block, and Bangla headings now use 1.3–1.4.
+- tailwind-merge treated the new `text-button` size as a colour and removed white button labels (axe contrast failure). Fixed in `cn.ts`, with a regression test.
+- At 130% text size, bottom-tab labels overlapped their icons; the bar now grows. The chart's "view as table" toggle no longer wraps to three lines on narrow screens.
+
+Verified on 12 December 2026: `npm run lint`, 20 test files / 276 tests, `npm run build` (Bangla fonts 89.8 KB / 120 KB), and `e2e/visual_redesign.py` (175 route/width checks, no overflow, no axe violations), plus Bangla and English screenshots at 320, 390 and 1440 px and at 130% text.
+
 ## Not measured / remaining limitations
 
 - LCP, INP and CLS were not measured on throttled devices; no performance claim is made.

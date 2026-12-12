@@ -16,7 +16,7 @@ export function SectionHeader({
 }) {
   return (
     <div className={cn('flex min-h-[44px] items-center justify-between gap-3', className)}>
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <h2 className="text-card">{title}</h2>
       {action}
     </div>
   )

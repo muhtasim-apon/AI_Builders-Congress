@@ -1,9 +1,10 @@
 @import '../design/tokens.css';
 @import '../design/fonts.css';
 @import './earth.css';
-/* Bangla: 400 + 600 only (budget 120 KB, DECISIONS D-026); weight 500 maps to 400 and 700 to 600 by CSS font matching. */
-
+/* Bangla faces live in design/fonts.css. Latin: Manrope 600/700 for English display headings,
+   Inter 400/500/600 for English text, labels and numbers. Faces download only when used. */
 @import '@fontsource/manrope/latin-600.css';
+@import '@fontsource/manrope/latin-700.css';
 @import '@fontsource/inter/latin-400.css';
 @import '@fontsource/inter/latin-500.css';
 @import '@fontsource/inter/latin-600.css';
@@ -20,13 +21,21 @@
     color: var(--text);
     font-family: var(--font-latin);
     font-size: calc(16px * var(--text-scale));
+    line-height: var(--lh-body);
+    font-weight: var(--fw-regular);
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
   html[lang='bn'] {
     font-family: var(--font-bn);
-    font-size: calc(
-      18px * var(--text-scale)
-    ); /* farmer body text is 18 px Bangla minimum (spec 15.1) */
-    line-height: 1.7;
+    /* farmer body text is 18 px Bangla minimum (spec 15.1) */
+    font-size: calc(18px * var(--text-scale));
+    /* Bengali stacks vowel signs and conjuncts above and below the line: looser leading. */
+    --lh-body: 1.65;
+    --lh-snug: 1.5;
+    --lh-heading: 1.4;
+    --lh-display: 1.3;
   }
   /* In-app text size setting (spec 15.6 F7): rem-based sizes scale; layouts use min-height so text wraps (CC-40). */
   html[data-text-scale='115'] {
@@ -35,10 +44,64 @@
   html[data-text-scale='130'] {
     --text-scale: 1.3;
   }
+  /* Language-aware faces for embedded text (a Bangla disease name on an English page, the EN button
+     on a Bangla page). Bangla is never letter-spaced: tracking breaks conjunct shaping. */
+  [lang='bn'] {
+    font-family: var(--font-bn);
+    letter-spacing: normal;
+  }
+  [lang='en'] {
+    font-family: var(--font-latin);
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-weight: var(--fw-semibold);
+    line-height: var(--lh-heading);
+    text-wrap: balance;
+  }
+  h1 {
+    font-size: var(--fs-page);
+  }
+  h2 {
+    font-size: var(--fs-section);
+  }
+  h3 {
+    font-size: var(--fs-card);
+  }
+  h4 {
+    font-size: var(--fs-body);
+  }
+  :is(h1, h2, h3, h4):lang(en) {
+    font-family: var(--font-heading);
+    letter-spacing: var(--tracking-heading);
+  }
+  p,
+  li,
+  dd,
+  label {
+    text-wrap: pretty;
+    overflow-wrap: break-word;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    line-height: var(--lh-snug);
+  }
+  label {
+    font-weight: var(--fw-medium);
+  }
+  table,
+  data,
+  time,
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
   body {
     margin: 0;
     min-height: 100vh;
-    font-variant-numeric: tabular-nums;
   }
   /* Native <dialog> modals (DECISIONS D-025): dimmed backdrop that fades in, page behind does not scroll. */
   dialog::backdrop {

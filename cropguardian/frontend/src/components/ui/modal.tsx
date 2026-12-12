@@ -123,7 +123,7 @@ export function Modal({
           )}
         >
           <div className="flex items-start justify-between gap-3">
-            <h2 id={titleId} className="text-xl font-semibold">
+            <h2 id={titleId} className="text-card">
               {title}
             </h2>
             {dismissible ? (

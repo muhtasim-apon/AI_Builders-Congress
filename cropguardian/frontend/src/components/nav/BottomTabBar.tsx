@@ -22,7 +22,8 @@ export function BottomTabBar() {
       aria-label={t('navShell.tabs')}
       className="earth-farmer-bottom fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] z-40 mx-auto max-w-[456px] rounded-full bg-primary px-2 shadow-lg"
     >
-      <ul className="grid h-[68px] grid-cols-5 items-center">
+      {/* min-h: labels follow the text-size setting, so the bar grows rather than overlapping icons. */}
+      <ul className="grid min-h-[68px] grid-cols-5 items-center py-1">
         {FARMER_TABS.map((tab) => {
           const Icon = tab.icon
           return (
@@ -32,7 +33,7 @@ export function BottomTabBar() {
                 end={tab.end}
                 className={({ isActive }) =>
                   cn(
-                    'relative flex w-full flex-col items-center justify-center gap-0.5 text-xs font-medium',
+                    'relative flex w-full flex-col items-center justify-center gap-0.5 text-xs font-medium leading-tight',
                     'transition-colors duration-fast ease-standard',
                     'min-h-[56px] rounded-full',
                     // Full-opacity labels keep 4.5:1 on paddy green; the sliding pill and weight mark the active tab.

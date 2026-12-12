@@ -46,7 +46,28 @@ export default {
         xl: v('radius-xl'),
       },
       boxShadow: { xs: v('shadow-xs'), sm: v('shadow-sm'), md: v('shadow-md'), lg: v('shadow-lg') },
-      fontFamily: { bn: [v('font-bn')], latin: [v('font-latin')], mono: [v('font-mono')] },
+      fontFamily: {
+        bn: [v('font-bn')],
+        latin: [v('font-latin')],
+        heading: [v('font-heading')],
+        numeric: [v('font-numeric')],
+        mono: [v('font-mono')],
+      },
+      // Line heights come from tokens.css and open up under html[lang='bn'], so Bangla vowel signs and
+      // conjuncts never clip (Tailwind's fixed rem line heights were ~1.27x for 18 px Bangla).
+      fontSize: {
+        xs: [v('fs-caption'), { lineHeight: v('lh-body') }],
+        sm: [v('fs-small'), { lineHeight: v('lh-body') }],
+        base: [v('fs-body'), { lineHeight: v('lh-body') }],
+        lg: ['1.125rem', { lineHeight: v('lh-snug') }],
+        xl: ['1.25rem', { lineHeight: v('lh-heading') }],
+        '2xl': ['1.5rem', { lineHeight: v('lh-heading') }],
+        '3xl': ['1.875rem', { lineHeight: v('lh-heading') }],
+        button: [v('fs-button'), { lineHeight: v('lh-snug') }],
+        'button-lg': [v('fs-button-lg'), { lineHeight: v('lh-snug') }],
+        card: [v('fs-card'), { lineHeight: v('lh-heading'), fontWeight: '600' }],
+        stat: [v('fs-stat'), { lineHeight: '1.2', fontWeight: '600' }],
+      },
       // Timing comes from tokens.css (mirror of design/motion.ts): no numeric durations in class names.
       transitionDuration: {
         press: v('duration-press'),

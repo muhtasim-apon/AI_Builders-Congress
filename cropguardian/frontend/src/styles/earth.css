@@ -6,17 +6,6 @@ html {
 body {
   isolation: isolate;
 }
-h1,
-h2,
-h3 {
-  font-family: var(--font-heading);
-  text-wrap: balance;
-}
-html[lang='bn'] h1,
-html[lang='bn'] h2,
-html[lang='bn'] h3 {
-  font-family: var(--font-bn);
-}
 button,
 a,
 input,
@@ -156,7 +145,8 @@ a {
   padding: 8px 12px;
   border: 1px solid currentColor;
   border-radius: 30px;
-  font-size: 0.75rem;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
 }
 .earth-motion svg {
   width: 15px;
@@ -200,7 +190,8 @@ a {
   display: flex;
   gap: 26px;
   align-items: center;
-  font-size: 0.85rem;
+  font-size: var(--fs-nav);
+  font-weight: var(--fw-medium);
 }
 .earth-public-links a {
   min-height: 48px;
@@ -244,7 +235,9 @@ a {
   padding: 12px 16px;
   border-radius: 12px;
   margin-bottom: 6px;
-  font-size: 0.9rem;
+  font-size: var(--fs-nav);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-snug);
 }
 .earth-sidebar a[aria-current] {
   background: var(--primary-soft);
@@ -274,8 +267,8 @@ a {
 .earth-auth-story h2 {
   position: relative;
   z-index: 1;
-  font-size: 2.4rem;
-  line-height: 1.3;
+  font-size: var(--fs-section);
+  line-height: var(--lh-heading);
 }
 .earth-auth-story p {
   position: relative;
@@ -296,7 +289,7 @@ a {
   min-width: 0;
 }
 .earth-auth-form h1 {
-  font-size: 1.85rem;
+  font-size: var(--fs-page);
 }
 .earth-auth-form form {
   margin-top: 20px;
@@ -319,7 +312,8 @@ a {
 }
 .earth-footer p {
   max-width: 50ch;
-  font-size: 0.85rem;
+  font-size: var(--fs-small);
+  line-height: var(--lh-body);
 }
 .earth-footer a {
   text-decoration: underline;
@@ -362,16 +356,17 @@ a {
   margin: auto;
 }
 .earth-hero h1 {
-  font-size: clamp(2.3rem, 4.4vw, 4.5rem);
-  max-width: 13ch;
-  line-height: 1.24;
-  font-weight: 600;
+  font-size: var(--fs-hero);
+  max-width: 14ch;
+  line-height: var(--lh-display);
+  font-weight: var(--fw-bold);
 }
 .earth-hero p {
   max-width: 43ch;
   margin: 26px 0;
-  line-height: 1.8;
+  line-height: var(--lh-body);
   color: var(--river-mist);
+  font-size: clamp(1rem, 0.95rem + 0.25vw, 1.125rem);
 }
 .earth-hero-label {
   display: flex;
@@ -379,7 +374,8 @@ a {
   gap: 10px;
   margin-bottom: 24px;
   color: var(--harvest-gold);
-  font-size: 0.85rem;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
 }
 .earth-actions {
   display: flex;
@@ -397,8 +393,10 @@ a {
   border-radius: 12px;
   background: var(--dawn);
   color: var(--obsidian);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   box-shadow: 0 6px 24px color-mix(in srgb, var(--obsidian) 20%, transparent);
+  font-size: var(--fs-button-lg);
+  line-height: var(--lh-snug);
 }
 .earth-outline-button {
   display: inline-flex;
@@ -410,6 +408,9 @@ a {
   border: 1px solid var(--young-rice);
   border-radius: 12px;
   color: var(--ivory);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-button-lg);
+  line-height: var(--lh-snug);
 }
 .earth-hero-bottom {
   display: flex;
@@ -417,7 +418,7 @@ a {
   align-items: center;
   flex-wrap: wrap;
   margin-top: 48px;
-  font-size: 0.8rem;
+  font-size: var(--fs-small);
   color: var(--river-mist);
 }
 .earth-hero-bottom span {
@@ -434,13 +435,14 @@ a {
   padding: 80px clamp(24px, 5vw, 72px);
 }
 .earth-section h2 {
-  font-size: clamp(1.8rem, 3vw, 2.7rem);
-  line-height: 1.4;
+  font-size: var(--fs-section);
+  line-height: var(--lh-heading);
 }
 .earth-section-lead {
   max-width: 56ch;
-  margin-top: 18px;
+  margin-top: 16px;
   color: var(--text-muted);
+  font-size: clamp(1rem, 0.96rem + 0.2vw, 1.0625rem);
 }
 .earth-steps {
   display: grid;
@@ -459,12 +461,12 @@ a {
   margin-bottom: 24px;
 }
 .earth-step h3 {
-  font-size: 1.3rem;
-  margin-bottom: 12px;
+  font-size: var(--fs-card);
+  margin-bottom: 8px;
 }
 .earth-step p {
   color: var(--text-muted);
-  font-size: 0.95rem;
+  font-size: var(--fs-small);
 }
 .earth-editorial {
   display: grid;
@@ -520,12 +522,12 @@ a {
   margin-bottom: 28px;
 }
 .earth-page-heading h1 {
-  font-size: clamp(1.7rem, 3vw, 2.5rem);
-  line-height: 1.4;
+  font-size: var(--fs-page);
+  line-height: var(--lh-heading);
 }
 .earth-page-heading p {
   color: var(--text-muted);
-  margin-top: 8px;
+  margin-top: 10px;
   max-width: 64ch;
 }
 .earth-scan-panel {
@@ -539,8 +541,8 @@ a {
 .earth-scan-panel h2 {
   position: relative;
   max-width: 22ch;
-  font-size: 2rem;
-  line-height: 1.35;
+  font-size: var(--fs-section);
+  line-height: var(--lh-heading);
 }
 .earth-scan-panel p {
   position: relative;
@@ -570,7 +572,7 @@ a {
   border: 1px solid var(--border);
   padding: 20px;
   border-radius: 16px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 .earth-quick-links svg {
   color: var(--primary);
@@ -584,7 +586,7 @@ a {
   align-items: start;
 }
 .earth-columns h2 {
-  font-size: 1.25rem;
+  font-size: var(--fs-card);
   margin-bottom: 16px;
 }
 .earth-metrics {
@@ -601,11 +603,15 @@ a {
 }
 .earth-metric strong {
   display: block;
-  font-size: 1.8rem;
+  font-size: var(--fs-stat);
+  font-weight: var(--fw-semibold);
+  font-family: var(--font-numeric);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
 .earth-metric span {
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: var(--fs-small);
 }
 .earth-confidence {
   margin-bottom: 8px;
@@ -614,7 +620,7 @@ a {
   margin-top: 32px;
 }
 .earth-diseases h2 {
-  font-size: 1.25rem;
+  font-size: var(--fs-card);
 }
 /* Wrapping grid, not a horizontal scroller: every disease is visible without a hidden gesture. */
 .earth-diseases ul {
@@ -725,7 +731,7 @@ a {
   margin-bottom: 28px;
 }
 .earth-staff-cover h1 {
-  font-size: 2rem;
+  font-size: var(--fs-page);
 }
 .earth-staff-cover p {
   color: var(--river-mist);
@@ -751,7 +757,7 @@ a {
   margin-bottom: 28px;
 }
 .earth-harvest-header h1 {
-  font-size: 2.4rem;
+  font-size: var(--fs-page);
   position: relative;
 }
 .earth-harvest-header p {
@@ -872,7 +878,6 @@ a {
     padding: 28px;
   }
   .earth-auth-story h2 {
-    font-size: 1.6rem;
     max-width: 20ch;
   }
   .earth-auth-story p {
@@ -896,9 +901,6 @@ a {
   }
   .earth-hero-content {
     padding: 52px 24px;
-  }
-  .earth-hero h1 {
-    font-size: 2.5rem;
   }
   .earth-hero-bottom {
     gap: 16px;
@@ -939,9 +941,6 @@ a {
   .earth-scan-panel {
     padding: 28px 24px;
   }
-  .earth-scan-panel h2 {
-    font-size: 1.75rem;
-  }
   .earth-scan-panel .earth-botanical {
     opacity: 0.2;
   }
@@ -952,16 +951,13 @@ a {
     flex-direction: column;
     text-align: center;
     padding: 16px 8px;
-    font-size: 0.8rem;
+    font-size: var(--fs-small);
   }
   .earth-metrics {
     gap: 8px;
   }
   .earth-metric {
     padding: 12px;
-  }
-  .earth-metric strong {
-    font-size: 1.4rem;
   }
   .earth-footer-content {
     flex-direction: column;
@@ -976,9 +972,6 @@ a {
   .earth-staff-cover {
     padding: 28px 24px;
   }
-  .earth-harvest-header h1 {
-    font-size: 1.8rem;
-  }
 }
 @media (max-width: 374px) {
   .earth-brand {
@@ -989,9 +982,6 @@ a {
   }
   .earth-header-inner {
     gap: 6px;
-  }
-  .earth-hero h1 {
-    font-size: 2rem;
   }
   .earth-actions {
     flex-direction: column;

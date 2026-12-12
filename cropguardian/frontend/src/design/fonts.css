@@ -1,16 +1,27 @@
+/*
+ * Noto Sans Bengali, self-hosted (SIL OFL 1.1, files from @fontsource/noto-sans-bengali; licence in
+ * ./fonts). Two weights keep the Bangla budget (<= 120 KB, DECISIONS D-026): 400 for reading text,
+ * 600 for headings, buttons and emphasis. A request for 500 resolves to 400 and 700 to 600 by CSS
+ * font matching, so no synthetic bold is drawn. unicode-range is Google Fonts' Bengali subset, so
+ * the files are fetched only when Bangla text is on screen; Latin falls through to Inter.
+ */
 @font-face {
-  font-family: 'Hind Siliguri';
+  font-family: 'Noto Sans Bengali';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('./fonts/hind-siliguri-bengali-400.woff2') format('woff2');
-  unicode-range: U+0980-09FF, U+200C-200D, U+25CC, U+0964-0965;
+  src: url('./fonts/noto-sans-bengali-bengali-400.woff2') format('woff2');
+  unicode-range:
+    U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA,
+    U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC, U+A8F1;
 }
 @font-face {
-  font-family: 'Hind Siliguri';
+  font-family: 'Noto Sans Bengali';
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url('./fonts/hind-siliguri-bengali-600.woff2') format('woff2');
-  unicode-range: U+0980-09FF, U+200C-200D, U+25CC, U+0964-0965;
+  src: url('./fonts/noto-sans-bengali-bengali-600.woff2') format('woff2');
+  unicode-range:
+    U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA,
+    U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC, U+A8F1;
 }

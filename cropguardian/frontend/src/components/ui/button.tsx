@@ -28,9 +28,9 @@ export const buttonVariants = cva(
       },
       size: {
         sm: 'min-h-[44px] px-3 text-sm',
-        md: 'min-h-[48px] px-4',
-        lg: 'min-h-[52px] px-6 text-lg',
-        'xl-farmer': 'min-h-[56px] w-full px-6 text-lg',
+        md: 'min-h-[48px] px-4 text-button',
+        lg: 'min-h-[52px] px-6 text-button-lg',
+        'xl-farmer': 'min-h-[56px] w-full px-6 text-button-lg',
         icon: 'min-h-[44px] min-w-[44px] p-0',
       },
     },

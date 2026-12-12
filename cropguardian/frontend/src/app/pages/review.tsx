@@ -50,7 +50,7 @@ export function ReviewerAlertsPage() {
       <AtmosphericGradient className="earth-staff-cover">
         <LivingFieldContours />
         <div className="relative flex items-start justify-between gap-2">
-          <h1 className="text-2xl font-semibold">{t('cg.review.title')}</h1>
+          <h1>{t('cg.review.title')}</h1>
           {state?.role?.startsWith('DEMO_') ? <SimulatedBadge /> : null}
         </div>
         <p className="relative">{t('cg.review.intro')}</p>
@@ -66,7 +66,7 @@ export function ReviewerAlertsPage() {
       ) : null}
       <FormError error={decide.error} />
 
-      <h2 className="text-lg font-semibold">{t('cg.review.drafts')}</h2>
+      <h2 className="text-card">{t('cg.review.drafts')}</h2>
       {alerts.isPending ? <SkeletonCard /> : null}
       {alerts.isError ? <FormError error={alerts.error} /> : null}
       {alerts.data && drafts.length === 0 ? (
@@ -101,7 +101,7 @@ export function ReviewerAlertsPage() {
 
       {decided.length > 0 ? (
         <>
-          <h2 className="text-lg font-semibold">{t('cg.review.decided')}</h2>
+          <h2 className="text-card">{t('cg.review.decided')}</h2>
           <ul className="space-y-2">
             {decided.map((a) => (
               <li

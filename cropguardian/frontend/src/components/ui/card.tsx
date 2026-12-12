@@ -23,7 +23,7 @@ export function Card({
 
 export function CardTitle({ className, children, ...rest }: HTMLAttributes<HTMLHeadingElement>) {
   return (
-    <h3 className={cn('text-lg font-semibold', className)} {...rest}>
+    <h3 className={cn('text-card', className)} {...rest}>
       {children}
     </h3>
   )

@@ -15,7 +15,7 @@ Field contours, rice blade/panicle linework, scan framing and abstract connected
 
 ## Fonts and icons
 
-Hind Siliguri (400/600 Bengali), Manrope (600 Latin), Inter and JetBrains Mono are self-hosted through Fontsource packages. Their bundled license files govern redistribution (SIL Open Font License). Lucide icons use the existing `lucide-react` dependency and its ISC license.
+Noto Sans Bengali (400/600, Bengali subset; Copyright 2025 The Noto Project Authors) is self-hosted from `@fontsource/noto-sans-bengali` 5.3.0, with its SIL Open Font License 1.1 in `frontend/src/design/fonts/OFL-Noto-Sans-Bengali.txt`. Manrope (600/700 Latin), Inter (400/500/600 Latin) and JetBrains Mono are self-hosted through Fontsource packages under the SIL Open Font License. Hind Siliguri is no longer used. Lucide icons use the existing `lucide-react` dependency and its ISC license.
 
 ## Video limitation
 

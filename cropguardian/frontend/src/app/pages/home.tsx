@@ -57,7 +57,7 @@ export function DemoPickerPage() {
 
   return (
     <section>
-      <h1 className="text-2xl font-semibold">{t('demoPicker.title')}</h1>
+      <h1>{t('demoPicker.title')}</h1>
       <p className="mt-2 text-muted">{t('demoPicker.subtitle')}</p>
       <div className="mt-4">
         {DEMO_ROLES.map(({ role, label }) => (
@@ -84,7 +84,7 @@ function RoleHome({ titleKey }: { titleKey: string }) {
   const { state } = useAuth()
   return (
     <section>
-      <h1 className="text-2xl font-semibold">{t(titleKey)}</h1>
+      <h1>{t(titleKey)}</h1>
       <p className="mt-2">{t('home.welcome', { name: state?.display_name ?? '' })}</p>
       <p className="mt-4 rounded-lg border border-border bg-surface p-4 text-muted">
         {t('home.placeholder')}
@@ -121,7 +121,7 @@ export function SessionsPage() {
 
   return (
     <section>
-      <h1 className="text-2xl font-semibold">{t('auth.sessions.title')}</h1>
+      <h1>{t('auth.sessions.title')}</h1>
       {list.isPending ? <p role="status">{t('common.loading')}</p> : null}
       {list.isError ? <FormError error={list.error} /> : null}
       {list.data && list.data.sessions.length === 0 ? <p>{t('auth.sessions.empty')}</p> : null}

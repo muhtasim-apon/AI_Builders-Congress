@@ -16,7 +16,6 @@
     "budgets": "node scripts/check-budgets.mjs"
   },
   "dependencies": {
-    "@fontsource/hind-siliguri": "5.3.1",
     "@fontsource/inter": "5.3.0",
     "@fontsource/jetbrains-mono": "5.3.0",
     "@fontsource/manrope": "5.3.2",

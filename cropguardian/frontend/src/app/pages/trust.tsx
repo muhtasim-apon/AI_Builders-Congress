@@ -22,7 +22,7 @@ export function TrustPage() {
     <section className="space-y-4">
       <header className="earth-harvest-header">
         <BotanicalGrowth />
-        <h1 className="text-2xl font-semibold">{t('cg.trust.title')}</h1>
+        <h1>{t('cg.trust.title')}</h1>
         <p className="mt-3">{t('cg.trust.intro')}</p>
       </header>
 

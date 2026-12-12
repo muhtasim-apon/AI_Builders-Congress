@@ -43,14 +43,15 @@ export function ScanStatsChart() {
 
   return (
     <Card>
-      <div className="flex items-start justify-between gap-2">
-        <div>
+      {/* Wraps instead of squeezing: the toggle drops below the title on narrow screens. */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-[14rem] flex-1">
           <CardTitle>{t('cg.stats.chartTitle')}</CardTitle>
           <p className="mt-1 text-sm text-muted">{t('cg.stats.chartHint')}</p>
         </div>
         <button
           type="button"
-          className="min-h-[44px] rounded-md border border-border px-3 text-sm"
+          className="min-h-[44px] whitespace-nowrap rounded-md border border-border px-3 text-sm font-medium"
           aria-pressed={table}
           onClick={() => setTable((v) => !v)}
         >
@@ -65,14 +66,14 @@ export function ScanStatsChart() {
               <CartesianGrid stroke="var(--border)" vertical={false} />
               <XAxis
                 dataKey="name"
-                tick={{ fontSize: 12, fill: 'var(--text-muted)' }}
+                tick={{ fontSize: 13, fill: 'var(--text-muted)' }}
                 angle={-35}
                 textAnchor="end"
                 interval={0}
               />
-              <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: 'var(--text-muted)' }} />
+              <YAxis allowDecimals={false} tick={{ fontSize: 13, fill: 'var(--text-muted)' }} />
               <Tooltip />
-              <Legend verticalAlign="top" height={28} />
+              <Legend verticalAlign="top" height={32} wrapperStyle={{ fontSize: 14 }} />
               <Bar
                 isAnimationActive={!reduced}
                 dataKey="diagnosed"

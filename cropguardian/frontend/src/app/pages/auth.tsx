@@ -81,9 +81,7 @@ export function LoginPage({ staff = false }: { staff?: boolean }) {
 
   return (
     <section>
-      <h1 className="text-2xl font-semibold">
-        {t(staff ? 'auth.staff.title' : 'auth.login.title')}
-      </h1>
+      <h1>{t(staff ? 'auth.staff.title' : 'auth.login.title')}</h1>
       {!staff && arrival?.registered ? <Notice>{t('auth.register.createdSignIn')}</Notice> : null}
       <form onSubmit={onSubmit} noValidate>
         <Field
@@ -247,7 +245,7 @@ export function RegisterPage() {
 
   return (
     <section>
-      <h1 className="text-2xl font-semibold">{t('auth.register.title')}</h1>
+      <h1>{t('auth.register.title')}</h1>
       <form onSubmit={onSubmit} noValidate>
         <Field
           label={t('auth.register.name')}
@@ -399,7 +397,7 @@ export function VerifyOtpPage() {
 
   return (
     <section>
-      <h1 className="text-2xl font-semibold">{t('auth.otp.title')}</h1>
+      <h1>{t('auth.otp.title')}</h1>
       <p className="mt-2 text-muted">{t('auth.otp.sent')}</p>
       <form onSubmit={onSubmit} noValidate>
         {statePhone ? (
@@ -474,7 +472,7 @@ export function ForgotPage() {
 
   return (
     <section>
-      <h1 className="text-2xl font-semibold">{t('auth.forgot.title')}</h1>
+      <h1>{t('auth.forgot.title')}</h1>
       <p className="mt-2 text-muted">{t('auth.forgot.subtitle')}</p>
       {done ? (
         <>
@@ -555,7 +553,7 @@ export function ResetPage() {
   if (done) {
     return (
       <section>
-        <h1 className="text-2xl font-semibold">{t('auth.reset.title')}</h1>
+        <h1>{t('auth.reset.title')}</h1>
         <Notice>{t('auth.reset.done')}</Notice>
         <p className="mt-2 text-muted">{t('auth.reset.sessionsEnded')}</p>
         <Link
@@ -569,7 +567,7 @@ export function ResetPage() {
   }
   return (
     <section>
-      <h1 className="text-2xl font-semibold">{t('auth.reset.title')}</h1>
+      <h1>{t('auth.reset.title')}</h1>
       <form onSubmit={onSubmit} noValidate>
         {!token ? (
           <>
@@ -648,7 +646,7 @@ export function AcceptInvitePage() {
 
   return (
     <section>
-      <h1 className="text-2xl font-semibold">{t('auth.staff.title')}</h1>
+      <h1>{t('auth.staff.title')}</h1>
       <p className="mt-2 text-muted">{t('auth.staff.subtitle')}</p>
       <form onSubmit={onSubmit} noValidate>
         <Field
@@ -702,7 +700,7 @@ export function TotpPage() {
 
   return (
     <section>
-      <h1 className="text-2xl font-semibold">{t('auth.totp.title')}</h1>
+      <h1>{t('auth.totp.title')}</h1>
       <p className="mt-2 text-muted">{t('auth.totp.subtitle')}</p>
       <form onSubmit={onSubmit} noValidate>
         <Field
@@ -765,7 +763,7 @@ export function SetupTotpPage() {
   if (codes) {
     return (
       <section>
-        <h1 className="text-2xl font-semibold">{t('auth.totp.recoveryTitle')}</h1>
+        <h1>{t('auth.totp.recoveryTitle')}</h1>
         <p role="alert" className="mt-2 text-warning">
           {t('auth.totp.recoveryWarn')}
         </p>
@@ -790,7 +788,7 @@ export function SetupTotpPage() {
   }
   return (
     <section>
-      <h1 className="text-2xl font-semibold">{t('auth.totp.setupTitle')}</h1>
+      <h1>{t('auth.totp.setupTitle')}</h1>
       <p className="mt-2 text-muted">{t('auth.totp.setupScan')}</p>
       {setup.isPending ? <p role="status">{t('common.loading')}</p> : null}
       {setup.isError ? <FormError error={setup.error} /> : null}

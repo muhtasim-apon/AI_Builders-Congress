@@ -208,7 +208,7 @@ export function FarmerHomePage() {
             label={t('cg.ui2.ringTitle')}
             size={84}
           >
-            <span className="text-lg font-bold tabular-nums">
+            <span className="font-numeric text-lg font-semibold tabular-nums">
               {all.length ? `${n(confident)}/${n(all.length)}` : n(0)}
             </span>
           </Ring>
@@ -580,7 +580,7 @@ export function ResultPage() {
   return (
     <section className="earth-result space-y-5">
       <div className="flex items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">{t('result.title')}</h1>
+        <h1>{t('result.title')}</h1>
         {s.synthetic ? <SimulatedBadge /> : null}
       </div>
       <p className="text-sm text-muted">{formatExact(s.created_at, locale)}</p>
@@ -755,7 +755,7 @@ export function HistoryPage() {
   const scans = useScans()
   return (
     <section>
-      <h1 className="text-2xl font-semibold">{t('history.title')}</h1>
+      <h1>{t('history.title')}</h1>
       {scans.isPending ? <SkeletonCard className="mt-4" /> : null}
       {scans.isError ? <FormError error={scans.error} /> : null}
       {scans.data && scans.data.length === 0 ? (
@@ -813,7 +813,7 @@ export function AlertsPage() {
   const alerts = useAlerts()
   return (
     <section>
-      <h1 className="text-2xl font-semibold">{t('cg.alerts.title')}</h1>
+      <h1>{t('cg.alerts.title')}</h1>
       {alerts.isPending ? <SkeletonCard className="mt-4" /> : null}
       {alerts.isError ? <FormError error={alerts.error} /> : null}
       {alerts.data && alerts.data.length === 0 ? (
@@ -841,7 +841,7 @@ export function MorePage() {
     'flex min-h-[56px] items-center gap-3 rounded-lg border border-border cg-glass p-3 hover:border-primary'
   return (
     <section className="earth-settings space-y-4">
-      <h1 className="text-2xl font-semibold">{t('cg.more.title')}</h1>
+      <h1>{t('cg.more.title')}</h1>
       <div className="flex items-center justify-between gap-2 rounded-lg border border-border cg-glass p-3">
         <span>{t('cg.more.language')}</span>
         <LanguageToggle />
@@ -857,7 +857,7 @@ export function MorePage() {
         <ChevronRight className="h-5 w-5 text-muted" aria-hidden="true" />
       </Link>
       <div className="earth-settings-group">
-        <h2 className="text-lg font-semibold">{t('earth.accessibility')}</h2>
+        <h2 className="text-card">{t('earth.accessibility')}</h2>
         <div className="earth-settings-row">
           <span>{t('earth.motion')}</span>
           <MotionToggle />

@@ -38,7 +38,7 @@ export default function AdminHome() {
       <FormError error={stats.error} />
       {stats.data ? (
         <>
-          <h2 className="text-lg font-semibold">{t('earth.staffWindow')}</h2>
+          <h2 className="text-card">{t('earth.staffWindow')}</h2>
           <div className="earth-metrics">
             {[
               [totals.total, 'cg.ui2.statScans'],
