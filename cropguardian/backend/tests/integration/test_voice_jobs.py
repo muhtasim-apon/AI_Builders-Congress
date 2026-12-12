@@ -3,6 +3,7 @@ Fake STT and LLM; real RLS, encryption, KB, validator and question bank."""
 
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid
 from datetime import timedelta
@@ -449,3 +450,19 @@ def test_purge_runs_daily_at_3am_dhaka() -> None:
     (job,) = worker.CRON_JOBS
     assert job.hour == {21} and job.minute == {0}  # 21:00 UTC = 03:00 Asia/Dhaka
     assert timedelta(hours=21 + 6) % timedelta(days=1) == timedelta(hours=3)
+
+
+async def test_ten_parallel_submits_with_one_key_make_one_turn(engine) -> None:
+    agent = build(engine)
+    p = await farmer(engine)
+    conv = await agent.create_conversation(p, region_code="BD-C")
+    k = key()
+    results = await asyncio.gather(
+        *[agent.submit_turn(p, conv["id"], idempotency_key=k, text_="দাগ") for _ in range(10)]
+    )
+    assert len({view["id"] for view, _ in results}) == 1
+    assert sum(created for _, created in results) == 1  # only one caller enqueues the job
+    rows = await fetch(
+        engine, "SELECT count(*) AS n FROM voice_turns WHERE conversation_id = :c", c=conv["id"]
+    )
+    assert rows[0]["n"] == 1

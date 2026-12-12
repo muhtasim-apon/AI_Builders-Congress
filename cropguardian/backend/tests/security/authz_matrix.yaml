@@ -95,6 +95,26 @@ routes:
     # demo staff decide demo-tenant drafts only (RLS keeps them out of real data).
     overrides: {reviewer: 403, demo_reviewer: allow, demo_admin: allow}
   "GET /api/v1/kb/sources": {kind: public, ok: [200]}
+  # --- voice agent (plan.md P6; the matrix app runs with VOICE_MODE=text_only) ---------------------
+  # Farmers only: there is deliberately no staff branch (staff never read conversations, D-044).
+  "GET /api/v1/voice/config": {kind: farmer_only, ok: [200]}
+  "GET /api/v1/voice/consent": {kind: farmer_only, ok: [200]}
+  "PUT /api/v1/voice/consent": {kind: farmer_only, ok: [200], body: {granted: false}}
+  "POST /api/v1/voice/conversations": {kind: farmer_only, ok: [201], body: {region_code: "BD-C"}}
+  "GET /api/v1/voice/conversations/{conversation_id}":
+    kind: farmer_only
+    ok: [404]
+    path: {conversation_id: "00000000-0000-4000-8000-000000000000"}
+  "DELETE /api/v1/voice/conversations/{conversation_id}":
+    kind: farmer_only
+    ok: [404]
+    path: {conversation_id: "00000000-0000-4000-8000-000000000000"}
+  "POST /api/v1/voice/turns": {kind: farmer_only, ok: [422]}  # JSON, not multipart: authz passes first
+  "GET /api/v1/voice/turns/{turn_id}":
+    kind: farmer_only
+    ok: [404]
+    path: {turn_id: "00000000-0000-4000-8000-000000000000"}
+  "GET /api/v1/help/contacts": {kind: session, ok: [200]}
   "GET /api/v1/scans-stats":
     kind: staff_only
     ok: [200]

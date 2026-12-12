@@ -103,7 +103,7 @@ def build(world: Api, name: str) -> Api:
 @pytest.fixture(scope="module")
 def world():
     flush_redis()
-    app = create_app(make_settings())
+    app = create_app(make_settings(voice_mode="text_only"))  # voice routes on, no STT key
     with TestClient(app, base_url="https://testserver", raise_server_exceptions=False) as client:
 
         async def no_sleep(_s: float) -> None:

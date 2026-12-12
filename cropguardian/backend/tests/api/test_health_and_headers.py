@@ -1,3 +1,7 @@
+import json
+import re
+from pathlib import Path
+
 import pytest
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
@@ -136,3 +140,26 @@ def test_validation_error_does_not_echo_values(settings):
     r = TestClient(app).get("/n", params={"x": "super-secret-value"})
     assert r.status_code == 422
     assert "super-secret-value" not in r.text
+
+
+@pytest.mark.security
+def test_microphone_is_allowed_for_our_own_origin_only(client):
+    policy = client.get("/health").headers["permissions-policy"]
+    directives = dict(d.strip().split("=", 1) for d in policy.split(","))
+    assert directives["microphone"] == "(self)"  # the voice recorder; never "*" or other origins
+    assert directives["payment"] == "()" and directives["usb"] == "()"
+
+
+@pytest.mark.security
+def test_every_deployment_header_source_allows_the_microphone_the_same_way():
+    root = Path(__file__).resolve().parents[3]
+    nginx = (root / "infra" / "nginx" / "security-headers.conf").read_text(encoding="utf-8")
+    vercel = json.loads((root / "frontend" / "vercel.json").read_text(encoding="utf-8"))
+    vercel_policy = next(
+        h["value"]
+        for rule in vercel["headers"]
+        for h in rule["headers"]
+        if h["key"].lower() == "permissions-policy"
+    )
+    for source in (nginx, vercel_policy):
+        assert re.search(r"microphone=\(self\)", source), source[:120]

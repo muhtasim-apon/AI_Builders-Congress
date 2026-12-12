@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import account, auth, health, scans
+from app.api.v1 import account, auth, health, scans, voice
 from app.core.config import Settings, get_settings
 from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging, get_logger
@@ -85,7 +85,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         BodySizeLimitMiddleware,
         max_bytes=1_048_576,
-        overrides={"/api/v1/scans": settings.max_upload_mb * 1024 * 1024 + 65_536},
+        overrides={
+            "/api/v1/scans": settings.max_upload_mb * 1024 * 1024 + 65_536,
+            "/api/v1/voice/turns": settings.voice_max_audio_kb * 1024 + 65_536,
+        },
     )
     app.add_middleware(LivenessExemptTrustedHost, allowed_hosts=settings.trusted_hosts)
     if settings.cors_origins:
@@ -105,6 +108,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(account.router)
     app.include_router(scans.router)
     app.include_router(scans.public_router)
+    app.include_router(voice.router)
     if settings.cg_env == "test":
         from app.api.v1 import test_support
 

@@ -340,6 +340,51 @@ class VoiceAgent:
             raise AppError(422, "not_understood")
         return heard.text
 
+    async def get_conversation(self, p: Principal, conversation_id: str) -> dict[str, Any]:
+        """The conversation and its turns (oldest first). Other farmers' ids answer 404."""
+        authorize(p, "voice:use")
+        if not _UUID.match(conversation_id or ""):
+            raise AppError(404, "not_found")
+        ctx = db_context_for(p.user_id, p.role, p.region_codes)
+        conversation = await self._conversation(ctx, conversation_id)
+        async with session_scope(self.engine, ctx) as db:
+            rows = (
+                (
+                    await db.execute(
+                        text(
+                            "SELECT * FROM voice_turns WHERE conversation_id = CAST(:c AS uuid) "
+                            "ORDER BY created_at LIMIT 50"
+                        ),
+                        {"c": conversation_id},
+                    )
+                )
+                .mappings()
+                .all()
+            )
+        return {
+            **_conversation_view(conversation),
+            "turns": [self.turn_view(dict(r)) for r in rows],
+        }
+
+    async def delete_conversation(self, p: Principal, conversation_id: str) -> None:
+        """The farmer deletes a conversation now (turns cascade); no undo, no copy kept."""
+        authorize(p, "voice:use")
+        if not _UUID.match(conversation_id or ""):
+            raise AppError(404, "not_found")
+        ctx = db_context_for(p.user_id, p.role, p.region_codes)
+        async with session_scope(self.engine, ctx) as db:
+            gone = (
+                await db.execute(
+                    text(
+                        "DELETE FROM voice_conversations WHERE id = CAST(:c AS uuid) RETURNING id"
+                    ),
+                    {"c": conversation_id},
+                )
+            ).first()
+        if gone is None:
+            raise AppError(404, "not_found")
+        log.info("voice_conversation_deleted")
+
     async def get_turn(self, p: Principal, turn_id: str) -> dict[str, Any]:
         authorize(p, "voice:use")
         if not _UUID.match(turn_id or ""):
@@ -594,7 +639,8 @@ def _check_inputs(
         raise AppError(422, "idempotency_key_invalid")
     if not _UUID.match(conversation_id or "") or (scan_id and not _UUID.match(scan_id)):
         raise AppError(404, "not_found")
-    if sum(x is not None for x in (audio, text_, answer_option_id)) != 1:
+    given = sum(x is not None for x in (audio, text_, answer_option_id))
+    if given > 1 or (given == 0 and scan_id is None):  # a photo alone is a valid turn
         raise AppError(422, "one_input_required")
     if stt_source not in (None, "browser") or (stt_source and text_ is None):
         raise AppError(422, "stt_source_invalid")

@@ -70,6 +70,8 @@ RULES: dict[str, Rule] = {
         Rule("demo_session", ((10, HOUR),), fail_closed=True),
         Rule("captcha", ((30, MIN),), fail_closed=True),
         Rule("scan_create", ((30, HOUR), (100, DAY))),
+        Rule("voice_turn", ((10, MIN), (120, DAY))),  # each audio turn is one paid STT call
+        Rule("voice_conversation", ((30, HOUR),)),
         Rule("analyze", ((30, HOUR),)),
         Rule("reviewer_action", ((600, HOUR),)),
         Rule("alert_approve", ((30, HOUR),)),

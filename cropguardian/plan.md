@@ -356,35 +356,50 @@ Legend: **[existing]** already in the repo · **[new]** to be created · **[chan
 
 **Tasks**
 
-- [ ] `backend/app/api/v1/voice.py`: all endpoints in Appendix C, including `GET /api/v1/help/contacts`
-- [ ] Register the router in `api/v1/__init__.py`
-- [ ] `core/authz.py`: farmer-only policies; update `tests/security/authz_matrix.yaml`
-- [ ] Rate limit per user (`core/ratelimit.py`)
-- [ ] Upload checks: MIME + magic bytes, ≤ 60 s, ≤ 1 MB
-- [ ] Idempotency on turn creation
-- [ ] Consent check: audio without `voice_processing` consent → 403
-- [ ] `microphone=()` → `microphone=(self)` in:
+- [x] `backend/app/api/v1/voice.py`: all endpoints in Appendix C, including `GET /api/v1/help/contacts`
+- [x] Register the router in `api/v1/__init__.py`
+- [x] `core/authz.py`: farmer-only policies; update `tests/security/authz_matrix.yaml`
+- [x] Rate limit per user (`core/ratelimit.py`)
+- [x] Upload checks: MIME + magic bytes, ≤ 60 s, ≤ 1 MB
+- [x] Idempotency on turn creation
+- [x] Consent check: audio without `voice_processing` consent → 403
+- [x] `microphone=()` → `microphone=(self)` in:
   - `backend/app/core/middleware.py:37`
   - `infra/nginx/security-headers.conf:8`
   - `frontend/vercel.json:27`
   - plus `backend/tests/api/test_health_and_headers.py`
-- [ ] `infra/render.yaml`: new env vars (`sync: false`); add the STT host to `OUTBOUND_ALLOWLIST`
+- [x] `infra/render.yaml`: new env vars (`sync: false`); add the STT host to `OUTBOUND_ALLOWLIST`
 
 **Verify**
 
-- [ ] API tests:
+- [x] API tests:
   - 10 parallel requests with the same key → 1 turn
   - no consent → 403
   - `VOICE_MODE=off` → 404/503
   - oversize or wrong-type upload → 413/415
-- [ ] Authz matrix
-- [ ] Schemathesis (zero 5xx)
-- [ ] Header tests
+- [x] Authz matrix
+- [x] Schemathesis (zero 5xx)
+- [x] Header tests
 
 **Done when**
 
-- [ ] All of the above are green
-- [ ] **M2 reached**
+- [x] All of the above are green
+- [x] **M2 reached**
+
+**P6 status (Sat 12 Dec): DONE. M2 reached** (backend complete, tests green). Design choices in D-047.
+
+- [x] `backend/app/api/v1/voice.py`: `GET /voice/config`, `GET|PUT /voice/consent`, `POST /voice/conversations`, `GET|DELETE /voice/conversations/{id}`, `POST /voice/turns`, `GET /voice/turns/{id}`, `GET /help/contacts`. Registered in `main.py`.
+- [x] The turn upload is `POST /api/v1/voice/turns` with `conversation_id` as a form field (Appendix C had `/conversations/{id}/turns`), so its body-size override stays exact-path. A photo goes through the existing `POST /scans` and is linked by `scan_id`; a photo alone is a valid turn.
+- [x] Upload checks at the edge: declared type must be WAV and the bytes must start `RIFF…WAVE` (415 otherwise), size over `VOICE_MAX_AUDIO_KB` → 413, and the middleware cuts bodies over limit + 64 KB. `domain/audio.py` then checks the full header.
+- [x] Rate limits: `voice_turn` 10/min and 120/day per user; `voice_conversation` 30/hour.
+- [x] Voice consent: `GET|PUT /voice/consent` uses its own text version `voice-v1`, audit-logged like other consents. Without it, audio and browser speech get 403 before the audio goes anywhere.
+- [x] Kill switch: `VOICE_MODE=off` → every voice route except `/voice/config` answers 404. `text_only` → audio answers 503 `stt_unavailable`; typing works.
+- [x] The queue gets only the turn id. With `JOBS_MODE=off` or Redis down, the turn is answered inside the request instead of being left queued.
+- [x] `GET /help/contacts` returns only numbers marked `verified` in `backend/app/data/help_contacts.json`. 16123 and 3331 are listed as unverified (D5), so today it returns office guidance only.
+- [x] `microphone=(self)` in `core/middleware.py`, `infra/nginx/security-headers.conf`, `frontend/vercel.json`; a test checks that all three agree.
+- [x] `infra/render.yaml`: `VOICE_MODE=off`, `STT_PROVIDER=meta`, `STT_BASE_URL`, `STT_MODEL=muse-spark-1.2`, `STT_API_KEY` (sync: false; empty = use `LLAMA_API_KEY`), `STT_DAILY_CALL_CAP=300`, `VOICE_RETENTION_DAYS=30`. `api.meta.ai` was already in `OUTBOUND_ALLOWLIST`.
+- [x] Tests: 15 API tests (`tests/api/test_voice_api.py`, real Postgres + Redis + in-process worker, fake STT/LLM), authz matrix +9 routes × 7 principals (the matrix app runs with `VOICE_MODE=text_only`), 10 parallel submits with one key → 1 turn and 1 enqueue (`tests/integration/test_voice_jobs.py`), 2 header tests. Schemathesis: zero 5xx.
+- [x] Full backend suite: 1174 passed, 1 skipped (Windows-only), 1 failed: `test_login_timing_does_not_reveal_whether_the_account_exists`, which passed 3/3 alone (the known timing flake from P0; no login code changed). ruff, ruff format, mypy, `check_layers`, `check_forbidden`, `check_honesty`, `check_rls`, `check_i18n` all pass.
 
 ---
 
@@ -775,7 +790,7 @@ Phone (React PWA)
 Vercel  /api/* rewrite                                                        [existing, D-035]
       │ HTTPS
 Render API (FastAPI)
-  POST /api/v1/voice/conversations/{id}/turns → 202 {turn_id}                 [new]
+  POST /api/v1/voice/turns → 202 {turn}  (fixed path, D-047)                 [new]
      checks: auth + CSRF, WAV header, ≤30 s / ≤1 MB, rate limit, consent
      1. SttService.transcribe(audio) ──TLS──► STT provider  (in the REQUEST:  [new]
         arq job arguments live in Redis, so audio never goes to the queue, D-046)
@@ -868,7 +883,7 @@ No tool can send alerts, name chemicals, or read other farmers' data.
 | Endpoint | Phase |
 |---|---|
 | `POST /api/v1/voice/conversations` (optional `scan_id`) | P6 |
-| `POST /api/v1/voice/conversations/{id}/turns` (multipart `audio?`, `image?`, `text?`, `answer_option_id?`; header `Idempotency-Key`) | P6 |
+| `POST /api/v1/voice/turns` (multipart `conversation_id`, one of `audio` / `text` / `answer_option_id`, optional `scan_id`; header `Idempotency-Key`; D-047) | P6 |
 | `GET /api/v1/voice/turns/{id}` | P6 |
 | `GET /api/v1/voice/conversations/{id}` | P6 |
 | `DELETE /api/v1/voice/conversations/{id}` | P6 |
