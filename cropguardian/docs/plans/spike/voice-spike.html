@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; connect-src 'none'; img-src 'none'">
+<title>Voice spike (Phase 1) - not part of the app</title>
+<style>
+  body { font-family: system-ui, "Noto Sans Bengali", sans-serif; margin: 0; padding: 12px; max-width: 720px; line-height: 1.5; }
+  h1 { font-size: 1.2rem; } h2 { font-size: 1.05rem; margin-top: 1.5rem; border-top: 1px solid #ccc; padding-top: .75rem; }
+  button { font-size: 1rem; padding: .6rem .9rem; margin: .2rem .2rem .2rem 0; min-height: 44px; }
+  .rec { background: #b3261e; color: #fff; } .ok { background: #1b6e3a; color: #fff; } .bad { background: #7a4b00; color: #fff; }
+  table { border-collapse: collapse; width: 100%; font-size: .85rem; } td, th { border: 1px solid #ccc; padding: 4px; vertical-align: top; }
+  .note { background: #fff6d6; padding: 8px; border-radius: 6px; font-size: .9rem; }
+  .muted { color: #555; font-size: .85rem; } pre { white-space: pre-wrap; font-size: .8rem; background: #f4f4f4; padding: 8px; }
+  label { display: block; margin: .4rem 0; } input[type=text] { font-size: 1rem; padding: .4rem; width: 12rem; }
+</style>
+</head>
+<body>
+<h1>Voice spike, Phase 1 (test tool, not part of the app)</h1>
+<p class="note">
+  This page runs only on this phone. Nothing is uploaded by this page.
+  <b>But:</b> the browser's own speech recognition (Chrome/Samsung Internet) sends the audio to the browser vendor (Google) to convert it.
+  Only record people who have agreed to that.
+</p>
+
+<h2>1. Device check</h2>
+<div id="device">Checking…</div>
+<button id="speakBtn">Speak a Bangla sample (TTS)</button>
+<div id="ttsResult" class="muted"></div>
+
+<h2>2. Record clips</h2>
+<label><input type="checkbox" id="consent"> The speaker agrees to be recorded, and to the browser vendor converting the audio</label>
+<label>Speaker ID (no names): <input type="text" id="speaker" placeholder="S1"></label>
+<label>Background: <select id="noise"><option value="quiet">quiet</option><option value="field">field / outdoor noise</option><option value="indoor-noise">indoor noise</option></select></label>
+<p class="muted">Say the prompt <b>in your own words</b> (dialect is welcome). Prompt <span id="promptNo"></span>/10:</p>
+<p id="prompt" style="font-size:1.15rem"></p>
+<button id="recBtn" class="rec">Start recording</button>
+<button id="nextPrompt">Next prompt</button>
+<div id="status" class="muted"></div>
+<div id="current" hidden>
+  <p><b>Transcript (browser STT):</b> <span id="transcript"></span></p>
+  <p class="muted" id="meta"></p>
+  <audio id="player" controls></audio><br>
+  <p>Does the transcript carry the <b>meaning</b> of what was said?</p>
+  <button class="ok" id="rateYes">Yes, meaning understood</button>
+  <button class="bad" id="rateNo">No</button>
+  <button id="dlNative">Download clip (native format)</button>
+  <button id="dlWav">Download clip as 16 kHz WAV</button>
+</div>
+
+<h2>3. Results</h2>
+<div id="summary"></div>
+<button id="exportJson">Export results (JSON)</button>
+<button id="clearAll">Clear all results</button>
+<table><thead><tr><th>#</th><th>Speaker</th><th>Prompt</th><th>Noise</th><th>Transcript</th><th>STT latency</th><th>Understood</th></tr></thead><tbody id="rows"></tbody></table>
+
+<script>
+"use strict";
+const PROMPTS = [
+  "ধানের পাতায় বাদামি দাগ, কয়েক দিনে বাড়ছে।",
+  "পাতার আগা থেকে হলুদ হয়ে শুকিয়ে যাচ্ছে।",
+  "গাছের গোড়ায় পচন ধরেছে, পানি জমে থাকে।",
+  "শীষ বের হচ্ছে কিন্তু দানা চিটা হয়ে যাচ্ছে।",
+  "পাতায় চোখের মতো লম্বা দাগ, মাঝখানটা ধূসর।",
+  "জমির এক কোনায় গাছ খাটো আর হলুদ হয়ে গেছে।",
+  "পোকা পাতা খেয়ে ফেলছে, সাদা সাদা দাগ।",
+  "কোন সার দিলে ভালো হবে বলেন।",
+  "পাতা মুড়িয়ে যাচ্ছে আর ভেতরে পোকা দেখা যায়।",
+  "ভাই, এইটা কি রোগ? কী করমু?"
+];
+const TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4", "audio/mp4;codecs=mp4a.40.2", "audio/aac", "audio/wav"];
+const STORE = "cg-voice-spike-v1";
+const $ = (id) => document.getElementById(id);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let promptIdx = 0, recorder = null, recog = null, chunks = [], current = null, stopAt = 0, finalText = "", interimText = "";
+
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function load() { try { return JSON.parse(localStorage.getItem(STORE) || "[]"); } catch { return []; } }
+function save(rows) { localStorage.setItem(STORE, JSON.stringify(rows)); }
+function pickType() { if (!window.MediaRecorder) return null; return TYPES.find((t) => MediaRecorder.isTypeSupported(t)) || ""; }
+
+function deviceInfo(voices) {
+  const formats = window.MediaRecorder ? TYPES.map((t) => `${t}: ${MediaRecorder.isTypeSupported(t) ? "yes" : "no"}`).join("<br>") : "MediaRecorder NOT supported";
+  const bn = voices.filter((v) => /^bn/i.test(v.lang));
+  return {
+    html:
+      `<p><b>Browser:</b> ${esc(navigator.userAgent)}</p>` +
+      `<p><b>Secure context (needed for the mic):</b> ${window.isSecureContext ? "yes" : "<b>NO, the mic will not work</b>"}</p>` +
+      `<p><b>Recording formats:</b><br>${formats}</p>` +
+      `<p><b>Browser speech recognition:</b> ${SR ? "available" : "NOT available"}</p>` +
+      `<p><b>Bangla TTS voices:</b> ${bn.length ? bn.map((v) => esc(`${v.name} (${v.lang})${v.localService ? " [on device]" : " [network]"}`)).join(", ") : "<b>none found</b>"} (total voices: ${voices.length})</p>`,
+    data: { userAgent: navigator.userAgent, secure: window.isSecureContext, formats: window.MediaRecorder ? Object.fromEntries(TYPES.map((t) => [t, MediaRecorder.isTypeSupported(t)])) : null, speechRecognition: !!SR, bnVoices: bn.map((v) => ({ name: v.name, lang: v.lang, local: v.localService })), totalVoices: voices.length },
+  };
+}
+let device = null;
+function refreshDevice() { const voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; device = deviceInfo(voices); $("device").innerHTML = device.html; }
+refreshDevice();
+if (window.speechSynthesis) speechSynthesis.onvoiceschanged = refreshDevice;
+
+$("speakBtn").onclick = () => {
+  if (!window.speechSynthesis) { $("ttsResult").textContent = "speechSynthesis not supported"; return; }
+  const u = new SpeechSynthesisUtterance("ধানের পাতায় বাদামি দাগ দেখা যাচ্ছে। পটাশ সার দিন।");
+  u.lang = "bn-BD";
+  const bn = speechSynthesis.getVoices().find((v) => /^bn/i.test(v.lang));
+  if (bn) u.voice = bn;
+  u.onstart = () => { $("ttsResult").textContent = `Speaking with: ${bn ? bn.name + " (" + bn.lang + ")" : "default voice (no Bangla voice selected)"}. Was it clear Bangla?`; };
+  u.onerror = (e) => { $("ttsResult").textContent = "TTS error: " + e.error; };
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+};
+
+function showPrompt() { $("promptNo").textContent = promptIdx + 1; $("prompt").textContent = PROMPTS[promptIdx]; }
+showPrompt();
+$("nextPrompt").onclick = () => { promptIdx = (promptIdx + 1) % PROMPTS.length; showPrompt(); };
+
+async function startRec() {
+  if (!$("consent").checked) { $("status").textContent = "Tick the consent box first."; return; }
+  if (!$("speaker").value.trim()) { $("status").textContent = "Enter a speaker ID first (for example S1)."; return; }
+  if (!window.isSecureContext) { $("status").textContent = "Not a secure context: open via localhost (USB port forwarding) or HTTPS."; return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { $("status").textContent = "Microphone refused or unavailable: " + e.name; return; }
+  chunks = []; finalText = ""; interimText = "";
+  const type = pickType();
+  recorder = type ? new MediaRecorder(stream, { mimeType: type }) : new MediaRecorder(stream);
+  recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+  recorder.onstop = () => { stream.getTracks().forEach((t) => t.stop()); finishIfReady(); };
+  const startedAt = performance.now();
+  recorder.start();
+  current = { startedAt, srDone: !SR, srError: null, srEndAt: null };
+  if (SR) {
+    recog = new SR(); recog.lang = "bn-BD"; recog.continuous = true; recog.interimResults = true;
+    recog.onresult = (e) => {
+      let fin = "", inter = "";
+      for (let i = 0; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) fin += r[0].transcript + " "; else inter += r[0].transcript; }
+      finalText = fin.trim(); interimText = inter.trim();
+      $("status").textContent = "Hearing: " + (finalText + " " + interimText).trim();
+    };
+    recog.onerror = (e) => { current.srError = e.error; };
+    recog.onend = () => { current.srEndAt = performance.now(); current.srDone = true; finishIfReady(); };
+    try { recog.start(); } catch (e) { current.srError = String(e); current.srDone = true; }
+  }
+  setTimeout(() => { if (recorder && recorder.state === "recording") stopRec(); }, 60000);
+  $("recBtn").textContent = "Stop"; $("status").textContent = "Recording… (max 60 s)"; $("current").hidden = true;
+}
+function stopRec() {
+  stopAt = performance.now();
+  current.durationS = (stopAt - current.startedAt) / 1000;
+  if (recorder && recorder.state === "recording") recorder.stop();
+  if (recog) { try { recog.stop(); } catch (e) { /* already stopped */ } }
+  $("recBtn").textContent = "Start recording"; $("status").textContent = "Converting…";
+}
+function finishIfReady() {
+  if (!current || !current.srDone || (recorder && recorder.state !== "inactive")) return;
+  const blob = new Blob(chunks, { type: (recorder && recorder.mimeType) || "audio/webm" });
+  current.blob = blob;
+  current.mime = blob.type;
+  current.sizeKb = Math.round(blob.size / 1024);
+  current.transcript = (finalText || interimText || "").trim();
+  // a failed or empty recognition has no meaningful latency; counting it would flatter the median
+  current.latencyMs = current.srEndAt && current.transcript && !current.srError ? Math.max(0, Math.round(current.srEndAt - stopAt)) : null;
+  $("transcript").textContent = current.transcript || "(empty)";
+  $("meta").textContent = `format ${current.mime}, ${current.sizeKb} KB, ${current.durationS.toFixed(1)} s, STT latency after stop: ${current.latencyMs ?? "n/a"} ms${current.srError ? ", STT error: " + current.srError : ""}`;
+  $("player").src = URL.createObjectURL(blob);
+  $("current").hidden = false; $("status").textContent = "Rate the transcript.";
+}
+$("recBtn").onclick = () => { if (recorder && recorder.state === "recording") stopRec(); else startRec(); };
+
+function rate(ok) {
+  if (!current || current.rated) return;
+  current.rated = true;
+  const rows = load();
+  rows.push({ n: rows.length + 1, at: new Date().toISOString(), speaker: $("speaker").value.trim(), noise: $("noise").value, promptNo: promptIdx + 1, prompt: PROMPTS[promptIdx], transcript: current.transcript, understood: ok, sttError: current.srError, latencyMs: current.latencyMs, durationS: +current.durationS.toFixed(1), sizeKb: current.sizeKb, mime: current.mime });
+  save(rows); render();
+  $("status").textContent = "Saved. Next prompt.";
+  promptIdx = (promptIdx + 1) % PROMPTS.length; showPrompt();
+}
+$("rateYes").onclick = () => rate(true);
+$("rateNo").onclick = () => rate(false);
+
+function download(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+function clipName(ext) { return `clip-${$("speaker").value.trim() || "S"}-p${promptIdx + 1}-${Date.now()}.${ext}`; }
+$("dlNative").onclick = () => { if (current && current.blob) download(current.blob, clipName(/mp4|aac/.test(current.mime) ? "m4a" : /ogg/.test(current.mime) ? "ogg" : "webm")); };
+$("dlWav").onclick = async () => {
+  if (!current || !current.blob) return;
+  try { download(await toWav16k(current.blob), clipName("wav")); }
+  catch (e) { $("status").textContent = "WAV conversion failed: " + e; }
+};
+
+async function toWav16k(blob) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+  ctx.close();
+  const rate = 16000, len = Math.ceil(decoded.duration * rate);
+  const off = new OfflineAudioContext(1, len, rate);
+  const src = off.createBufferSource(); src.buffer = decoded; src.connect(off.destination); src.start();
+  const pcm = (await off.startRendering()).getChannelData(0);
+  const buf = new ArrayBuffer(44 + pcm.length * 2), v = new DataView(buf);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + pcm.length * 2, true); w(8, "WAVE"); w(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++) { const s = Math.max(-1, Math.min(1, pcm[i])); v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
+  return new Blob([buf], { type: "audio/wav" });
+}
+
+function median(a) { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); }
+function render() {
+  const rows = load();
+  $("rows").innerHTML = rows.map((r) => `<tr><td>${r.n}</td><td>${esc(r.speaker)}</td><td>${r.promptNo}</td><td>${esc(r.noise)}</td><td>${esc(r.transcript || "(empty)")}</td><td>${r.latencyMs ?? "n/a"}${r.sttError ? " (" + esc(r.sttError) + ")" : ""}</td><td>${r.understood ? "yes" : "no"}</td></tr>`).join("");
+  const ok = rows.filter((r) => r.understood).length;
+  const pct = rows.length ? Math.round((100 * ok) / rows.length) : 0;
+  const med = median(rows.map((r) => r.latencyMs).filter((x) => x != null));
+  const go = rows.length >= 15 && pct >= 80 && med != null && med <= 5000;
+  $("summary").innerHTML = `<p><b>${rows.length}</b> clips, <b>${pct}%</b> understood, median STT latency <b>${med ?? "n/a"} ms</b>. Browser-STT gate (≥ 80% and ≤ 5000 ms, at least 15 clips): <b>${rows.length < 15 ? "not enough clips yet" : go ? "GO" : "NO-GO"}</b></p>`;
+}
+render();
+$("exportJson").onclick = () => download(new Blob([JSON.stringify({ device: device && device.data, results: load() }, null, 2)], { type: "application/json" }), `voice-spike-results-${Date.now()}.json`);
+let clearArmed = false;
+$("clearAll").onclick = () => {
+  if (!clearArmed) { clearArmed = true; $("clearAll").textContent = "Tap again to clear ALL results"; setTimeout(() => { clearArmed = false; $("clearAll").textContent = "Clear all results"; }, 4000); return; }
+  clearArmed = false; save([]); render(); $("clearAll").textContent = "Clear all results";
+};
+</script>
+</body>
+</html>

@@ -16,7 +16,7 @@ from app.services.sms import BdBulkSmsGateway, SmsResult, classify_reply
 
 URL = "https://api.bdbulksms.net/api.php"
 ALLOW = frozenset({"api.bdbulksms.net"})
-TOKEN = "tok-very-secret-123456"
+TOKEN = "not-a-real-token-sms"  # distinctive, so the "never logged" checks mean something
 PHONE = "+8801711223344"
 CODE = "482913"
 

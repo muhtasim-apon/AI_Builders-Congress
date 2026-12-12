@@ -18,3 +18,11 @@ frontend/src/app/guards.test.tsx:generic-api-key:70
 frontend/src/app/pages/auth.test.tsx:generic-api-key:377
 frontend/src/app/pages/auth.test.tsx:generic-api-key:403
 frontend/src/app/pages/auth.test.tsx:generic-api-key:412
+# Re-reviewed 2026-12-12 after the voice/OTP work and the typography merge shifted these lines (same
+# fixtures: password "violet-harbor-lantern-91", reset/invite tokens "abcdefghijklmnop" and
+# "0123456789abcdefghij"); none is a credential.
+backend/tests/api/test_identity_flows.py:generic-api-key:503
+backend/tests/api/test_identity_flows.py:generic-api-key:508
+frontend/src/app/pages/auth.test.tsx:generic-api-key:413
+frontend/src/app/pages/auth.test.tsx:generic-api-key:439
+frontend/src/app/pages/auth.test.tsx:generic-api-key:448

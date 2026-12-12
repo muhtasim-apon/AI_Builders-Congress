@@ -62,7 +62,7 @@ def test_real_sms_without_a_token_is_refused_in_production(token):
 
 
 def test_real_sms_with_a_token_is_accepted_in_production():
-    s = make(sms_provider="bdbulksms", sms_api_token="tok-123456789")
+    s = make(sms_provider="bdbulksms", sms_api_token="not-a-real-token")
     assert s.sms_provider == "bdbulksms"
     assert "api.bdbulksms.net" in s.outbound_allowlist
 
@@ -189,7 +189,7 @@ def test_live_voice_with_sarvam_needs_a_key_in_production():
     with pytest.raises(ConfigError, match="STT_API_KEY") as exc:
         make(voice_mode="live", stt_provider="sarvam", stt_api_key="")
     assert "sk_" not in str(exc.value)
-    assert make(voice_mode="live", stt_api_key="sk_live_123456").voice_mode == "live"
+    assert make(voice_mode="live", stt_api_key="not-a-real-key").voice_mode == "live"
     # text_only and browser speech recognition send no audio to us: no key needed
     assert make(voice_mode="text_only").voice_mode == "text_only"
     assert make(voice_mode="live", stt_provider="browser").stt_provider == "browser"

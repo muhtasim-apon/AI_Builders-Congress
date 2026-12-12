@@ -89,21 +89,17 @@ _V2: dict[Purpose, ConsentText] = {
         purpose="voice_processing",
         required=False,
         default_granted=False,
-        title={
-            "bn": "কথা লেখায় বদলাতে বাইরের সেবা",
-            "en": "An outside service turns your voice into text",
-        },
+        title={"bn": "কথা বলে প্রশ্ন করা", "en": "Asking by voice"},
         body={
             "bn": (
                 "আপনার কথা লেখায় বদলাতে একটি বাইরের সেবায় যাবে। অডিও আমরা রাখি না। "
-                "লেখাটা ৩০ দিন পরে মুছে যায়। "
-                "এটি ঐচ্ছিক। আপনি যেকোনো সময় সম্মতি প্রত্যাহার করতে পারবেন; তখনও লিখে প্রশ্ন করা যাবে।"
+                "লেখাটা ৩০ দিন পরে মুছে যায়। এটি ঐচ্ছিক। না চাইলে লিখে প্রশ্ন করতে পারবেন, "
+                "আর যেকোনো সময় সম্মতি প্রত্যাহার করতে পারবেন।"
             ),
             "en": (
-                "Your voice is sent to an outside service to be turned into text. We do not keep "
-                "the audio. The text is deleted after 30 days. "
-                "This is optional. You can withdraw consent at any time and still type your "
-                "questions."
+                "Your voice goes to an outside service to be turned into text. We do not keep the "
+                "audio. The text is deleted after 30 days. This is optional. You can type your "
+                "question instead, and you can withdraw consent at any time."
             ),
         },
     ),

@@ -65,3 +65,12 @@ k6-results/
 
 # Local wheelhouse for TLS-intercepted networks (make wheelhouse)
 backend/wheelhouse/
+
+# Phase 13 voice spike: voice clips and results are personal data, never commit
+docs/plans/spike/*.wav
+docs/plans/spike/*.webm
+docs/plans/spike/*.m4a
+docs/plans/spike/*.ogg
+docs/plans/spike/*.csv
+docs/plans/spike/*.json
+docs/plans/spike/clips/

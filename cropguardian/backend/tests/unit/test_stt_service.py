@@ -21,7 +21,7 @@ from app.services.stt import (
     transcript_from,
 )
 
-KEY = "sk_test_0123456789abcdef"
+KEY = "not-a-real-key-stt"  # distinctive, so the "never logged" checks mean something
 WEBM = b"\x1a\x45\xdf\xa3" + b"\x00" * 200
 OGG = b"OggS" + b"\x00" * 200
 MP4 = b"\x00\x00\x00\x20ftypM4A " + b"\x00" * 200
