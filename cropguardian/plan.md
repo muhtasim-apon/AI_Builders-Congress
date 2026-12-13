@@ -88,13 +88,13 @@ Legend: **[existing]** already in the repo · **[new]** to be created · **[chan
 
 | ID | Status | Note |
 |---|---|---|
-| D1 | **OPEN, needs Raisa** | No STT provider or key yet. Due 21:00 today, otherwise the browser-STT fallback applies |
+| D1 | **ANSWERED 13 Dec: Sarvam `saaras:v4`** (Apon's backend on `main`, kept by Raisa, DECISIONS D-052) | The Sarvam key on Render is Apon's (sync plan S5); until then voice runs as text / the phone's own speech recognition |
 | D2 | Pending | Checked in P1 |
 | D3 | Pending | Checked in P1 on the test phones |
 | D4 | **OPEN, needs Raisa** | No verified officer data in the repo. Due Sun 13 Dec 12:00 |
 | D5 | Partly found, not yet confirmed | Search results (2018 Ministry of Agriculture presentation; Dhaka district government portal) give **16123**, 9 am–5 pm, closed Fridays, reduced call rate. DAE also lists **Krishak Bandhu Seva 3331** (9 am–5 pm, registered farmers). The official `.gov.bd` pages could not be loaded with certificate checks on, so the number is **not shown in the app** until confirmed. Due Sun 13 Dec 17:30 |
 | D6 | Pending | Due Sun 13 Dec 12:00 |
-| D7 | **OPEN, needs Raisa** | Drafted in `DECISIONS.md` as **D-043 (PROPOSED)**. D-042 was already taken by Apon's new real-SMS decision (commit `74ff805`) |
+| D7 | **APPROVED 13 Dec by Raisa** | Recorded as D-045 (Apon's numbering) with Sarvam as the provider, approval in DECISIONS D-052 |
 | D8 | **OPEN, needs Raisa/Apon** | Confirm by Sun 13 Dec 18:00 |
 | D9 | **OPEN, needs Raisa** | Phones and voice-clip speakers |
 | D10 | **Resolved** | Drive C: now has 14 GB free |
