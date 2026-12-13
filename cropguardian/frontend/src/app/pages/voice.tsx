@@ -8,7 +8,10 @@
  */
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  ChevronRight,
+  CircleAlert,
   CircleHelp,
+  ImageIcon,
   ImagePlus,
   Leaf,
   Mic,
@@ -20,13 +23,13 @@ import {
   Trash2,
   UserRound,
   X,
+  type LucideIcon,
 } from 'lucide-react'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { SimulatedBadge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
-import { Card, CardTitle } from '../../components/ui/card'
 import { Textarea } from '../../components/ui/input'
 import { ConfirmDialog, Sheet } from '../../components/ui/modal'
 import { EmptyState, ErrorState, SkeletonCard } from '../../components/ui/states'
@@ -56,6 +59,7 @@ import {
 } from '../../features/voice/recorder'
 import { isLocale } from '../../i18n'
 import { ApiError } from '../../lib/api'
+import { cn } from '../../lib/cn'
 import { formatNumber } from '../../lib/format'
 import { flushOutbox, voiceOutbox, type VoiceOutboxItem } from '../../lib/outbox'
 import { useOnline } from '../../lib/useOnline'
@@ -344,34 +348,49 @@ export function VoicePage() {
       : undefined
 
   return (
-    <section className="space-y-5">
-      <div className="flex items-center justify-between gap-2">
-        <h1>{t('voice.title')}</h1>
-        {conv?.synthetic ? <SimulatedBadge /> : null}
-      </div>
-      <p className="text-muted">{t('voice.intro')}</p>
-      {scanId || conv?.scan_id ? (
-        <p className="text-sm text-muted">{t('voice.withPhoto')}</p>
-      ) : null}
+    <section className="mx-auto max-w-2xl space-y-8">
+      <header className="space-y-2">
+        <div className="flex items-start justify-between gap-3">
+          <h1>{t('voice.title')}</h1>
+          {conv?.synthetic ? <SimulatedBadge /> : null}
+        </div>
+        <p className="text-muted">{t('voice.intro')}</p>
+        {scanId || conv?.scan_id ? (
+          <p className="flex items-center gap-2 text-sm text-muted">
+            <ImageIcon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            {t('voice.withPhoto')}
+          </p>
+        ) : null}
+      </header>
 
       {id && conversation.isPending ? <SkeletonCard /> : null}
       <h2 className="sr-only">{t('voice.thread')}</h2>
-      <ol className="space-y-4" aria-label={t('voice.thread')}>
-        {turns.map((turn, i) => (
-          <li key={turn.id}>
-            <TurnView
-              turn={turn.id === pendingId && poll.data ? poll.data : turn}
-              previous={turns.slice(0, i)}
-              conversation={conv}
-            />
-          </li>
-        ))}
-      </ol>
+      {turns.length > 0 ? (
+        <ol className="space-y-8" aria-label={t('voice.thread')}>
+          {turns.map((turn, i) => (
+            <li key={turn.id}>
+              <TurnView
+                turn={turn.id === pendingId && poll.data ? poll.data : turn}
+                previous={turns.slice(0, i)}
+                conversation={conv}
+              />
+            </li>
+          ))}
+        </ol>
+      ) : null}
 
-      <div aria-live="polite" role="status" className="space-y-2">
-        {waiting ? <p className="font-medium">{t('voice.turn.thinking')}</p> : null}
-        {mic === 'sending' ? <p className="font-medium">{t('voice.turn.sending')}</p> : null}
-        {poll.gaveUp ? <p className="font-medium">{t('voice.turn.slow')}</p> : null}
+      <div aria-live="polite" role="status" className="space-y-3 empty:hidden">
+        {waiting || mic === 'sending' || poll.gaveUp ? (
+          <AgentBlock>
+            <p className="text-muted">
+              {poll.gaveUp
+                ? t('voice.turn.slow')
+                : mic === 'sending'
+                  ? t('voice.turn.sending')
+                  : t('voice.turn.thinking')}
+            </p>
+          </AgentBlock>
+        ) : null}
         {notice ? <NoticeView notice={notice} /> : null}
       </div>
 
@@ -397,30 +416,35 @@ export function VoicePage() {
         />
       )}
 
-      <p className="text-sm text-muted">
-        {t('voice.retention', { days: formatNumber(config.data.retention_days, locale) })}
-      </p>
-      {config.data.consent_granted ? (
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-          <span>{t('voice.consent.granted')}</span>
-          <Button variant="link" size="sm" onClick={() => void withdrawConsent()}>
-            {t('voice.consent.withdraw')}
-          </Button>
-        </div>
-      ) : null}
-      {id ? (
-        <div className="flex flex-wrap gap-2">
-          {closed ? null : (
-            <Button asChild variant="outline">
-              <Link to="/app/ask">{t('voice.newQuestion')}</Link>
+      <footer className="space-y-2 border-t border-border pt-4 text-sm text-muted">
+        <p>{t('voice.retention', { days: formatNumber(config.data.retention_days, locale) })}</p>
+        {config.data.consent_granted ? (
+          <p className="flex flex-wrap items-center gap-x-2">
+            <span>{t('voice.consent.granted')}</span>
+            <Button variant="link" size="sm" onClick={() => void withdrawConsent()}>
+              {t('voice.consent.withdraw')}
             </Button>
-          )}
-          <Button variant="outline" onClick={() => setDeleteOpen(true)}>
-            <Trash2 className="h-5 w-5" aria-hidden="true" />
-            {t('voice.delete.button')}
-          </Button>
-        </div>
-      ) : null}
+          </p>
+        ) : null}
+        {id ? (
+          <div className="flex flex-wrap gap-2 pt-2">
+            {closed ? null : (
+              <Button asChild variant="outline" size="sm">
+                <Link to="/app/ask">{t('voice.newQuestion')}</Link>
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-danger"
+              onClick={() => setDeleteOpen(true)}
+            >
+              <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              {t('voice.delete.button')}
+            </Button>
+          </div>
+        ) : null}
+      </footer>
 
       <ConsentSheet
         open={consentOpen}
@@ -444,7 +468,36 @@ export function VoicePage() {
   )
 }
 
+// ------------------------------------------------------------------------------------- layout
+/** The agent's side of the talk hangs off one green margin rule, like the officer's khata. */
+function AgentBlock({ children, urgent = false }: { children: ReactNode; urgent?: boolean }) {
+  return (
+    <div className={cn('border-s-2 ps-4', urgent ? 'border-danger' : 'border-primary')}>
+      {children}
+    </div>
+  )
+}
+
+function AgentLabel({
+  icon: Icon,
+  children,
+  className,
+}: {
+  icon: LucideIcon
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <p className={cn('flex items-center gap-2 text-sm font-medium text-muted', className)}>
+      <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+      {children}
+    </p>
+  )
+}
+
 // ------------------------------------------------------------------------------------- composer
+const RING = 2 * Math.PI * 46
+
 function Composer({
   question,
   mic,
@@ -479,116 +532,165 @@ function Composer({
   const [text, setText] = useState('')
   const textId = useId()
   const photoId = useId()
+  const recording = mic === 'recording'
+  // the ring shows real recording time against the limit, never a fake level
+  const used = Math.min(seconds / Math.max(maxSeconds, 1), 1)
   return (
-    <div className="space-y-4">
+    <div className="space-y-8">
       {question ? (
-        <Card className="border-primary">
-          <CardTitle>{t('voice.question.title')}</CardTitle>
-          <p className="mt-2 text-lg" lang={locale}>
+        <AgentBlock>
+          <AgentLabel icon={CircleHelp}>{t('voice.question.title')}</AgentLabel>
+          <p className="mt-2 text-xl" lang={locale}>
             {pick(question.text, locale)}
           </p>
-          <div className="mt-3 grid gap-2">
+          <ul className="mt-4 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface shadow-xs">
             {question.options.map((o) => (
-              <Button
-                key={o.id}
-                variant="secondary"
-                size="lg"
-                disabled={busy}
-                onClick={() => onAnswer(o.id)}
-              >
-                {pick(o.text, locale)}
-              </Button>
+              <li key={o.id}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onAnswer(o.id)}
+                  className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-start text-lg transition-colors duration-fast ease-standard hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {pick(o.text, locale)}
+                  <ChevronRight
+                    className="h-5 w-5 shrink-0 text-muted rtl:rotate-180"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                </button>
+              </li>
             ))}
-          </div>
+          </ul>
           <p className="mt-3 text-sm text-muted">{t('voice.question.orSpeak')}</p>
-        </Card>
+        </AgentBlock>
       ) : null}
 
-      {mic === 'recording' ? (
-        <div className="space-y-2">
-          <p className="text-center text-lg font-semibold" role="timer">
-            {t('voice.mic.recording', { seconds: formatNumber(seconds, locale) })}
-          </p>
-          <Button size="xl-farmer" onClick={onStop}>
-            <Square className="h-6 w-6" aria-hidden="true" />
-            {t('voice.mic.stop')}
-          </Button>
-          <Button variant="ghost" className="w-full" onClick={onCancel}>
-            {t('voice.mic.cancel')}
-          </Button>
-        </div>
-      ) : (
-        <div>
-          <Button size="xl-farmer" disabled={busy} onClick={onMic}>
-            <Mic className="h-6 w-6" aria-hidden="true" />
-            {t('voice.mic.start')}
-          </Button>
-          <p className="mt-1 text-center text-sm text-muted">
-            {t('voice.mic.limit', { seconds: formatNumber(maxSeconds, locale) })}
-          </p>
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-2">
-        {photo ? (
-          <>
-            <p className="text-sm">{t('voice.photo.added')}</p>
-            <Button variant="ghost" size="sm" onClick={() => onPhoto(undefined)}>
-              <X className="h-4 w-4" aria-hidden="true" />
-              {t('voice.photo.remove')}
-            </Button>
-          </>
-        ) : (
-          <label
-            htmlFor={photoId}
-            className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border px-3 font-medium"
+      <div className="rounded-xl border border-border bg-surface p-6 shadow-xs">
+        <div className="flex flex-col items-center gap-2">
+          <button
+            type="button"
+            disabled={busy && !recording}
+            onClick={recording ? onStop : onMic}
+            className="group flex flex-col items-center gap-3 rounded-lg p-2 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <ImagePlus className="h-5 w-5" aria-hidden="true" />
-            {t('voice.photo.add')}
-          </label>
-        )}
-        <input
-          id={photoId}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          className="sr-only"
-          disabled={busy}
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            e.target.value = ''
-            if (file) void compressPhoto(file).then(onPhoto, () => onPhoto(undefined))
-          }}
-        />
-      </div>
+            <span className="relative grid h-28 w-28 place-items-center">
+              <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" aria-hidden="true">
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="46"
+                  fill="none"
+                  strokeWidth="3"
+                  className="stroke-border"
+                />
+                {recording ? (
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="46"
+                    fill="none"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    strokeDasharray={RING}
+                    strokeDashoffset={RING * (1 - used)}
+                    className="stroke-primary transition-[stroke-dashoffset] duration-slow ease-standard"
+                  />
+                ) : null}
+              </svg>
+              <span className="grid h-24 w-24 place-items-center rounded-full bg-primary text-primary-on shadow-sm transition-[background-color,transform] duration-fast ease-standard group-hover:bg-primary-hover motion-ok:group-active:scale-95">
+                {recording ? (
+                  <Square className="h-8 w-8 fill-current" strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <Mic className="h-10 w-10" strokeWidth={1.75} aria-hidden="true" />
+                )}
+              </span>
+            </span>
+            <span className="text-button-lg font-medium text-text">
+              {recording ? t('voice.mic.stop') : t('voice.mic.start')}
+            </span>
+          </button>
+          {recording ? (
+            <>
+              <p className="tabular-nums text-muted" role="timer">
+                {t('voice.mic.recording', { seconds: formatNumber(seconds, locale) })}
+              </p>
+              <Button variant="ghost" size="sm" onClick={onCancel}>
+                {t('voice.mic.cancel')}
+              </Button>
+            </>
+          ) : (
+            <p className="text-sm text-muted">
+              {t('voice.mic.limit', { seconds: formatNumber(maxSeconds, locale) })}
+            </p>
+          )}
+        </div>
 
-      <form
-        className="space-y-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          const value = text.trim()
-          if (!value || busy) return
-          onText(value)
-          setText('')
-        }}
-      >
-        <label htmlFor={textId} className="block font-medium">
-          {t('voice.text.label')}
-        </label>
-        <Textarea
-          id={textId}
-          ref={textRef}
-          value={text}
-          maxLength={1000}
-          placeholder={t('voice.text.placeholder')}
-          onChange={(e) => setText(e.target.value)}
-          lang="bn"
-        />
-        <Button type="submit" variant="outline" disabled={busy || !text.trim()}>
-          <Send className="h-5 w-5" aria-hidden="true" />
-          {t('voice.text.send')}
-        </Button>
-      </form>
+        <form
+          className="mt-6 space-y-3 border-t border-border pt-6"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const value = text.trim()
+            if (!value || busy) return
+            onText(value)
+            setText('')
+          }}
+        >
+          <label htmlFor={textId} className="block font-medium">
+            {t('voice.text.label')}
+          </label>
+          <Textarea
+            id={textId}
+            ref={textRef}
+            value={text}
+            maxLength={1000}
+            placeholder={t('voice.text.placeholder')}
+            onChange={(e) => setText(e.target.value)}
+            lang="bn"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {photo ? (
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <ImageIcon
+                  className="h-4 w-4 shrink-0 text-primary"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <span>{t('voice.photo.added')}</span>
+                <Button variant="ghost" size="sm" onClick={() => onPhoto(undefined)}>
+                  <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  {t('voice.photo.remove')}
+                </Button>
+              </div>
+            ) : (
+              <label
+                htmlFor={photoId}
+                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 font-medium text-muted transition-colors duration-fast ease-standard focus-within:ring-2 focus-within:ring-primary hover:bg-surface-2 hover:text-text"
+              >
+                <ImagePlus className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                {t('voice.photo.add')}
+              </label>
+            )}
+            <input
+              id={photoId}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="sr-only"
+              disabled={busy}
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ''
+                if (file) void compressPhoto(file).then(onPhoto, () => onPhoto(undefined))
+              }}
+            />
+            <Button type="submit" variant="secondary" disabled={busy || !text.trim()}>
+              <Send className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+              {t('voice.text.send')}
+            </Button>
+          </div>
+        </form>
+      </div>
     </div>
   )
 }
@@ -615,16 +717,16 @@ function TurnView({
     label = t('voice.turn.answered')
   }
   return (
-    <div className="space-y-3">
-      <div className="ms-8 rounded-xl bg-primary-soft p-3">
+    <div className="space-y-4">
+      <div className="ms-auto w-fit max-w-[85%] rounded-lg rounded-se-sm border border-border bg-surface px-4 py-3 shadow-xs">
         {said ? (
           <>
             <p className="text-sm text-muted">{label}</p>
-            <p className="text-lg" lang="bn">
+            <p className="mt-1 text-lg" lang="bn">
               {said}
             </p>
             {turn.input_kind === 'audio' ? (
-              <p className="mt-1 text-sm text-muted">{t('voice.turn.heardWrong')}</p>
+              <p className="mt-2 text-sm text-muted">{t('voice.turn.heardWrong')}</p>
             ) : null}
           </>
         ) : (
@@ -632,21 +734,19 @@ function TurnView({
         )}
       </div>
       {turn.status === 'failed' ? (
-        <div className="space-y-3">
-          <Card>
-            <p>
-              {t(`voice.error.${turn.error_code ?? 'failed'}`, {
-                defaultValue: t('voice.error.failed'),
-              })}
-            </p>
-          </Card>
+        <AgentBlock>
+          <AgentLabel icon={CircleAlert}>
+            {t(`voice.error.${turn.error_code ?? 'failed'}`, {
+              defaultValue: t('voice.error.failed'),
+            })}
+          </AgentLabel>
           {turn.error_code === 'llm_unavailable' || turn.error_code === 'cap_reached' ? (
             <OfficerHelpCard
               region={conversation?.region_code ?? savedRegion()}
               conversation={conversation}
             />
           ) : null}
-        </div>
+        </AgentBlock>
       ) : null}
       {turn.status === 'done' && turn.reply ? (
         <ReplyView reply={turn.reply} turn={turn} conversation={conversation} />
@@ -673,42 +773,41 @@ function ReplyView({
     case 'advise': {
       if (reply.disease === 'healthy') {
         return (
-          <Card className="border-success">
-            <div className="flex items-center gap-3">
-              <Leaf className="h-8 w-8 text-success" aria-hidden="true" />
-              <p className="text-lg font-semibold">{t('voice.advice.healthy')}</p>
-            </div>
+          <AgentBlock>
+            <AgentLabel icon={Leaf} className="text-success">
+              {t('voice.advice.healthy')}
+            </AgentLabel>
             <p className="mt-2 text-sm text-muted">{t('cg.result.aiNote')}</p>
-          </Card>
+          </AgentBlock>
         )
       }
       const name = (locale === 'bn' ? reply.disease_bn : reply.disease_en) ?? reply.disease ?? ''
       const intro = t(`voice.advice.${reply.basis ?? 'words'}`, { name })
       const advice = reply.advice
       return (
-        <div className="space-y-3">
-          <Card className="border-primary">
-            <p className="text-xl font-semibold text-primary">{intro}</p>
-            {reply.basis === 'words' ? (
-              <p className="mt-1 text-muted">{t('voice.advice.wordsHint')}</p>
-            ) : null}
-            <p className="mt-2 text-sm text-muted">
-              {t(reply.basis === 'photo' ? 'cg.result.aiNote' : 'voice.advice.aiNoteWords')}
-            </p>
-          </Card>
-          {advice ? (
-            <AdviceCard
-              advice={advice}
-              source={reply.advice_source ?? 'none'}
-              readText={[intro, advice.summary_bn, ...advice.steps_bn, advice.safety_bn].join('। ')}
-            />
-          ) : (
-            <Card>
+        <AgentBlock>
+          <p className="text-2xl font-medium">{intro}</p>
+          {reply.basis === 'words' ? (
+            <p className="mt-2 text-muted">{t('voice.advice.wordsHint')}</p>
+          ) : null}
+          <p className="mt-2 text-sm text-muted">
+            {t(reply.basis === 'photo' ? 'cg.result.aiNote' : 'voice.advice.aiNoteWords')}
+          </p>
+          <div className="mt-4 space-y-4">
+            {advice ? (
+              <AdviceCard
+                advice={advice}
+                source={reply.advice_source ?? 'none'}
+                readText={[intro, advice.summary_bn, ...advice.steps_bn, advice.safety_bn].join(
+                  '। ',
+                )}
+              />
+            ) : (
               <p>{t('cg.result.noAdvice')}</p>
-            </Card>
-          )}
-          <CitationsCard citations={turn.citations} />
-        </div>
+            )}
+            <CitationsCard citations={turn.citations} />
+          </div>
+        </AgentBlock>
       )
     }
     case 'not_sure': {
@@ -716,55 +815,44 @@ function ReplyView({
         defaultValue: t('voice.notSure.need_more_info'),
       })
       return (
-        <Card className="border-sky">
-          <div className="flex items-start gap-3">
-            <CircleHelp className="h-8 w-8 shrink-0 text-sky" aria-hidden="true" />
-            <div>
-              <p className="text-lg font-semibold">{t('notSure.title')}</p>
-              <p className="mt-1">{body}</p>
-            </div>
-          </div>
+        <AgentBlock>
+          <AgentLabel icon={CircleHelp}>{t('notSure.title')}</AgentLabel>
+          <p className="mt-2 text-lg">{body}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <ListenButton text={body} />
             <Button asChild variant="outline" size="sm">
               <Link to="/app/scan">{t('cg.scan.camera')}</Link>
             </Button>
           </div>
-        </Card>
+        </AgentBlock>
       )
     }
     case 'escalate': {
       const body = reply.message ? pick(reply.message, locale) : t('voice.escalate.human_requested')
       const urgent = reply.reason === 'risk_words'
       return (
-        <div className="space-y-3">
-          <Card className={urgent ? 'border-danger' : 'border-warning'}>
-            <div className="flex items-start gap-3">
-              {urgent ? (
-                <ShieldAlert className="h-8 w-8 shrink-0 text-danger" aria-hidden="true" />
-              ) : (
-                <UserRound className="h-8 w-8 shrink-0 text-warning" aria-hidden="true" />
-              )}
-              <div>
-                <p className="text-lg font-semibold">{t('voice.escalate.title')}</p>
-                <p className="mt-1 text-lg">{body}</p>
-              </div>
-            </div>
-            <div className="mt-3">
-              <ListenButton text={body} />
-            </div>
-          </Card>
+        <AgentBlock urgent={urgent}>
+          <AgentLabel
+            icon={urgent ? ShieldAlert : UserRound}
+            className={urgent ? 'text-danger' : undefined}
+          >
+            {t('voice.escalate.title')}
+          </AgentLabel>
+          <p className="mt-2 text-lg">{body}</p>
+          <div className="mt-3">
+            <ListenButton text={body} />
+          </div>
           <OfficerHelpCard region={region} conversation={conversation} />
-        </div>
+        </AgentBlock>
       )
     }
     case 'out_of_scope':
       return (
-        <Card className="border-sky">
+        <AgentBlock>
           <p className="text-lg">
             {reply.message ? pick(reply.message, locale) : t('voice.outOfScope.not_rice')}
           </p>
-        </Card>
+        </AgentBlock>
       )
     default:
       return null
@@ -820,53 +908,48 @@ function OfficerHelpCard({
   }
 
   return (
-    <Card>
-      <div className="flex items-start gap-3">
-        <Phone className="mt-1 h-6 w-6 shrink-0 text-primary" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <CardTitle>{t('voice.help.title')}</CardTitle>
-          {help.data?.callCentre ? (
-            <div className="mt-2 grid gap-2">
-              <Button asChild size="lg">
-                <a href={`tel:${help.data.callCentre.number}`}>
-                  <Phone className="h-5 w-5" aria-hidden="true" />
-                  {t('voice.help.call', { name: t('voice.help.callCentre') })}
-                </a>
-              </Button>
-              <p className="text-sm text-muted">{pick(help.data.callCentre.hours, locale)}</p>
-            </div>
-          ) : (
-            <p className="mt-1 text-sm text-muted">{t('voice.help.noNumber')}</p>
-          )}
-          <p className="mt-2">
-            {help.data ? pick(help.data.guidance, locale) : t('cg.office.body')}
-          </p>
-          <Button className="mt-3" variant="outline" onClick={() => setPreview(true)}>
-            <Share2 className="h-5 w-5" aria-hidden="true" />
-            {t('voice.help.share')}
+    <div className="mt-4 rounded-lg border border-border bg-surface p-4 shadow-xs">
+      <AgentLabel icon={Phone} className="text-text">
+        {t('voice.help.title')}
+      </AgentLabel>
+      {help.data?.callCentre ? (
+        <div className="mt-3 grid gap-2">
+          <Button asChild size="lg">
+            <a href={`tel:${help.data.callCentre.number}`}>
+              <Phone className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+              {t('voice.help.call', { name: t('voice.help.callCentre') })}
+            </a>
           </Button>
-          {copied ? (
-            <p className="mt-2 text-sm" role="status">
-              {t('voice.help.copied')}
-            </p>
-          ) : null}
+          <p className="text-sm text-muted">{pick(help.data.callCentre.hours, locale)}</p>
         </div>
-      </div>
+      ) : (
+        <p className="mt-2 text-sm text-muted">{t('voice.help.noNumber')}</p>
+      )}
+      <p className="mt-2">{help.data ? pick(help.data.guidance, locale) : t('cg.office.body')}</p>
+      <Button className="mt-3" variant="outline" size="sm" onClick={() => setPreview(true)}>
+        <Share2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+        {t('voice.help.share')}
+      </Button>
+      {copied ? (
+        <p className="mt-2 text-sm" role="status">
+          {t('voice.help.copied')}
+        </p>
+      ) : null}
       <Sheet
         open={preview}
         onOpenChange={setPreview}
         title={t('voice.help.previewTitle')}
         description={t('voice.help.previewNote')}
       >
-        <pre className="whitespace-pre-wrap rounded-md bg-surface-2 p-3 font-sans" lang="bn">
+        <pre className="whitespace-pre-wrap rounded-md bg-surface-2 p-4 font-sans" lang="bn">
           {summary}
         </pre>
-        <Button className="mt-3" size="xl-farmer" onClick={() => void share()}>
-          <Share2 className="h-5 w-5" aria-hidden="true" />
+        <Button className="mt-4" size="xl-farmer" onClick={() => void share()}>
+          <Share2 className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
           {t('voice.help.confirmShare')}
         </Button>
       </Sheet>
-    </Card>
+    </div>
   )
 }
 
@@ -925,27 +1008,36 @@ function ConsentSheet({
 // ------------------------------------------------------------------------------------- notices
 function NoticeView({ notice }: { notice: Notice }) {
   const { t } = useTranslation()
-  if (notice.kind === 'queued') return <p>{t('voice.turn.queuedOffline')}</p>
-  if (notice.kind === 'queueFull') return <p>{t('voice.turn.queueFull')}</p>
-  if (notice.kind === 'mic') {
+  if (notice.kind === 'queued' || notice.kind === 'queueFull') {
     return (
-      <Card className="border-warning">
-        <p className="font-medium">{t(`voice.mic.${notice.code}`)}</p>
-        {notice.code === 'denied' ? (
-          <p className="mt-1 text-sm text-muted">{t('voice.mic.deniedHint')}</p>
-        ) : null}
-      </Card>
+      <AgentBlock>
+        <p className="text-muted">
+          {t(notice.kind === 'queued' ? 'voice.turn.queuedOffline' : 'voice.turn.queueFull')}
+        </p>
+      </AgentBlock>
     )
   }
+  const message =
+    notice.kind === 'mic'
+      ? t(`voice.mic.${notice.code}`)
+      : t(`voice.error.${notice.code}`, { defaultValue: t('voice.error.generic') })
   return (
-    <Card className="border-warning">
-      <p className="font-medium">
-        {t(`voice.error.${notice.code}`, { defaultValue: t('voice.error.generic') })}
-      </p>
-      {notice.requestId ? (
-        <p className="mt-1 font-mono text-xs text-muted">{notice.requestId}</p>
-      ) : null}
-    </Card>
+    <div className="flex items-start gap-3 rounded-lg border border-border bg-surface px-4 py-3 shadow-xs">
+      <CircleAlert
+        className="mt-1 h-5 w-5 shrink-0 text-warning"
+        strokeWidth={1.75}
+        aria-hidden="true"
+      />
+      <div>
+        <p className="font-medium">{message}</p>
+        {notice.kind === 'mic' && notice.code === 'denied' ? (
+          <p className="mt-1 text-sm text-muted">{t('voice.mic.deniedHint')}</p>
+        ) : null}
+        {notice.kind === 'error' && notice.requestId ? (
+          <p className="mt-1 font-mono text-xs text-muted">{notice.requestId}</p>
+        ) : null}
+      </div>
+    </div>
   )
 }
 
