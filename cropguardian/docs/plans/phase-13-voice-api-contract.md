@@ -42,8 +42,9 @@ in `text`; never upload audio) or `fake` (local/tests only).
 
 Voice needs its own consent before any **audio** is sent. Text and button answers do not.
 
-- Wording: `GET /api/v1/consents/texts` and `GET /api/v1/me/consents` now include purpose
-  `voice_processing` (title/body in bn + en, `required: false`).
+- Wording: `GET /api/v1/me/consents` includes purpose `voice_processing` (title/body in bn + en,
+  `required: false`). `GET /api/v1/consents/texts` lists only the sign-up consents, so the
+  registration form never asks about voice (corrected Sun 13 Dec; the screen reads `/me/consents`).
 - Grant or withdraw: `PUT /api/v1/me/consents` `{"purpose": "voice_processing", "granted": true}`
   → `200 {"consents": [ ...same list as GET /me/consents... ]}`.
 - After withdrawal, audio uploads answer `403 consent_required`; text still works.
@@ -177,7 +178,10 @@ read-aloud can be reused unchanged.
 ]
 ```
 
-`advice_source` is `llm` (checked by the validator) or `static_card` (verbatim BRRI text).
+`advice_source` is `llm` (checked by the validator) or `static_card` (verbatim BRRI text). The
+static card's summary starts "ছবিটি দেখে…" only when a photo was diagnosed, otherwise
+"আপনার বর্ণনা থেকে…". Advice turns also carry `disease: {code, bn, en}` (`null` on other actions)
+so the screen can name the disease without a photo (Raisa's additive change, acked Sun 13 Dec).
 `diagnosis` is present on any turn (any `action`) when there is a photo: one sent with this turn
 (it becomes a normal scan, also in the farmer's history) or the scan the conversation was started
 from; otherwise `null`. `diagnosis.status` is the scan's own status: `diagnosed` (then `disease` and

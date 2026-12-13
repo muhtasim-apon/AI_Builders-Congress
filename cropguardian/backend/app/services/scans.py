@@ -235,8 +235,11 @@ class ScanService:
         }
 
     # -- advice --------------------------------------------------------------------------------
-    def static_card(self, disease: str, hits: list[kb_search.Hit]) -> dict[str, Any]:
-        """Verbatim BRRI text, so it can never contain an invented number or chemical."""
+    def static_card(
+        self, disease: str, hits: list[kb_search.Hit], *, from_photo: bool = True
+    ) -> dict[str, Any]:
+        """Verbatim BRRI text, so it can never contain an invented number or chemical.
+        `from_photo=False` (voice advice from words or answers only) must not claim a photo."""
         names = self.kb.diseases[disease]
         steps: list[str] = []
         cites: list[str] = []
@@ -255,7 +258,8 @@ class ScanService:
             cites = [hits[0].chunk.id] if hits else []
         return {
             "summary_bn": (
-                f"ছবিটি দেখে মনে হচ্ছে এটি {names['bn']} হতে পারে। "
+                f"{'ছবিটি দেখে' if from_photo else 'আপনার বর্ণনা থেকে'} মনে হচ্ছে এটি "
+                f"{names['bn']} হতে পারে। "
                 "নিচের ধাপগুলো ব্রি-এর ফ্যাক্ট শীট থেকে হুবহু নেয়া।"
             ),
             "steps_bn": steps,
@@ -269,7 +273,7 @@ class ScanService:
         return [c for c in (self._citation_view(i) for i in chunk_ids) if c]
 
     async def make_advice(
-        self, disease: str, question: str | None = None
+        self, disease: str, question: str | None = None, *, from_photo: bool = True
     ) -> tuple[dict[str, Any], list[str], str]:
         """Validated advice for a disease. `question` (voice agent, already scrubbed) only lets the
         farmer's words order the steps; scans call this without it (behaviour unchanged)."""
@@ -292,7 +296,7 @@ class ScanService:
                 advice["safety_bn"] = SAFETY_BN  # fixed wording, never model-written
                 return advice, list(advice["citations"]), "llm"
             log.info("advice_rejected", disease=disease, errors=errors)
-        card = self.static_card(disease, hits)
+        card = self.static_card(disease, hits, from_photo=from_photo)
         return card, card["citations"], "static_card"
 
     # -- create --------------------------------------------------------------------------------

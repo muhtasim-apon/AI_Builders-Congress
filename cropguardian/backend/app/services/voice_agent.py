@@ -779,7 +779,9 @@ class VoiceAgent:
             # the photo's own scan already produced checked advice for this disease: reuse it
             advice = dict(view["advice"])
             return advice, list(advice.get("citations") or []), str(view.get("advice_source"))
-        return await self.scans.make_advice(disease, question=clean or None)
+        return await self.scans.make_advice(
+            disease, question=clean or None, from_photo=bool(view.get("disease"))
+        )
 
     def _diagnosis(self, view: dict[str, Any]) -> dict[str, Any]:
         return {

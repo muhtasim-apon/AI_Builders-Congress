@@ -228,6 +228,9 @@ def test_confident_words_advise_straight_away_and_model_down_falls_back_to_the_c
         done = result(f, app, turn(f, start(f)["id"], text="পাতায় তিলের মতো বাদামি দাগ"))
         assert done["action"] == "advise" and done["advice_source"] == "static_card"
         assert done["advice"]["steps_bn"]
+        # no photo in this conversation: the card must not say it looked at one
+        assert "ছবিটি দেখে" not in done["advice"]["summary_bn"]
+        assert done["advice"]["summary_bn"].startswith("আপনার বর্ণনা থেকে")
 
 
 def test_model_unavailable_still_asks_a_curated_question():
