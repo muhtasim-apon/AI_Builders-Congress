@@ -110,6 +110,14 @@ export function VoicePage() {
   const [deleting, setDeleting] = useState(false)
   const [photo, setPhoto] = useState<Blob>()
   const textRef = useRef<HTMLTextAreaElement>(null)
+  const typeInstead = useRef(false)
+  // runs after the sheet's own effect has closed the native <dialog>, which hands focus back to
+  // the mic button; "not now" means typing, so the text box gets it instead
+  useEffect(() => {
+    if (consentOpen || !typeInstead.current) return
+    typeInstead.current = false
+    textRef.current?.focus()
+  }, [consentOpen])
   const locale = useLocale()
 
   const refresh = useCallback(
@@ -127,12 +135,24 @@ export function VoicePage() {
   // back online: send what waited, with the same keys (the server dedupes)
   useEffect(() => {
     if (!online) return
-    void flushOutbox((item) => voiceApi.sendTurn(toInput(item)), isNetworkError, voiceOutbox).then(
-      (sent) => {
-        if (sent > 0 && id) void refresh(id)
-      },
-    )
-  }, [online, id, refresh])
+    let opened: string | undefined
+    const sendQueued = async (item: VoiceOutboxItem) => {
+      let conversationId = item.conversationId
+      if (!conversationId) {
+        conversationId = (
+          await voiceApi.createConversation(item.region ?? savedRegion(), item.scanId)
+        ).id
+        // a retry after a lost connection reuses this conversation instead of opening another
+        await voiceOutbox.add({ ...item, conversationId })
+        opened = conversationId
+      }
+      return voiceApi.sendTurn(toInput({ ...item, conversationId }))
+    }
+    void flushOutbox(sendQueued, isNetworkError, voiceOutbox).then((sent) => {
+      if (sent > 0 && id) void refresh(id)
+      else if (sent > 0 && opened) navigate(`/app/ask/${opened}`, { replace: true })
+    })
+  }, [online, id, refresh, navigate])
 
   const ensureConversation = async (): Promise<string> => {
     if (id) return id
@@ -145,13 +165,20 @@ export function VoicePage() {
   const send = async (input: Omit<TurnInput, 'key' | 'conversationId' | 'image'>) => {
     setNotice(undefined)
     setMic('sending')
-    let conversationId: string | undefined
     try {
-      conversationId = await ensureConversation()
+      let conversationId = id ?? ''
+      if (online) {
+        try {
+          conversationId = await ensureConversation()
+        } catch (err) {
+          if (!isNetworkError(err)) throw err // offline after all: queue, create it later
+        }
+      }
       const full: TurnInput = { ...input, image: photo, key: newIdempotencyKey(), conversationId }
       setPhoto(undefined)
-      if (!online) {
-        const ok = await voiceOutbox.add({ ...full, createdAt: Date.now() })
+      if (!conversationId || !online) {
+        const queued = { ...full, region: savedRegion(), scanId, createdAt: Date.now() }
+        const ok = await voiceOutbox.add(queued)
         setNotice({ kind: ok ? 'queued' : 'queueFull' })
         return
       }
@@ -382,10 +409,17 @@ export function VoicePage() {
         </div>
       ) : null}
       {id ? (
-        <Button variant="outline" onClick={() => setDeleteOpen(true)}>
-          <Trash2 className="h-5 w-5" aria-hidden="true" />
-          {t('voice.delete.button')}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {closed ? null : (
+            <Button asChild variant="outline">
+              <Link to="/app/ask">{t('voice.newQuestion')}</Link>
+            </Button>
+          )}
+          <Button variant="outline" onClick={() => setDeleteOpen(true)}>
+            <Trash2 className="h-5 w-5" aria-hidden="true" />
+            {t('voice.delete.button')}
+          </Button>
+        </div>
       ) : null}
 
       <ConsentSheet
@@ -393,8 +427,8 @@ export function VoicePage() {
         onOpenChange={setConsentOpen}
         onAgree={grantConsent}
         onLater={() => {
+          typeInstead.current = true
           setConsentOpen(false)
-          textRef.current?.focus()
         }}
       />
       <ConfirmDialog
