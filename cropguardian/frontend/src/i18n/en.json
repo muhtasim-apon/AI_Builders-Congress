@@ -658,6 +658,12 @@
     "off": "Asking by voice is switched off right now.",
     "retention": "Your words are deleted automatically after {{days}} days.",
     "newQuestion": "New question",
+    "examples": {
+      "title": "You could ask",
+      "a": "Brown spots on the leaves",
+      "b": "Leaf tips turning yellow and drying",
+      "c": "Panicles turning white with empty grains"
+    },
     "mic": {
       "start": "Tap to speak",
       "stop": "Stop and send",

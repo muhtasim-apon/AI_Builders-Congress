@@ -14,6 +14,7 @@ import {
   ImageIcon,
   ImagePlus,
   Leaf,
+  MessageCircle,
   Mic,
   Phone,
   Send,
@@ -348,103 +349,127 @@ export function VoicePage() {
       : undefined
 
   return (
-    <section className="mx-auto max-w-2xl space-y-8">
-      <header className="space-y-2">
-        <div className="flex items-start justify-between gap-3">
+    <section className="mx-auto max-w-6xl">
+      <header className="mb-8 flex items-start justify-between gap-4">
+        <div className="space-y-2">
           <h1>{t('voice.title')}</h1>
-          {conv?.synthetic ? <SimulatedBadge /> : null}
+          <p className="text-muted">{t('voice.intro')}</p>
+          {scanId || conv?.scan_id ? (
+            <p className="flex items-center gap-2 text-sm text-muted">
+              <ImageIcon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              {t('voice.withPhoto')}
+            </p>
+          ) : null}
         </div>
-        <p className="text-muted">{t('voice.intro')}</p>
-        {scanId || conv?.scan_id ? (
-          <p className="flex items-center gap-2 text-sm text-muted">
-            <ImageIcon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-            {t('voice.withPhoto')}
-          </p>
-        ) : null}
+        {conv?.synthetic ? <SimulatedBadge /> : null}
       </header>
 
-      {id && conversation.isPending ? <SkeletonCard /> : null}
-      <h2 className="sr-only">{t('voice.thread')}</h2>
-      {turns.length > 0 ? (
-        <ol className="space-y-8" aria-label={t('voice.thread')}>
-          {turns.map((turn, i) => (
-            <li key={turn.id}>
-              <TurnView
-                turn={turn.id === pendingId && poll.data ? poll.data : turn}
-                previous={turns.slice(0, i)}
-                conversation={conv}
-              />
-            </li>
-          ))}
-        </ol>
-      ) : null}
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-12">
+        <div className="min-w-0 space-y-8">
+          {id && conversation.isPending ? <SkeletonCard /> : null}
+          {!id && turns.length === 0 ? (
+            <StartPrompts busy={busy} onPick={(text) => void send({ text })} />
+          ) : null}
+          <h2 className="sr-only">{t('voice.thread')}</h2>
+          {turns.length > 0 ? (
+            <ol className="space-y-8" aria-label={t('voice.thread')}>
+              {turns.map((turn, i) => (
+                <li key={turn.id}>
+                  <TurnView
+                    turn={turn.id === pendingId && poll.data ? poll.data : turn}
+                    previous={turns.slice(0, i)}
+                    conversation={conv}
+                  />
+                </li>
+              ))}
+            </ol>
+          ) : null}
 
-      <div aria-live="polite" role="status" className="space-y-3 empty:hidden">
-        {waiting || mic === 'sending' || poll.gaveUp ? (
-          <AgentBlock>
-            <p className="text-muted">
-              {poll.gaveUp
-                ? t('voice.turn.slow')
-                : mic === 'sending'
-                  ? t('voice.turn.sending')
-                  : t('voice.turn.thinking')}
-            </p>
-          </AgentBlock>
-        ) : null}
-        {notice ? <NoticeView notice={notice} /> : null}
-      </div>
-
-      {closed ? (
-        <Button asChild size="xl-farmer">
-          <Link to="/app/ask">{t('voice.newQuestion')}</Link>
-        </Button>
-      ) : (
-        <Composer
-          question={openQuestion}
-          mic={mic}
-          seconds={seconds}
-          maxSeconds={config.data.max_seconds}
-          busy={busy}
-          textRef={textRef}
-          photo={!!photo}
-          onPhoto={setPhoto}
-          onMic={() => void startMic()}
-          onStop={stopMic}
-          onCancel={cancelMic}
-          onText={(text) => void send({ text })}
-          onAnswer={(option) => void send({ answerOptionId: option })}
-        />
-      )}
-
-      <footer className="space-y-2 border-t border-border pt-4 text-sm text-muted">
-        <p>{t('voice.retention', { days: formatNumber(config.data.retention_days, locale) })}</p>
-        {config.data.consent_granted ? (
-          <p className="flex flex-wrap items-center gap-x-2">
-            <span>{t('voice.consent.granted')}</span>
-            <Button variant="link" size="sm" onClick={() => void withdrawConsent()}>
-              {t('voice.consent.withdraw')}
-            </Button>
-          </p>
-        ) : null}
-        {id ? (
-          <div className="flex flex-wrap gap-2 pt-2">
-            {closed ? null : (
-              <Button asChild variant="outline" size="sm">
-                <Link to="/app/ask">{t('voice.newQuestion')}</Link>
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-danger"
-              onClick={() => setDeleteOpen(true)}
-            >
-              <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              {t('voice.delete.button')}
-            </Button>
+          <div aria-live="polite" role="status" className="space-y-3 empty:hidden">
+            {waiting || mic === 'sending' || poll.gaveUp ? (
+              <AgentBlock>
+                <p className="text-muted">
+                  {poll.gaveUp
+                    ? t('voice.turn.slow')
+                    : mic === 'sending'
+                      ? t('voice.turn.sending')
+                      : t('voice.turn.thinking')}
+                </p>
+              </AgentBlock>
+            ) : null}
+            {notice ? <NoticeView notice={notice} /> : null}
           </div>
-        ) : null}
-      </footer>
+
+          {openQuestion ? (
+            <QuestionBlock
+              question={openQuestion}
+              busy={busy}
+              onAnswer={(option) => void send({ answerOptionId: option })}
+            />
+          ) : null}
+
+          {closed ? (
+            <Button asChild size="xl-farmer" className={INK}>
+              <Link to="/app/ask">{t('voice.newQuestion')}</Link>
+            </Button>
+          ) : null}
+        </div>
+
+        <aside className="space-y-6 lg:sticky lg:top-28">
+          {closed ? null : (
+            <Composer
+              mic={mic}
+              seconds={seconds}
+              maxSeconds={config.data.max_seconds}
+              busy={busy}
+              textRef={textRef}
+              photo={!!photo}
+              onPhoto={setPhoto}
+              onMic={() => void startMic()}
+              onStop={stopMic}
+              onCancel={cancelMic}
+              onText={(text) => void send({ text })}
+            />
+          )}
+
+          <footer className="space-y-2 px-1 text-sm text-muted">
+            <p>
+              {t('voice.retention', { days: formatNumber(config.data.retention_days, locale) })}
+            </p>
+            {config.data.consent_granted ? (
+              <p className="flex flex-wrap items-center gap-x-2">
+                <span>{t('voice.consent.granted')}</span>
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="text-accent hover:text-text"
+                  onClick={() => void withdrawConsent()}
+                >
+                  {t('voice.consent.withdraw')}
+                </Button>
+              </p>
+            ) : null}
+            {id ? (
+              <div className="flex flex-wrap gap-2 pt-2">
+                {closed ? null : (
+                  <Button asChild variant="outline" size="sm">
+                    <Link to="/app/ask">{t('voice.newQuestion')}</Link>
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-danger"
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  {t('voice.delete.button')}
+                </Button>
+              </div>
+            ) : null}
+          </footer>
+        </aside>
+      </div>
 
       <ConsentSheet
         open={consentOpen}
@@ -468,11 +493,17 @@ export function VoicePage() {
   )
 }
 
+// ------------------------------------------------------------------------------------- palette
+// Ink and rice straw instead of the app's paddy green: the speak button and main actions are ink,
+// the agent's margin rule, the recording ring and soft actions are straw (the `accent` token).
+const INK = 'bg-text text-surface hover:bg-muted'
+const STRAW = 'bg-accent-bg text-accent hover:bg-accent-bg hover:text-text'
+
 // ------------------------------------------------------------------------------------- layout
-/** The agent's side of the talk hangs off one green margin rule, like the officer's khata. */
+/** The agent's side of the talk hangs off one straw-coloured margin rule, like a khata's margin. */
 function AgentBlock({ children, urgent = false }: { children: ReactNode; urgent?: boolean }) {
   return (
-    <div className={cn('border-s-2 ps-4', urgent ? 'border-danger' : 'border-primary')}>
+    <div className={cn('border-s-2 ps-5', urgent ? 'border-danger' : 'border-accent')}>
       {children}
     </div>
   )
@@ -495,11 +526,98 @@ function AgentLabel({
   )
 }
 
+/** One list of tappable rows: the agent's answer options and the example questions. */
+function ChoiceList({
+  items,
+  busy,
+  onPick,
+  lang,
+}: {
+  items: { id: string; label: string }[]
+  busy: boolean
+  onPick: (id: string) => void
+  lang: string
+}) {
+  return (
+    <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface shadow-xs">
+      {items.map((item) => (
+        <li key={item.id}>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onPick(item.id)}
+            lang={lang}
+            className="group flex min-h-14 w-full items-center justify-between gap-3 px-5 py-3 text-start text-lg transition-colors duration-fast ease-standard hover:bg-accent-bg disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {item.label}
+            <ChevronRight
+              className="h-5 w-5 shrink-0 text-muted transition-colors duration-fast ease-standard group-hover:text-accent rtl:rotate-180"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function StartPrompts({ busy, onPick }: { busy: boolean; onPick: (text: string) => void }) {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const items = (['a', 'b', 'c'] as const).map((k) => ({
+    id: k,
+    label: t(`voice.examples.${k}`),
+  }))
+  return (
+    <AgentBlock>
+      <AgentLabel icon={MessageCircle}>{t('voice.examples.title')}</AgentLabel>
+      <div className="mt-4">
+        <ChoiceList
+          items={items}
+          busy={busy}
+          lang={locale}
+          onPick={(id) => onPick(items.find((i) => i.id === id)?.label ?? '')}
+        />
+      </div>
+    </AgentBlock>
+  )
+}
+
+function QuestionBlock({
+  question,
+  busy,
+  onAnswer,
+}: {
+  question: NonNullable<VoiceReply['question']>
+  busy: boolean
+  onAnswer: (optionId: string) => void
+}) {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  return (
+    <AgentBlock>
+      <AgentLabel icon={CircleHelp}>{t('voice.question.title')}</AgentLabel>
+      <p className="mt-2 text-xl" lang={locale}>
+        {pick(question.text, locale)}
+      </p>
+      <div className="mt-4">
+        <ChoiceList
+          items={question.options.map((o) => ({ id: o.id, label: pick(o.text, locale) }))}
+          busy={busy}
+          lang={locale}
+          onPick={onAnswer}
+        />
+      </div>
+      <p className="mt-3 text-sm text-muted">{t('voice.question.orSpeak')}</p>
+    </AgentBlock>
+  )
+}
+
 // ------------------------------------------------------------------------------------- composer
 const RING = 2 * Math.PI * 46
 
 function Composer({
-  question,
   mic,
   seconds,
   maxSeconds,
@@ -511,9 +629,7 @@ function Composer({
   onStop,
   onCancel,
   onText,
-  onAnswer,
 }: {
-  question: VoiceReply['question']
   mic: MicState
   seconds: number
   maxSeconds: number
@@ -525,7 +641,6 @@ function Composer({
   onStop: () => void
   onCancel: () => void
   onText: (text: string) => void
-  onAnswer: (optionId: string) => void
 }) {
   const { t } = useTranslation()
   const locale = useLocale()
@@ -536,161 +651,138 @@ function Composer({
   // the ring shows real recording time against the limit, never a fake level
   const used = Math.min(seconds / Math.max(maxSeconds, 1), 1)
   return (
-    <div className="space-y-8">
-      {question ? (
-        <AgentBlock>
-          <AgentLabel icon={CircleHelp}>{t('voice.question.title')}</AgentLabel>
-          <p className="mt-2 text-xl" lang={locale}>
-            {pick(question.text, locale)}
-          </p>
-          <ul className="mt-4 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface shadow-xs">
-            {question.options.map((o) => (
-              <li key={o.id}>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => onAnswer(o.id)}
-                  className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-start text-lg transition-colors duration-fast ease-standard hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {pick(o.text, locale)}
-                  <ChevronRight
-                    className="h-5 w-5 shrink-0 text-muted rtl:rotate-180"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                </button>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-sm text-muted">{t('voice.question.orSpeak')}</p>
-        </AgentBlock>
-      ) : null}
-
-      <div className="rounded-xl border border-border bg-surface p-6 shadow-xs">
-        <div className="flex flex-col items-center gap-2">
-          <button
-            type="button"
-            disabled={busy && !recording}
-            onClick={recording ? onStop : onMic}
-            className="group flex flex-col items-center gap-3 rounded-lg p-2 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <span className="relative grid h-28 w-28 place-items-center">
-              <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" aria-hidden="true">
+    <div className="rounded-xl border border-border bg-surface shadow-sm">
+      <div className="flex flex-col items-center gap-2 px-6 pb-6 pt-8">
+        <button
+          type="button"
+          disabled={busy && !recording}
+          onClick={recording ? onStop : onMic}
+          className="group flex flex-col items-center gap-4 rounded-lg p-2 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <span className="relative grid h-32 w-32 place-items-center">
+            <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" aria-hidden="true">
+              <circle
+                cx="50"
+                cy="50"
+                r="46"
+                fill="none"
+                strokeWidth="2"
+                className="stroke-accent-bg"
+              />
+              {recording ? (
                 <circle
                   cx="50"
                   cy="50"
                   r="46"
                   fill="none"
                   strokeWidth="3"
-                  className="stroke-border"
+                  strokeLinecap="round"
+                  strokeDasharray={RING}
+                  strokeDashoffset={RING * (1 - used)}
+                  className="stroke-accent transition-[stroke-dashoffset] duration-slow ease-standard"
                 />
-                {recording ? (
-                  <circle
-                    cx="50"
-                    cy="50"
-                    r="46"
-                    fill="none"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    strokeDasharray={RING}
-                    strokeDashoffset={RING * (1 - used)}
-                    className="stroke-primary transition-[stroke-dashoffset] duration-slow ease-standard"
-                  />
-                ) : null}
-              </svg>
-              <span className="grid h-24 w-24 place-items-center rounded-full bg-primary text-primary-on shadow-sm transition-[background-color,transform] duration-fast ease-standard group-hover:bg-primary-hover motion-ok:group-active:scale-95">
-                {recording ? (
-                  <Square className="h-8 w-8 fill-current" strokeWidth={1.75} aria-hidden="true" />
-                ) : (
-                  <Mic className="h-10 w-10" strokeWidth={1.75} aria-hidden="true" />
-                )}
-              </span>
+              ) : null}
+            </svg>
+            <span
+              className={cn(
+                'grid h-24 w-24 place-items-center rounded-full shadow-md transition-[background-color,transform] duration-fast ease-standard motion-ok:group-active:scale-95',
+                recording ? 'bg-accent text-surface' : 'bg-text text-surface group-hover:bg-muted',
+              )}
+            >
+              {recording ? (
+                <Square className="h-8 w-8 fill-current" strokeWidth={1.75} aria-hidden="true" />
+              ) : (
+                <Mic className="h-10 w-10" strokeWidth={1.75} aria-hidden="true" />
+              )}
             </span>
-            <span className="text-button-lg font-medium text-text">
-              {recording ? t('voice.mic.stop') : t('voice.mic.start')}
-            </span>
-          </button>
-          {recording ? (
-            <>
-              <p className="tabular-nums text-muted" role="timer">
-                {t('voice.mic.recording', { seconds: formatNumber(seconds, locale) })}
-              </p>
-              <Button variant="ghost" size="sm" onClick={onCancel}>
-                {t('voice.mic.cancel')}
-              </Button>
-            </>
-          ) : (
-            <p className="text-sm text-muted">
-              {t('voice.mic.limit', { seconds: formatNumber(maxSeconds, locale) })}
+          </span>
+          <span className="text-button-lg font-medium text-text">
+            {recording ? t('voice.mic.stop') : t('voice.mic.start')}
+          </span>
+        </button>
+        {recording ? (
+          <>
+            <p className="tabular-nums text-muted" role="timer">
+              {t('voice.mic.recording', { seconds: formatNumber(seconds, locale) })}
             </p>
-          )}
-        </div>
+            <Button variant="ghost" size="sm" onClick={onCancel}>
+              {t('voice.mic.cancel')}
+            </Button>
+          </>
+        ) : (
+          <p className="text-center text-sm text-muted">
+            {t('voice.mic.limit', { seconds: formatNumber(maxSeconds, locale) })}
+          </p>
+        )}
+      </div>
 
-        <form
-          className="mt-6 space-y-3 border-t border-border pt-6"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const value = text.trim()
-            if (!value || busy) return
-            onText(value)
-            setText('')
-          }}
-        >
-          <label htmlFor={textId} className="block font-medium">
-            {t('voice.text.label')}
-          </label>
-          <Textarea
-            id={textId}
-            ref={textRef}
-            value={text}
-            maxLength={1000}
-            placeholder={t('voice.text.placeholder')}
-            onChange={(e) => setText(e.target.value)}
-            lang="bn"
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {photo ? (
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <ImageIcon
-                  className="h-4 w-4 shrink-0 text-primary"
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-                <span>{t('voice.photo.added')}</span>
-                <Button variant="ghost" size="sm" onClick={() => onPhoto(undefined)}>
-                  <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                  {t('voice.photo.remove')}
-                </Button>
-              </div>
-            ) : (
-              <label
-                htmlFor={photoId}
-                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 font-medium text-muted transition-colors duration-fast ease-standard focus-within:ring-2 focus-within:ring-primary hover:bg-surface-2 hover:text-text"
-              >
-                <ImagePlus className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-                {t('voice.photo.add')}
-              </label>
-            )}
-            <input
-              id={photoId}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="sr-only"
-              disabled={busy}
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                e.target.value = ''
-                if (file) void compressPhoto(file).then(onPhoto, () => onPhoto(undefined))
-              }}
+      <form
+        className="space-y-3 border-t border-border px-6 py-6"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const value = text.trim()
+          if (!value || busy) return
+          onText(value)
+          setText('')
+        }}
+      >
+        <label htmlFor={textId} className="block font-medium">
+          {t('voice.text.label')}
+        </label>
+        <Textarea
+          id={textId}
+          ref={textRef}
+          value={text}
+          maxLength={1000}
+          placeholder={t('voice.text.placeholder')}
+          onChange={(e) => setText(e.target.value)}
+          lang="bn"
+        />
+        {photo ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <ImageIcon
+              className="h-4 w-4 shrink-0 text-accent"
+              strokeWidth={1.75}
+              aria-hidden="true"
             />
-            <Button type="submit" variant="secondary" disabled={busy || !text.trim()}>
-              <Send className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-              {t('voice.text.send')}
+            <span>{t('voice.photo.added')}</span>
+            <Button variant="ghost" size="sm" onClick={() => onPhoto(undefined)}>
+              <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              {t('voice.photo.remove')}
             </Button>
           </div>
-        </form>
-      </div>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {photo ? (
+            <span />
+          ) : (
+            <label
+              htmlFor={photoId}
+              className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 font-medium text-muted transition-colors duration-fast ease-standard focus-within:ring-2 focus-within:ring-accent hover:bg-accent-bg hover:text-text"
+            >
+              <ImagePlus className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+              {t('voice.photo.add')}
+            </label>
+          )}
+          <input
+            id={photoId}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="sr-only"
+            disabled={busy}
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (file) void compressPhoto(file).then(onPhoto, () => onPhoto(undefined))
+            }}
+          />
+          <Button type="submit" className={STRAW} disabled={busy || !text.trim()}>
+            <Send className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+            {t('voice.text.send')}
+          </Button>
+        </div>
+      </form>
     </div>
   )
 }
@@ -798,6 +890,7 @@ function ReplyView({
               <AdviceCard
                 advice={advice}
                 source={reply.advice_source ?? 'none'}
+                listenClassName={STRAW}
                 readText={[intro, advice.summary_bn, ...advice.steps_bn, advice.safety_bn].join(
                   '। ',
                 )}
@@ -819,7 +912,7 @@ function ReplyView({
           <AgentLabel icon={CircleHelp}>{t('notSure.title')}</AgentLabel>
           <p className="mt-2 text-lg">{body}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <ListenButton text={body} />
+            <ListenButton text={body} className={STRAW} />
             <Button asChild variant="outline" size="sm">
               <Link to="/app/scan">{t('cg.scan.camera')}</Link>
             </Button>
@@ -840,7 +933,7 @@ function ReplyView({
           </AgentLabel>
           <p className="mt-2 text-lg">{body}</p>
           <div className="mt-3">
-            <ListenButton text={body} />
+            <ListenButton text={body} className={STRAW} />
           </div>
           <OfficerHelpCard region={region} conversation={conversation} />
         </AgentBlock>
@@ -914,7 +1007,7 @@ function OfficerHelpCard({
       </AgentLabel>
       {help.data?.callCentre ? (
         <div className="mt-3 grid gap-2">
-          <Button asChild size="lg">
+          <Button asChild size="lg" className={INK}>
             <a href={`tel:${help.data.callCentre.number}`}>
               <Phone className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
               {t('voice.help.call', { name: t('voice.help.callCentre') })}
@@ -944,7 +1037,7 @@ function OfficerHelpCard({
         <pre className="whitespace-pre-wrap rounded-md bg-surface-2 p-4 font-sans" lang="bn">
           {summary}
         </pre>
-        <Button className="mt-4" size="xl-farmer" onClick={() => void share()}>
+        <Button className={cn('mt-4', INK)} size="xl-farmer" onClick={() => void share()}>
           <Share2 className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
           {t('voice.help.confirmShare')}
         </Button>
@@ -988,6 +1081,7 @@ function ConsentSheet({
       <div className="mt-4 grid gap-2">
         <Button
           size="xl-farmer"
+          className={INK}
           loading={saving}
           disabled={!consent}
           onClick={() => {
