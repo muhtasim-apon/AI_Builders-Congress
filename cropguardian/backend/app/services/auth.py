@@ -203,7 +203,24 @@ class AuthService:
                     ip_hash=ctx.ip_hash,
                 )  # fmt: skip
             elif existing.status == "PENDING":
-                user_id = existing.id  # same person retrying: only re-send the code
+                # Same number registering again before it was ever confirmed: the latest
+                # password wins. Otherwise the person types today's password at login and gets
+                # "wrong password" against one from an earlier, abandoned attempt. Safe because a
+                # PENDING account has never been signed in to and holds nothing yet; ACTIVE
+                # accounts are never touched here.
+                user_id = existing.id
+                await db.execute(
+                    text(
+                        "UPDATE users SET password_hash = :h, display_name = :n, locale = :l "
+                        "WHERE id = CAST(:id AS uuid) AND status = 'PENDING'"
+                    ),
+                    {"h": pw_hash, "n": display_name.strip(), "l": locale, "id": user_id},
+                )
+                await events.record(
+                    db, action="auth.register_repeated", actor_id=user_id, actor_role="FARMER",
+                    object_type="user", object_id=user_id, request_id=ctx.request_id,
+                    ip_hash=ctx.ip_hash,
+                )  # fmt: skip
         if user_id is not None:
             await self._issue_otp(ctx, user_id, e164, "register", locale)
         else:  # existing active account: spend the same limits (response must not differ)

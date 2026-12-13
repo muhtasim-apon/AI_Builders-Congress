@@ -124,6 +124,25 @@ def test_wrong_password_never_activates_a_pending_farmer():
         assert api.get("/api/v1/me").status_code == 401
 
 
+def test_registering_a_pending_number_again_replaces_the_old_password():
+    with client(**skip_for(hours=2)) as api:
+        phone = new_phone()
+        assert register(api, phone, password="first-forgotten-meadow-41").status_code == 202
+        assert register(api, phone, password=STRONG).status_code == 202
+        user_id, status, _ = account(phone)  # still exactly one row
+        assert status == "PENDING"
+        old = api.post(LOGIN, {"identifier": phone, "password": "first-forgotten-meadow-41"})
+        assert old.status_code == 401
+        new = api.post(LOGIN, {"identifier": phone, "password": STRONG})
+        assert new.status_code == 200, new.text
+        rows = sql(
+            "SELECT count(*) FROM audit_log WHERE action = 'auth.register_repeated' "
+            "AND actor_id = %s",
+            (user_id,),
+        )
+        assert int(rows[0][0]) == 1
+
+
 def test_register_reply_is_the_same_for_new_pending_and_active_numbers():
     with client(**skip_for(hours=2)) as api:
         phone = new_phone()
