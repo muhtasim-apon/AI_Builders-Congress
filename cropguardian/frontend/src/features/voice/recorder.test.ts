@@ -67,6 +67,7 @@ describe('startRecording', () => {
     install(() => Promise.resolve({ getTracks: () => [] } as unknown as MediaStream))
     const now = vi.spyOn(performance, 'now').mockReturnValue(1_000)
     const rec = await startRecording(30, WEBM)
+    expect(rec.level?.()).toBe(0) // no Web Audio here: the rings stay still instead of failing
     now.mockReturnValue(2_500)
     rec.stop()
     const pieces = await rec.done

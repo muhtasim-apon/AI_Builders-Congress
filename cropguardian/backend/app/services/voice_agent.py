@@ -82,6 +82,13 @@ ESCALATION_TEXT: dict[str, tuple[str, str]] = {
         "What you describe sounds risky. Contact the Upazila Agriculture Office or an agriculture "
         "officer now. If anyone feels ill, see a doctor without delay.",
     ),
+    # same reason on the wire; chosen when the words are about a person's health (poison, fainting)
+    "risk_words_health": (
+        "কেউ বিষ খেয়ে থাকলে বা অসুস্থ হলে এখনই কাছের হাসপাতালে যান। ফসলের বিষয়ে পরে উপজেলা কৃষি "
+        "অফিসের সাথে যোগাযোগ করুন।",
+        "If someone swallowed poison or feels ill, go to the nearest hospital now. Contact "
+        "the Upazila Agriculture Office about the crop later.",
+    ),
     "dose_question": (
         "ওষুধের নাম বা মাত্রা আমরা বলি না। উপজেলা কৃষি অফিস বা উপসহকারী কৃষি কর্মকর্তার কাছ থেকে " "জেনে নিন।",
         "We do not give medicine names or doses. Please ask the Upazila Agriculture Office or the "
@@ -764,7 +771,10 @@ class VoiceAgent:
             if source == "llm":
                 prompt_version = f"{prompt_version or ''}+advice_v2".lstrip("+")
         if decision.reason:
-            bn, en = ESCALATION_TEXT[decision.reason]
+            key: str = decision.reason
+            if key == "risk_words" and "health" in state.risks:
+                key = "risk_words_health"  # a person comes first: hospital before the crop
+            bn, en = ESCALATION_TEXT[key]
             reply["escalation"] = {"reason": decision.reason, "message_bn": bn, "message_en": en}
         latency_ms = int((time.monotonic() - started) * 1000)
         async with system_scope(self.engine) as db:

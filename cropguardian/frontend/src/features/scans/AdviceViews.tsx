@@ -20,6 +20,11 @@ export function useSpeech() {
     window.speechSynthesis.cancel()
     const u = new SpeechSynthesisUtterance(text)
     u.lang = lang
+    const base = lang.slice(0, 2).toLowerCase()
+    const voice = window.speechSynthesis
+      .getVoices?.()
+      ?.find((v) => v.lang.toLowerCase().startsWith(base))
+    if (voice) u.voice = voice
     u.rate = 0.9
     u.onend = () => setSpeaking(false)
     u.onerror = () => setSpeaking(false)
@@ -33,7 +38,7 @@ export function useSpeech() {
   return { supported, speaking, speak, stop }
 }
 
-export function ListenButton({ text }: { text: string }) {
+export function ListenButton({ text, className }: { text: string; className?: string }) {
   const { t } = useTranslation()
   const { supported, speaking, speak, stop } = useSpeech()
   if (!supported) return null
@@ -41,6 +46,7 @@ export function ListenButton({ text }: { text: string }) {
     <Button
       variant="secondary"
       size="sm"
+      className={className}
       onClick={() => (speaking ? stop() : speak(text, 'bn-BD'))}
     >
       {speaking ? (
@@ -73,17 +79,19 @@ export function AdviceCard({
   advice,
   source,
   readText,
+  listenClassName,
 }: {
   advice: Advice
   source: 'llm' | 'static_card' | 'none'
   readText: string
+  listenClassName?: string
 }) {
   const { t } = useTranslation()
   return (
     <Card data-advice-source={source}>
       <div className="flex items-center justify-between gap-2">
         <CardTitle>{t('cg.result.stepsTitle')}</CardTitle>
-        <ListenButton text={readText} />
+        <ListenButton text={readText} className={listenClassName} />
       </div>
       <p className="mt-2 text-lg" lang="bn">
         {advice.summary_bn}

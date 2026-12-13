@@ -8,9 +8,13 @@
  */
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  ChevronRight,
+  CircleAlert,
   CircleHelp,
+  ImageIcon,
   ImagePlus,
   Leaf,
+  MessageCircle,
   Mic,
   Phone,
   Send,
@@ -19,18 +23,27 @@ import {
   Square,
   Trash2,
   UserRound,
+  Volume2,
+  VolumeX,
   X,
+  type LucideIcon,
 } from 'lucide-react'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { SimulatedBadge } from '../../components/ui/badge'
+import { useMotionPolicy } from '../../design/useMotion'
 import { Button } from '../../components/ui/button'
-import { Card, CardTitle } from '../../components/ui/card'
 import { Textarea } from '../../components/ui/input'
 import { ConfirmDialog, Sheet } from '../../components/ui/modal'
 import { EmptyState, ErrorState, SkeletonCard } from '../../components/ui/states'
-import { AdviceCard, CitationsCard, ListenButton } from '../../features/scans/AdviceViews'
+import {
+  AdviceCard,
+  CitationsCard,
+  ListenButton,
+  useSpeech,
+} from '../../features/scans/AdviceViews'
 import { compressPhoto, newIdempotencyKey } from '../../features/scans/api'
 import { savedRegion } from '../../features/scans/region'
 import {
@@ -48,6 +61,7 @@ import {
   type VoiceTurn,
 } from '../../features/voice/api'
 import { browserSttSupported, listenOnce } from '../../features/voice/browserStt'
+import { chime, primeChime } from '../../features/voice/chime'
 import {
   RecorderError,
   micSupported,
@@ -56,6 +70,7 @@ import {
 } from '../../features/voice/recorder'
 import { isLocale } from '../../i18n'
 import { ApiError } from '../../lib/api'
+import { cn } from '../../lib/cn'
 import { formatNumber } from '../../lib/format'
 import { flushOutbox, voiceOutbox, type VoiceOutboxItem } from '../../lib/outbox'
 import { useOnline } from '../../lib/useOnline'
@@ -77,6 +92,78 @@ function pick(text: { bn: string; en: string }, locale: 'bn' | 'en'): string {
   return locale === 'bn' ? text.bn : text.en
 }
 
+/** What is read aloud when a reply arrives: always the Bangla wording, the farmer's language,
+ * so people who cannot read well hear the whole answer, including a question's options. */
+export function spokenReply(turn: VoiceTurn, t: TFunction): string {
+  if (turn.status === 'failed') {
+    return t(`voice.error.${turn.error_code ?? 'failed'}`, {
+      defaultValue: t('voice.error.failed'),
+    })
+  }
+  const reply = turn.reply
+  if (turn.status !== 'done' || !reply) return ''
+  const parts: string[] = []
+  switch (reply.action) {
+    case 'ask':
+      if (reply.question) {
+        parts.push(t('voice.question.title'), reply.question.text.bn)
+        reply.question.options.forEach((o, i) =>
+          parts.push(`${formatNumber(i + 1, 'bn')}. ${o.text.bn}`),
+        )
+        parts.push(t('voice.question.orSpeak'))
+      }
+      break
+    case 'advise':
+      if (reply.disease === 'healthy') parts.push(t('voice.advice.healthy'))
+      else {
+        const name = reply.disease_bn ?? ''
+        parts.push(t(`voice.advice.${reply.basis ?? 'words'}`, { name }))
+        if (reply.advice) {
+          parts.push(reply.advice.summary_bn, ...reply.advice.steps_bn, reply.advice.safety_bn)
+        }
+      }
+      break
+    case 'not_sure':
+      parts.push(
+        t(`voice.notSure.${reply.reason}`, { defaultValue: t('voice.notSure.need_more_info') }),
+      )
+      break
+    case 'escalate':
+      parts.push(reply.message?.bn ?? t('voice.escalate.human_requested'))
+      break
+    case 'out_of_scope':
+      parts.push(reply.message?.bn ?? t('voice.outOfScope.not_rice'))
+      break
+  }
+  return parts.filter(Boolean).join(' ')
+}
+
+/** Whether this phone has a Bangla text-to-speech voice: undefined while the list loads. */
+function useBanglaVoice(): boolean | undefined {
+  const [has, setHas] = useState<boolean>()
+  useEffect(() => {
+    const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined
+    if (!synth?.getVoices) return
+    const check = () => {
+      const voices = synth.getVoices()
+      if (voices.length > 0) setHas(voices.some((v) => v.lang.toLowerCase().startsWith('bn')))
+    }
+    check()
+    synth.addEventListener?.('voiceschanged', check)
+    return () => synth.removeEventListener?.('voiceschanged', check)
+  }, [])
+  return has
+}
+
+const AUTO_READ_KEY = 'cg.voice.autoRead'
+function readAutoPref(): boolean {
+  try {
+    return window.localStorage.getItem(AUTO_READ_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
 function isNetworkError(err: unknown): boolean {
   return err instanceof ApiError && err.status === 0
 }
@@ -92,7 +179,7 @@ const toInput = (item: VoiceOutboxItem): TurnInput => ({
 
 // ------------------------------------------------------------------------------------- page
 export function VoicePage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { id } = useParams()
   const [search] = useSearchParams()
   const scanId = search.get('scan') ?? undefined
@@ -110,6 +197,14 @@ export function VoicePage() {
   const [deleting, setDeleting] = useState(false)
   const [photo, setPhoto] = useState<Blob>()
   const textRef = useRef<HTMLTextAreaElement>(null)
+  const typeInstead = useRef(false)
+  // runs after the sheet's own effect has closed the native <dialog>, which hands focus back to
+  // the mic button; "not now" means typing, so the text box gets it instead
+  useEffect(() => {
+    if (consentOpen || !typeInstead.current) return
+    typeInstead.current = false
+    textRef.current?.focus()
+  }, [consentOpen])
   const locale = useLocale()
 
   const refresh = useCallback(
@@ -119,20 +214,54 @@ export function VoicePage() {
   )
 
   // a polled turn finished: show it in the thread
+  const speech = useSpeech()
+  const bangla = useBanglaVoice()
+  const canRead = speech.supported && bangla !== false
+  const [autoRead, setAutoRead] = useState(readAutoPref)
+  const toggleAutoRead = () => {
+    const next = !autoRead
+    setAutoRead(next)
+    if (!next) speech.stop()
+    try {
+      window.localStorage.setItem(AUTO_READ_KEY, next ? 'on' : 'off')
+    } catch {
+      // private mode: the choice lasts until the page closes
+    }
+  }
+  const announced = useRef<string>()
+  const { speak } = speech
   useEffect(() => {
-    if (pendingId && poll.data && isFinished(poll.data)) void refresh(poll.data.conversation_id)
-  }, [pendingId, poll.data, refresh])
+    if (!(pendingId && poll.data && isFinished(poll.data))) return
+    void refresh(poll.data.conversation_id)
+    if (announced.current === poll.data.id) return
+    announced.current = poll.data.id // only a reply that just arrived, never old turns on reload
+    if (poll.data.input_kind === 'audio') chime('done')
+    const words = autoRead && canRead ? spokenReply(poll.data, i18n.getFixedT('bn')) : ''
+    if (words) speak(words, 'bn-BD')
+  }, [pendingId, poll.data, refresh, autoRead, canRead, speak, i18n])
   const waiting = !!pendingId && !isFinished(poll.data) && !poll.gaveUp
 
   // back online: send what waited, with the same keys (the server dedupes)
   useEffect(() => {
     if (!online) return
-    void flushOutbox((item) => voiceApi.sendTurn(toInput(item)), isNetworkError, voiceOutbox).then(
-      (sent) => {
-        if (sent > 0 && id) void refresh(id)
-      },
-    )
-  }, [online, id, refresh])
+    let opened: string | undefined
+    const sendQueued = async (item: VoiceOutboxItem) => {
+      let conversationId = item.conversationId
+      if (!conversationId) {
+        conversationId = (
+          await voiceApi.createConversation(item.region ?? savedRegion(), item.scanId)
+        ).id
+        // a retry after a lost connection reuses this conversation instead of opening another
+        await voiceOutbox.add({ ...item, conversationId })
+        opened = conversationId
+      }
+      return voiceApi.sendTurn(toInput({ ...item, conversationId }))
+    }
+    void flushOutbox(sendQueued, isNetworkError, voiceOutbox).then((sent) => {
+      if (sent > 0 && id) void refresh(id)
+      else if (sent > 0 && opened) navigate(`/app/ask/${opened}`, { replace: true })
+    })
+  }, [online, id, refresh, navigate])
 
   const ensureConversation = async (): Promise<string> => {
     if (id) return id
@@ -143,15 +272,23 @@ export function VoicePage() {
   }
 
   const send = async (input: Omit<TurnInput, 'key' | 'conversationId' | 'image'>) => {
+    speech.stop()
     setNotice(undefined)
     setMic('sending')
-    let conversationId: string | undefined
     try {
-      conversationId = await ensureConversation()
+      let conversationId = id ?? ''
+      if (online) {
+        try {
+          conversationId = await ensureConversation()
+        } catch (err) {
+          if (!isNetworkError(err)) throw err // offline after all: queue, create it later
+        }
+      }
       const full: TurnInput = { ...input, image: photo, key: newIdempotencyKey(), conversationId }
       setPhoto(undefined)
-      if (!online) {
-        const ok = await voiceOutbox.add({ ...full, createdAt: Date.now() })
+      if (!conversationId || !online) {
+        const queued = { ...full, region: savedRegion(), scanId, createdAt: Date.now() }
+        const ok = await voiceOutbox.add(queued)
         setNotice({ kind: ok ? 'queued' : 'queueFull' })
         return
       }
@@ -207,6 +344,8 @@ export function VoicePage() {
     setNotice(undefined)
     setSeconds(0)
     cancelled.current = false
+    speech.stop() // never record our own read-aloud voice
+    primeChime() // inside the tap, so the browser lets the chime play
     if (cfg.server_stt && micSupported()) {
       try {
         recording.current = await startRecording(
@@ -215,6 +354,7 @@ export function VoicePage() {
           cfg.segment_seconds,
         )
         setMic('recording')
+        chime('ready') // the microphone is open and recording
         const audio = await recording.current.done
         recording.current = undefined
         await send({ audio })
@@ -227,6 +367,7 @@ export function VoicePage() {
     if (browserSttSupported()) {
       try {
         setMic('recording')
+        chime('ready')
         const listening = listenOnce('bn-BD')
         stopListening.current = listening.stop
         const heard = await listening.done
@@ -244,6 +385,7 @@ export function VoicePage() {
     micFailed(new RecorderError('unsupported'))
   }
 
+  const micLevel = useCallback(() => recording.current?.level?.() ?? 0, [])
   const stopMic = () => (recording.current ? recording.current.stop() : stopListening.current?.())
   const cancelMic = () => {
     cancelled.current = true
@@ -317,84 +459,152 @@ export function VoicePage() {
       : undefined
 
   return (
-    <section className="space-y-5">
-      <div className="flex items-center justify-between gap-2">
-        <h1>{t('voice.title')}</h1>
-        {conv?.synthetic ? <SimulatedBadge /> : null}
-      </div>
-      <p className="text-muted">{t('voice.intro')}</p>
-      {scanId || conv?.scan_id ? (
-        <p className="text-sm text-muted">{t('voice.withPhoto')}</p>
-      ) : null}
+    <section className="relative isolate">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 -top-10 -z-10 xl:-inset-x-6 h-[36rem] [mask-image:radial-gradient(ellipse_at_center,black_45%,transparent_78%)] bg-[radial-gradient(ellipse_at_18%_28%,color-mix(in_srgb,var(--primary)_14%,transparent),transparent_62%),radial-gradient(ellipse_at_86%_18%,color-mix(in_srgb,var(--accent)_9%,transparent),transparent_58%)]"
+      />
 
-      {id && conversation.isPending ? <SkeletonCard /> : null}
-      <h2 className="sr-only">{t('voice.thread')}</h2>
-      <ol className="space-y-4" aria-label={t('voice.thread')}>
-        {turns.map((turn, i) => (
-          <li key={turn.id}>
-            <TurnView
-              turn={turn.id === pendingId && poll.data ? poll.data : turn}
-              previous={turns.slice(0, i)}
-              conversation={conv}
-            />
-          </li>
-        ))}
-      </ol>
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,12fr)_minmax(0,13fr)] xl:gap-8">
+        <div className={cn(GLASS, 'flex flex-col p-5 sm:p-8')}>
+          <Sheen />
+          <header className="relative space-y-2">
+            <div className="flex items-start justify-between gap-3">
+              <h1>{t('voice.title')}</h1>
+              {conv?.synthetic ? <SimulatedBadge /> : null}
+            </div>
+            <p className="text-muted">{t('voice.intro')}</p>
+            {scanId || conv?.scan_id ? (
+              <p className="flex items-center gap-2 text-sm text-muted">
+                <ImageIcon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                {t('voice.withPhoto')}
+              </p>
+            ) : null}
+          </header>
 
-      <div aria-live="polite" role="status" className="space-y-2">
-        {waiting ? <p className="font-medium">{t('voice.turn.thinking')}</p> : null}
-        {mic === 'sending' ? <p className="font-medium">{t('voice.turn.sending')}</p> : null}
-        {poll.gaveUp ? <p className="font-medium">{t('voice.turn.slow')}</p> : null}
-        {notice ? <NoticeView notice={notice} /> : null}
-      </div>
+          {!id && turns.length === 0 ? (
+            <div className="relative mt-6">
+              <StartPrompts busy={busy} onPick={(text) => void send({ text })} />
+            </div>
+          ) : null}
 
-      {closed ? (
-        <Button asChild size="xl-farmer">
-          <Link to="/app/ask">{t('voice.newQuestion')}</Link>
-        </Button>
-      ) : (
-        <Composer
-          question={openQuestion}
-          mic={mic}
-          seconds={seconds}
-          maxSeconds={config.data.max_seconds}
-          busy={busy}
-          textRef={textRef}
-          photo={!!photo}
-          onPhoto={setPhoto}
-          onMic={() => void startMic()}
-          onStop={stopMic}
-          onCancel={cancelMic}
-          onText={(text) => void send({ text })}
-          onAnswer={(option) => void send({ answerOptionId: option })}
-        />
-      )}
-
-      <p className="text-sm text-muted">
-        {t('voice.retention', { days: formatNumber(config.data.retention_days, locale) })}
-      </p>
-      {config.data.consent_granted ? (
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
-          <span>{t('voice.consent.granted')}</span>
-          <Button variant="link" size="sm" onClick={() => void withdrawConsent()}>
-            {t('voice.consent.withdraw')}
-          </Button>
+          <footer className="relative mt-auto space-y-2 pt-6 text-sm text-muted">
+            <p>
+              {t('voice.retention', { days: formatNumber(config.data.retention_days, locale) })}
+            </p>
+            {config.data.consent_granted ? (
+              <p className="flex flex-wrap items-center gap-x-2">
+                <span>{t('voice.consent.granted')}</span>
+                <Button variant="link" size="sm" onClick={() => void withdrawConsent()}>
+                  {t('voice.consent.withdraw')}
+                </Button>
+              </p>
+            ) : null}
+            {id ? (
+              <div className="flex flex-wrap gap-2 pt-2">
+                {closed ? null : (
+                  <Button asChild variant="outline" size="sm" className={GLASS_CONTROL}>
+                    <Link to="/app/ask">{t('voice.newQuestion')}</Link>
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-danger"
+                  onClick={() => setDeleteOpen(true)}
+                >
+                  <Trash2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  {t('voice.delete.button')}
+                </Button>
+              </div>
+            ) : null}
+          </footer>
         </div>
-      ) : null}
-      {id ? (
-        <Button variant="outline" onClick={() => setDeleteOpen(true)}>
-          <Trash2 className="h-5 w-5" aria-hidden="true" />
-          {t('voice.delete.button')}
-        </Button>
-      ) : null}
+
+        {closed ? (
+          <div className={cn(GLASS, 'flex flex-col justify-center gap-4 p-6 sm:p-8')}>
+            <Sheen />
+            <Button asChild size="xl-farmer" className="relative">
+              <Link to="/app/ask">{t('voice.newQuestion')}</Link>
+            </Button>
+          </div>
+        ) : (
+          <Composer
+            mic={mic}
+            processing={mic === 'sending' || waiting}
+            seconds={seconds}
+            maxSeconds={config.data.max_seconds}
+            busy={busy}
+            textRef={textRef}
+            photo={photo}
+            onPhoto={setPhoto}
+            onMic={() => void startMic()}
+            onStop={stopMic}
+            onCancel={cancelMic}
+            onText={(text) => void send({ text })}
+            getLevel={micLevel}
+            autoRead={canRead ? autoRead : undefined}
+            noVoice={speech.supported && bangla === false}
+            onAutoRead={toggleAutoRead}
+          />
+        )}
+      </div>
+
+      <div className="mx-auto mt-10 max-w-4xl space-y-8">
+        {id && conversation.isPending ? <SkeletonCard /> : null}
+        <h2 className="sr-only">{t('voice.thread')}</h2>
+        {turns.length > 0 ? (
+          <ol className="space-y-8" aria-label={t('voice.thread')}>
+            {turns.map((turn, i) => (
+              <li key={turn.id}>
+                <TurnView
+                  turn={turn.id === pendingId && poll.data ? poll.data : turn}
+                  previous={turns.slice(0, i)}
+                  conversation={conv}
+                />
+              </li>
+            ))}
+          </ol>
+        ) : null}
+
+        <div aria-live="polite" role="status" className="space-y-3 empty:hidden">
+          {waiting || poll.gaveUp ? (
+            <AgentBlock>
+              <p className="text-muted">
+                {poll.gaveUp ? t('voice.turn.slow') : t('voice.turn.thinking')}
+              </p>
+            </AgentBlock>
+          ) : null}
+          {speech.speaking ? (
+            <AgentBlock>
+              <p className="flex flex-wrap items-center gap-x-3 text-muted">
+                <Volume2 className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>{t('voice.read.speaking')}</span>
+                <Button variant="link" size="sm" onClick={speech.stop}>
+                  {t('voice.read.stop')}
+                </Button>
+              </p>
+            </AgentBlock>
+          ) : null}
+          {notice ? <NoticeView notice={notice} /> : null}
+        </div>
+
+        {openQuestion ? (
+          <QuestionBlock
+            question={openQuestion}
+            busy={busy}
+            onAnswer={(option) => void send({ answerOptionId: option })}
+          />
+        ) : null}
+      </div>
 
       <ConsentSheet
         open={consentOpen}
         onOpenChange={setConsentOpen}
         onAgree={grantConsent}
         onLater={() => {
+          typeInstead.current = true
           setConsentOpen(false)
-          textRef.current?.focus()
         }}
       />
       <ConfirmDialog
@@ -410,10 +620,278 @@ export function VoicePage() {
   )
 }
 
-// ------------------------------------------------------------------------------------- composer
-function Composer({
+// ------------------------------------------------------------------------------------- surfaces
+// Frosted glass built only from the theme's own tokens (no new colours): a translucent surface,
+// a hairline of the text colour, an inner top highlight and a soft ambient shadow.
+const GLASS =
+  'relative overflow-hidden rounded-xl border border-[color-mix(in_srgb,var(--text)_12%,transparent)] bg-[color-mix(in_srgb,var(--surface)_60%,transparent)] shadow-[inset_0_1px_0_color-mix(in_srgb,var(--text)_10%,transparent),0_28px_56px_-32px_color-mix(in_srgb,var(--bg)_55%,black)] backdrop-blur-xl'
+const GLASS_CONTROL =
+  'border-[color-mix(in_srgb,var(--text)_14%,transparent)] bg-[color-mix(in_srgb,var(--bg)_40%,transparent)] hover:bg-[color-mix(in_srgb,var(--primary)_12%,transparent)]'
+const STRAW = 'bg-accent-bg text-accent hover:bg-accent-bg hover:text-text'
+const GOLD =
+  'bg-[color-mix(in_srgb,var(--accent)_88%,var(--surface))] text-surface hover:bg-accent motion-ok:hover:-translate-y-px hover:shadow-md'
+
+/** A faint reflection across the top of a glass card. */
+function Sheen() {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 bg-[linear-gradient(155deg,color-mix(in_srgb,var(--primary)_10%,transparent),transparent_48%)]"
+    />
+  )
+}
+
+// ------------------------------------------------------------------------------------- layout
+/** The agent's side of the talk hangs off one muted-gold margin rule, like a khata's margin. */
+function AgentBlock({ children, urgent = false }: { children: ReactNode; urgent?: boolean }) {
+  return (
+    <div
+      className={cn(
+        'border-s-2 ps-5',
+        urgent ? 'border-danger' : 'border-[color-mix(in_srgb,var(--accent)_70%,transparent)]',
+      )}
+    >
+      {children}
+    </div>
+  )
+}
+
+function AgentLabel({
+  icon: Icon,
+  children,
+  className,
+}: {
+  icon: LucideIcon
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <p className={cn('flex items-center gap-2 text-sm font-medium text-muted', className)}>
+      <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+      {children}
+    </p>
+  )
+}
+
+/** One list of tappable rows: the agent's answer options and the example questions. */
+function ChoiceList({
+  items,
+  busy,
+  onPick,
+  lang,
+}: {
+  items: { id: string; label: string }[]
+  busy: boolean
+  onPick: (id: string) => void
+  lang: string
+}) {
+  return (
+    <ul className="divide-y divide-[color-mix(in_srgb,var(--text)_9%,transparent)] overflow-hidden rounded-lg border border-[color-mix(in_srgb,var(--text)_12%,transparent)] bg-[color-mix(in_srgb,var(--bg)_35%,transparent)]">
+      {items.map((item) => (
+        <li key={item.id}>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onPick(item.id)}
+            lang={lang}
+            className="group flex min-h-14 w-full items-center justify-between gap-3 px-5 py-3 text-start text-lg transition-[background-color,box-shadow] duration-base ease-standard hover:bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] hover:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_28%,transparent)] active:bg-[color-mix(in_srgb,var(--primary)_16%,transparent)] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {item.label}
+            <ChevronRight
+              className="h-5 w-5 shrink-0 text-muted transition-[transform,color] duration-base ease-standard group-hover:text-text motion-ok:group-hover:translate-x-1 rtl:rotate-180"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function StartPrompts({ busy, onPick }: { busy: boolean; onPick: (text: string) => void }) {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const items = (['a', 'b', 'c'] as const).map((k) => ({
+    id: k,
+    label: t(`voice.examples.${k}`),
+  }))
+  return (
+    <div>
+      <AgentLabel icon={MessageCircle}>{t('voice.examples.title')}</AgentLabel>
+      <div className="mt-3">
+        <ChoiceList
+          items={items}
+          busy={busy}
+          lang={locale}
+          onPick={(id) => onPick(items.find((i) => i.id === id)?.label ?? '')}
+        />
+      </div>
+    </div>
+  )
+}
+
+function QuestionBlock({
   question,
+  busy,
+  onAnswer,
+}: {
+  question: NonNullable<VoiceReply['question']>
+  busy: boolean
+  onAnswer: (optionId: string) => void
+}) {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  return (
+    <AgentBlock>
+      <AgentLabel icon={CircleHelp}>{t('voice.question.title')}</AgentLabel>
+      <p className="mt-2 text-xl" lang={locale}>
+        {pick(question.text, locale)}
+      </p>
+      <div className="mt-4">
+        <ChoiceList
+          items={question.options.map((o) => ({ id: o.id, label: pick(o.text, locale) }))}
+          busy={busy}
+          lang={locale}
+          onPick={onAnswer}
+        />
+      </div>
+      <p className="mt-3 text-sm text-muted">{t('voice.question.orSpeak')}</p>
+    </AgentBlock>
+  )
+}
+
+// ------------------------------------------------------------------------------------- composer
+const WAVES = 3
+
+function clock(total: number, locale: 'bn' | 'en'): string {
+  const m = Math.floor(total / 60)
+  const s = total % 60
+  return `${formatNumber(m, locale)}:${s < 10 ? formatNumber(0, locale) : ''}${formatNumber(s, locale)}`
+}
+
+/** The mic: breathes softly when idle, its rings follow the real voice level while listening. */
+function MicControl({
+  recording,
+  processing,
+  disabled,
+  label,
+  onPress,
+  getLevel,
+  onHeard,
+}: {
+  recording: boolean
+  processing: boolean
+  disabled: boolean
+  label: string
+  onPress: () => void
+  getLevel: () => number
+  onHeard: (heard: boolean) => void
+}) {
+  const { reduced, loopsAllowed } = useMotionPolicy()
+  const rings = useRef<(HTMLSpanElement | null)[]>([])
+
+  useEffect(() => {
+    if (!recording) return
+    let frame = 0
+    let smooth = 0
+    let heard: boolean | undefined
+    const tick = () => {
+      smooth = smooth * 0.8 + getLevel() * 0.2
+      rings.current.forEach((ring, i) => {
+        if (!ring) return
+        ring.style.opacity = String(Math.min(0.6, 0.06 + smooth * (0.7 - i * 0.18)))
+        ring.style.transform = reduced ? '' : `scale(${1 + smooth * (0.22 + i * 0.18)})`
+      })
+      const now = heard === true || smooth > 0.1 // once the farmer speaks, say how to stop
+      if (now !== heard) {
+        heard = now
+        onHeard(now)
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    const ringEls = rings.current
+    return () => {
+      cancelAnimationFrame(frame)
+      ringEls.forEach((ring) => {
+        if (!ring) return
+        ring.style.opacity = ''
+        ring.style.transform = ''
+      })
+    }
+  }, [recording, reduced, getLevel, onHeard])
+
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onPress}
+      className="group relative grid h-24 w-24 shrink-0 place-items-center rounded-full disabled:cursor-not-allowed sm:h-28 sm:w-28"
+    >
+      {Array.from({ length: WAVES }, (_, i) => (
+        <span
+          key={i}
+          ref={(el) => {
+            rings.current.splice(i, 1, el)
+          }}
+          aria-hidden="true"
+          className={cn(
+            'absolute inset-2 rounded-full border border-[color-mix(in_srgb,var(--primary)_55%,transparent)] bg-[color-mix(in_srgb,var(--primary)_6%,transparent)] opacity-0',
+            !recording && 'hidden',
+          )}
+        />
+      ))}
+      {!recording && !processing ? (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'absolute inset-1 rounded-full border border-[color-mix(in_srgb,var(--primary)_35%,transparent)] transition-transform duration-slow ease-standard motion-ok:group-hover:scale-110',
+            loopsAllowed && 'motion-ok:animate-breathe',
+          )}
+        />
+      ) : null}
+      {processing ? (
+        <svg
+          viewBox="0 0 100 100"
+          aria-hidden="true"
+          className="absolute inset-0 motion-ok:animate-spin motion-ok:[animation-duration:1.6s]"
+        >
+          <circle
+            cx="50"
+            cy="50"
+            r="46"
+            fill="none"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeDasharray="72 217"
+            className="stroke-primary"
+          />
+        </svg>
+      ) : null}
+      <span
+        aria-hidden="true"
+        className={cn(
+          'relative grid h-20 w-20 place-items-center rounded-full text-primary-on shadow-[0_10px_24px_-10px_color-mix(in_srgb,var(--primary)_60%,transparent),inset_0_1px_0_color-mix(in_srgb,var(--surface)_45%,transparent)] transition-[transform,box-shadow] duration-base ease-standard',
+          'bg-[radial-gradient(circle_at_32%_26%,color-mix(in_srgb,var(--primary-hover)_72%,var(--text)),color-mix(in_srgb,var(--primary)_62%,var(--text)))]',
+          !disabled && 'motion-ok:group-hover:scale-[1.04] motion-ok:group-active:scale-95',
+          disabled && !recording && 'opacity-60',
+        )}
+      >
+        {recording ? (
+          <Square className="h-7 w-7 fill-current" strokeWidth={1.75} aria-hidden="true" />
+        ) : (
+          <Mic className="h-8 w-8" strokeWidth={1.75} aria-hidden="true" />
+        )}
+      </span>
+    </button>
+  )
+}
+
+function Composer({
   mic,
+  processing,
   seconds,
   maxSeconds,
   busy,
@@ -424,112 +902,89 @@ function Composer({
   onStop,
   onCancel,
   onText,
-  onAnswer,
+  getLevel,
+  autoRead,
+  onAutoRead,
+  noVoice,
 }: {
-  question: VoiceReply['question']
   mic: MicState
+  processing: boolean
   seconds: number
   maxSeconds: number
   busy: boolean
   textRef: React.RefObject<HTMLTextAreaElement>
-  photo: boolean
+  photo: Blob | undefined
   onPhoto: (photo: Blob | undefined) => void
   onMic: () => void
   onStop: () => void
   onCancel: () => void
   onText: (text: string) => void
-  onAnswer: (optionId: string) => void
+  getLevel: () => number
+  /** undefined: this phone cannot speak, so no switch is shown */
+  autoRead: boolean | undefined
+  onAutoRead: () => void
+  /** the phone speaks, but has no Bangla voice: say how to add one */
+  noVoice: boolean
 }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const [text, setText] = useState('')
+  const [heard, setHeard] = useState(false)
   const textId = useId()
   const photoId = useId()
+  const recording = mic === 'recording'
+  const preview = useMemo(() => (photo ? URL.createObjectURL(photo) : undefined), [photo])
+  useEffect(() => () => (preview ? URL.revokeObjectURL(preview) : undefined), [preview])
+
+  const title = recording
+    ? t('voice.mic.listening')
+    : processing
+      ? t('voice.turn.understanding')
+      : t('voice.card')
   return (
-    <div className="space-y-4">
-      {question ? (
-        <Card className="border-primary">
-          <CardTitle>{t('voice.question.title')}</CardTitle>
-          <p className="mt-2 text-lg" lang={locale}>
-            {pick(question.text, locale)}
-          </p>
-          <div className="mt-3 grid gap-2">
-            {question.options.map((o) => (
-              <Button
-                key={o.id}
-                variant="secondary"
-                size="lg"
-                disabled={busy}
-                onClick={() => onAnswer(o.id)}
-              >
-                {pick(o.text, locale)}
-              </Button>
-            ))}
-          </div>
-          <p className="mt-3 text-sm text-muted">{t('voice.question.orSpeak')}</p>
-        </Card>
-      ) : null}
-
-      {mic === 'recording' ? (
-        <div className="space-y-2">
-          <p className="text-center text-lg font-semibold" role="timer">
-            {t('voice.mic.recording', { seconds: formatNumber(seconds, locale) })}
-          </p>
-          <Button size="xl-farmer" onClick={onStop}>
-            <Square className="h-6 w-6" aria-hidden="true" />
-            {t('voice.mic.stop')}
-          </Button>
-          <Button variant="ghost" className="w-full" onClick={onCancel}>
-            {t('voice.mic.cancel')}
-          </Button>
-        </div>
-      ) : (
-        <div>
-          <Button size="xl-farmer" disabled={busy} onClick={onMic}>
-            <Mic className="h-6 w-6" aria-hidden="true" />
-            {t('voice.mic.start')}
-          </Button>
-          <p className="mt-1 text-center text-sm text-muted">
-            {t('voice.mic.limit', { seconds: formatNumber(maxSeconds, locale) })}
-          </p>
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-2">
-        {photo ? (
-          <>
-            <p className="text-sm">{t('voice.photo.added')}</p>
-            <Button variant="ghost" size="sm" onClick={() => onPhoto(undefined)}>
-              <X className="h-4 w-4" aria-hidden="true" />
-              {t('voice.photo.remove')}
-            </Button>
-          </>
-        ) : (
-          <label
-            htmlFor={photoId}
-            className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border px-3 font-medium"
-          >
-            <ImagePlus className="h-5 w-5" aria-hidden="true" />
-            {t('voice.photo.add')}
-          </label>
-        )}
-        <input
-          id={photoId}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          className="sr-only"
-          disabled={busy}
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            e.target.value = ''
-            if (file) void compressPhoto(file).then(onPhoto, () => onPhoto(undefined))
-          }}
+    <div className={cn(GLASS, 'flex flex-col p-5 sm:p-8')}>
+      <Sheen />
+      <div className="relative flex items-center gap-4 sm:gap-6">
+        <MicControl
+          recording={recording}
+          processing={processing && !recording}
+          disabled={busy && !recording}
+          label={recording ? t('voice.mic.stop') : t('voice.mic.start')}
+          onPress={recording ? onStop : onMic}
+          getLevel={getLevel}
+          onHeard={setHeard}
         />
+        <div className="min-w-0 space-y-1">
+          <h2 className="text-lg font-medium sm:text-xl" aria-live="polite">
+            {title}
+          </h2>
+          {recording ? (
+            <>
+              <p className="text-lg">
+                {heard ? t('voice.mic.tapToStop') : t('voice.mic.speakNow')}
+              </p>
+              <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted">
+                <span className="tabular-nums" role="timer">
+                  {clock(seconds, locale)} / {clock(maxSeconds, locale)}
+                </span>
+                <Button variant="link" size="sm" className="text-muted" onClick={onCancel}>
+                  {t('voice.mic.cancel')}
+                </Button>
+              </p>
+            </>
+          ) : processing ? null : (
+            <>
+              <p className="text-lg">{t('voice.mic.start')}</p>
+              <p className="text-sm text-muted">
+                {t('voice.mic.limit', { seconds: formatNumber(maxSeconds, locale) })}
+              </p>
+            </>
+          )}
+        </div>
       </div>
 
       <form
-        className="space-y-2"
+        className="relative mt-6 space-y-3 border-t border-[color-mix(in_srgb,var(--text)_10%,transparent)] pt-6"
         onSubmit={(e) => {
           e.preventDefault()
           const value = text.trim()
@@ -538,23 +993,114 @@ function Composer({
           setText('')
         }}
       >
-        <label htmlFor={textId} className="block font-medium">
+        <label htmlFor={textId} className="block text-sm font-medium text-muted">
           {t('voice.text.label')}
         </label>
         <Textarea
           id={textId}
           ref={textRef}
           value={text}
+          rows={2}
           maxLength={1000}
           placeholder={t('voice.text.placeholder')}
           onChange={(e) => setText(e.target.value)}
           lang="bn"
+          className="min-h-20 resize-none border-[color-mix(in_srgb,var(--text)_14%,transparent)] bg-[color-mix(in_srgb,var(--bg)_45%,transparent)] transition-[border-color,box-shadow,background-color] duration-base ease-standard placeholder:text-muted focus-visible:border-primary"
         />
-        <Button type="submit" variant="outline" disabled={busy || !text.trim()}>
-          <Send className="h-5 w-5" aria-hidden="true" />
-          {t('voice.text.send')}
-        </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {photo ? (
+            <div className="flex min-w-0 items-center gap-3">
+              {preview ? (
+                <img
+                  src={preview}
+                  alt={t('voice.photo.alt')}
+                  className="h-12 w-12 shrink-0 rounded-md border border-[color-mix(in_srgb,var(--text)_14%,transparent)] object-cover"
+                />
+              ) : null}
+              <span className="text-sm">{t('voice.photo.added')}</span>
+              <Button variant="ghost" size="sm" onClick={() => onPhoto(undefined)}>
+                <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                {t('voice.photo.remove')}
+              </Button>
+            </div>
+          ) : (
+            <label
+              htmlFor={photoId}
+              className="group inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 font-medium text-muted transition-colors duration-base ease-standard focus-within:ring-2 focus-within:ring-primary hover:bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] hover:text-text"
+            >
+              <ImagePlus
+                className="h-5 w-5 transition-transform duration-base ease-standard motion-ok:group-hover:-rotate-6"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              {t('voice.photo.add')}
+            </label>
+          )}
+          <input
+            id={photoId}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="sr-only"
+            disabled={busy}
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (file) void compressPhoto(file).then(onPhoto, () => onPhoto(undefined))
+            }}
+          />
+          <Button
+            type="submit"
+            className={cn('group ms-auto', GOLD)}
+            disabled={busy || !text.trim()}
+          >
+            <Send
+              className="h-5 w-5 transition-transform duration-base ease-standard motion-ok:group-hover:-translate-y-0.5 motion-ok:group-hover:translate-x-0.5"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            {t('voice.text.send')}
+          </Button>
+        </div>
       </form>
+      {noVoice ? (
+        <p className="relative mt-4 flex items-start gap-2 text-sm text-muted">
+          <VolumeX className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+          {t('voice.read.noVoice')}
+        </p>
+      ) : null}
+      {autoRead === undefined ? null : (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={autoRead}
+          onClick={onAutoRead}
+          className="relative mt-4 flex min-h-11 items-center gap-3 self-start rounded-md px-2 text-sm text-muted transition-colors duration-base ease-standard hover:text-text"
+        >
+          {autoRead ? (
+            <Volume2 className="h-5 w-5 text-primary" strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <VolumeX className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+          )}
+          {t('voice.read.auto')}
+          <span
+            aria-hidden="true"
+            className={cn(
+              'relative h-6 w-10 rounded-full border transition-colors duration-base ease-standard',
+              autoRead
+                ? 'border-primary bg-primary'
+                : 'border-[color-mix(in_srgb,var(--text)_20%,transparent)] bg-[color-mix(in_srgb,var(--bg)_45%,transparent)]',
+            )}
+          >
+            <span
+              className={cn(
+                'absolute start-0 top-0.5 h-4 w-4 rounded-full bg-surface shadow-xs transition-transform duration-base ease-standard',
+                autoRead ? 'translate-x-5' : 'translate-x-0.5',
+              )}
+            />
+          </span>
+        </button>
+      )}
     </div>
   )
 }
@@ -581,16 +1127,16 @@ function TurnView({
     label = t('voice.turn.answered')
   }
   return (
-    <div className="space-y-3">
-      <div className="ms-8 rounded-xl bg-primary-soft p-3">
+    <div className="space-y-4">
+      <div className="ms-auto w-fit max-w-[85%] rounded-lg rounded-se-sm border border-border bg-surface px-4 py-3 shadow-xs">
         {said ? (
           <>
             <p className="text-sm text-muted">{label}</p>
-            <p className="text-lg" lang="bn">
+            <p className="mt-1 text-lg" lang="bn">
               {said}
             </p>
             {turn.input_kind === 'audio' ? (
-              <p className="mt-1 text-sm text-muted">{t('voice.turn.heardWrong')}</p>
+              <p className="mt-2 text-sm text-muted">{t('voice.turn.heardWrong')}</p>
             ) : null}
           </>
         ) : (
@@ -598,21 +1144,19 @@ function TurnView({
         )}
       </div>
       {turn.status === 'failed' ? (
-        <div className="space-y-3">
-          <Card>
-            <p>
-              {t(`voice.error.${turn.error_code ?? 'failed'}`, {
-                defaultValue: t('voice.error.failed'),
-              })}
-            </p>
-          </Card>
+        <AgentBlock>
+          <AgentLabel icon={CircleAlert}>
+            {t(`voice.error.${turn.error_code ?? 'failed'}`, {
+              defaultValue: t('voice.error.failed'),
+            })}
+          </AgentLabel>
           {turn.error_code === 'llm_unavailable' || turn.error_code === 'cap_reached' ? (
             <OfficerHelpCard
               region={conversation?.region_code ?? savedRegion()}
               conversation={conversation}
             />
           ) : null}
-        </div>
+        </AgentBlock>
       ) : null}
       {turn.status === 'done' && turn.reply ? (
         <ReplyView reply={turn.reply} turn={turn} conversation={conversation} />
@@ -639,42 +1183,42 @@ function ReplyView({
     case 'advise': {
       if (reply.disease === 'healthy') {
         return (
-          <Card className="border-success">
-            <div className="flex items-center gap-3">
-              <Leaf className="h-8 w-8 text-success" aria-hidden="true" />
-              <p className="text-lg font-semibold">{t('voice.advice.healthy')}</p>
-            </div>
+          <AgentBlock>
+            <AgentLabel icon={Leaf} className="text-success">
+              {t('voice.advice.healthy')}
+            </AgentLabel>
             <p className="mt-2 text-sm text-muted">{t('cg.result.aiNote')}</p>
-          </Card>
+          </AgentBlock>
         )
       }
       const name = (locale === 'bn' ? reply.disease_bn : reply.disease_en) ?? reply.disease ?? ''
       const intro = t(`voice.advice.${reply.basis ?? 'words'}`, { name })
       const advice = reply.advice
       return (
-        <div className="space-y-3">
-          <Card className="border-primary">
-            <p className="text-xl font-semibold text-primary">{intro}</p>
-            {reply.basis === 'words' ? (
-              <p className="mt-1 text-muted">{t('voice.advice.wordsHint')}</p>
-            ) : null}
-            <p className="mt-2 text-sm text-muted">
-              {t(reply.basis === 'photo' ? 'cg.result.aiNote' : 'voice.advice.aiNoteWords')}
-            </p>
-          </Card>
-          {advice ? (
-            <AdviceCard
-              advice={advice}
-              source={reply.advice_source ?? 'none'}
-              readText={[intro, advice.summary_bn, ...advice.steps_bn, advice.safety_bn].join('। ')}
-            />
-          ) : (
-            <Card>
+        <AgentBlock>
+          <p className="text-2xl font-medium">{intro}</p>
+          {reply.basis === 'words' ? (
+            <p className="mt-2 text-muted">{t('voice.advice.wordsHint')}</p>
+          ) : null}
+          <p className="mt-2 text-sm text-muted">
+            {t(reply.basis === 'photo' ? 'cg.result.aiNote' : 'voice.advice.aiNoteWords')}
+          </p>
+          <div className="mt-4 space-y-4">
+            {advice ? (
+              <AdviceCard
+                advice={advice}
+                source={reply.advice_source ?? 'none'}
+                listenClassName={STRAW}
+                readText={[intro, advice.summary_bn, ...advice.steps_bn, advice.safety_bn].join(
+                  '। ',
+                )}
+              />
+            ) : (
               <p>{t('cg.result.noAdvice')}</p>
-            </Card>
-          )}
-          <CitationsCard citations={turn.citations} />
-        </div>
+            )}
+            <CitationsCard citations={turn.citations} />
+          </div>
+        </AgentBlock>
       )
     }
     case 'not_sure': {
@@ -682,55 +1226,44 @@ function ReplyView({
         defaultValue: t('voice.notSure.need_more_info'),
       })
       return (
-        <Card className="border-sky">
-          <div className="flex items-start gap-3">
-            <CircleHelp className="h-8 w-8 shrink-0 text-sky" aria-hidden="true" />
-            <div>
-              <p className="text-lg font-semibold">{t('notSure.title')}</p>
-              <p className="mt-1">{body}</p>
-            </div>
-          </div>
+        <AgentBlock>
+          <AgentLabel icon={CircleHelp}>{t('notSure.title')}</AgentLabel>
+          <p className="mt-2 text-lg">{body}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <ListenButton text={body} />
+            <ListenButton text={body} className={STRAW} />
             <Button asChild variant="outline" size="sm">
               <Link to="/app/scan">{t('cg.scan.camera')}</Link>
             </Button>
           </div>
-        </Card>
+        </AgentBlock>
       )
     }
     case 'escalate': {
       const body = reply.message ? pick(reply.message, locale) : t('voice.escalate.human_requested')
       const urgent = reply.reason === 'risk_words'
       return (
-        <div className="space-y-3">
-          <Card className={urgent ? 'border-danger' : 'border-warning'}>
-            <div className="flex items-start gap-3">
-              {urgent ? (
-                <ShieldAlert className="h-8 w-8 shrink-0 text-danger" aria-hidden="true" />
-              ) : (
-                <UserRound className="h-8 w-8 shrink-0 text-warning" aria-hidden="true" />
-              )}
-              <div>
-                <p className="text-lg font-semibold">{t('voice.escalate.title')}</p>
-                <p className="mt-1 text-lg">{body}</p>
-              </div>
-            </div>
-            <div className="mt-3">
-              <ListenButton text={body} />
-            </div>
-          </Card>
+        <AgentBlock urgent={urgent}>
+          <AgentLabel
+            icon={urgent ? ShieldAlert : UserRound}
+            className={urgent ? 'text-danger' : undefined}
+          >
+            {t('voice.escalate.title')}
+          </AgentLabel>
+          <p className="mt-2 text-lg">{body}</p>
+          <div className="mt-3">
+            <ListenButton text={body} className={STRAW} />
+          </div>
           <OfficerHelpCard region={region} conversation={conversation} />
-        </div>
+        </AgentBlock>
       )
     }
     case 'out_of_scope':
       return (
-        <Card className="border-sky">
+        <AgentBlock>
           <p className="text-lg">
             {reply.message ? pick(reply.message, locale) : t('voice.outOfScope.not_rice')}
           </p>
-        </Card>
+        </AgentBlock>
       )
     default:
       return null
@@ -786,53 +1319,48 @@ function OfficerHelpCard({
   }
 
   return (
-    <Card>
-      <div className="flex items-start gap-3">
-        <Phone className="mt-1 h-6 w-6 shrink-0 text-primary" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <CardTitle>{t('voice.help.title')}</CardTitle>
-          {help.data?.callCentre ? (
-            <div className="mt-2 grid gap-2">
-              <Button asChild size="lg">
-                <a href={`tel:${help.data.callCentre.number}`}>
-                  <Phone className="h-5 w-5" aria-hidden="true" />
-                  {t('voice.help.call', { name: t('voice.help.callCentre') })}
-                </a>
-              </Button>
-              <p className="text-sm text-muted">{pick(help.data.callCentre.hours, locale)}</p>
-            </div>
-          ) : (
-            <p className="mt-1 text-sm text-muted">{t('voice.help.noNumber')}</p>
-          )}
-          <p className="mt-2">
-            {help.data ? pick(help.data.guidance, locale) : t('cg.office.body')}
-          </p>
-          <Button className="mt-3" variant="outline" onClick={() => setPreview(true)}>
-            <Share2 className="h-5 w-5" aria-hidden="true" />
-            {t('voice.help.share')}
+    <div className="mt-4 rounded-lg border border-border bg-surface p-4 shadow-xs">
+      <AgentLabel icon={Phone} className="text-text">
+        {t('voice.help.title')}
+      </AgentLabel>
+      {help.data?.callCentre ? (
+        <div className="mt-3 grid gap-2">
+          <Button asChild size="lg">
+            <a href={`tel:${help.data.callCentre.number}`}>
+              <Phone className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+              {t('voice.help.call', { name: t('voice.help.callCentre') })}
+            </a>
           </Button>
-          {copied ? (
-            <p className="mt-2 text-sm" role="status">
-              {t('voice.help.copied')}
-            </p>
-          ) : null}
+          <p className="text-sm text-muted">{pick(help.data.callCentre.hours, locale)}</p>
         </div>
-      </div>
+      ) : (
+        <p className="mt-2 text-sm text-muted">{t('voice.help.noNumber')}</p>
+      )}
+      <p className="mt-2">{help.data ? pick(help.data.guidance, locale) : t('cg.office.body')}</p>
+      <Button className="mt-3" variant="outline" size="sm" onClick={() => setPreview(true)}>
+        <Share2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+        {t('voice.help.share')}
+      </Button>
+      {copied ? (
+        <p className="mt-2 text-sm" role="status">
+          {t('voice.help.copied')}
+        </p>
+      ) : null}
       <Sheet
         open={preview}
         onOpenChange={setPreview}
         title={t('voice.help.previewTitle')}
         description={t('voice.help.previewNote')}
       >
-        <pre className="whitespace-pre-wrap rounded-md bg-surface-2 p-3 font-sans" lang="bn">
+        <pre className="whitespace-pre-wrap rounded-md bg-surface-2 p-4 font-sans" lang="bn">
           {summary}
         </pre>
-        <Button className="mt-3" size="xl-farmer" onClick={() => void share()}>
-          <Share2 className="h-5 w-5" aria-hidden="true" />
+        <Button className="mt-4" size="xl-farmer" onClick={() => void share()}>
+          <Share2 className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
           {t('voice.help.confirmShare')}
         </Button>
       </Sheet>
-    </Card>
+    </div>
   )
 }
 
@@ -871,6 +1399,7 @@ function ConsentSheet({
       <div className="mt-4 grid gap-2">
         <Button
           size="xl-farmer"
+
           loading={saving}
           disabled={!consent}
           onClick={() => {
@@ -891,27 +1420,36 @@ function ConsentSheet({
 // ------------------------------------------------------------------------------------- notices
 function NoticeView({ notice }: { notice: Notice }) {
   const { t } = useTranslation()
-  if (notice.kind === 'queued') return <p>{t('voice.turn.queuedOffline')}</p>
-  if (notice.kind === 'queueFull') return <p>{t('voice.turn.queueFull')}</p>
-  if (notice.kind === 'mic') {
+  if (notice.kind === 'queued' || notice.kind === 'queueFull') {
     return (
-      <Card className="border-warning">
-        <p className="font-medium">{t(`voice.mic.${notice.code}`)}</p>
-        {notice.code === 'denied' ? (
-          <p className="mt-1 text-sm text-muted">{t('voice.mic.deniedHint')}</p>
-        ) : null}
-      </Card>
+      <AgentBlock>
+        <p className="text-muted">
+          {t(notice.kind === 'queued' ? 'voice.turn.queuedOffline' : 'voice.turn.queueFull')}
+        </p>
+      </AgentBlock>
     )
   }
+  const message =
+    notice.kind === 'mic'
+      ? t(`voice.mic.${notice.code}`)
+      : t(`voice.error.${notice.code}`, { defaultValue: t('voice.error.generic') })
   return (
-    <Card className="border-warning">
-      <p className="font-medium">
-        {t(`voice.error.${notice.code}`, { defaultValue: t('voice.error.generic') })}
-      </p>
-      {notice.requestId ? (
-        <p className="mt-1 font-mono text-xs text-muted">{notice.requestId}</p>
-      ) : null}
-    </Card>
+    <div className="flex items-start gap-3 rounded-lg border border-border bg-surface px-4 py-3 shadow-xs">
+      <CircleAlert
+        className="mt-1 h-5 w-5 shrink-0 text-warning"
+        strokeWidth={1.75}
+        aria-hidden="true"
+      />
+      <div>
+        <p className="font-medium">{message}</p>
+        {notice.kind === 'mic' && notice.code === 'denied' ? (
+          <p className="mt-1 text-sm text-muted">{t('voice.mic.deniedHint')}</p>
+        ) : null}
+        {notice.kind === 'error' && notice.requestId ? (
+          <p className="mt-1 font-mono text-xs text-muted">{notice.requestId}</p>
+        ) : null}
+      </div>
+    </div>
   )
 }
 

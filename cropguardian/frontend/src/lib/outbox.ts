@@ -16,7 +16,10 @@ export interface OutboxItem {
  * is sent, then it is removed; "Delete all" in the conversation clears it too. */
 export interface VoiceOutboxItem {
   key: string // the turn's Idempotency-Key
+  /** Empty when the first question was asked offline: the conversation is created when sent. */
   conversationId: string
+  region?: string
+  scanId?: string
   audio?: Blob | Blob[]
   text?: string
   answerOptionId?: string

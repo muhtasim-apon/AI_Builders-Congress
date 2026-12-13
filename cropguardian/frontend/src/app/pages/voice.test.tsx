@@ -7,6 +7,7 @@ import { problem, server, signedIn } from '../../../tests/msw'
 import { bnText, renderApp } from '../../../tests/render'
 import { voiceApi, type ApiTurn } from '../../features/voice/api'
 import { ApiError } from '../../lib/api'
+import { voiceOutbox } from '../../lib/outbox'
 
 // The microphone is controlled per test: jsdom has no MediaRecorder.
 const mic = vi.hoisted(() => ({
@@ -406,6 +407,88 @@ describe('voice page', { timeout: 20_000 }, () => {
     expect(await axe(container)).toHaveNoViolations()
   })
 
+  describe('reading answers aloud', () => {
+    let spoken: string[]
+    beforeEach(() => {
+      spoken = []
+      window.localStorage.removeItem('cg.voice.autoRead')
+      class Utterance {
+        text: string
+        lang = ''
+        rate = 1
+        onend: (() => void) | null = null
+        onerror: (() => void) | null = null
+        constructor(text: string) {
+          this.text = text
+        }
+      }
+      vi.stubGlobal('SpeechSynthesisUtterance', Utterance)
+      vi.stubGlobal('speechSynthesis', {
+        speak: (u: Utterance) => spoken.push(u.text),
+        cancel: vi.fn(),
+      })
+    })
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('reads a new reply aloud in Bangla, a question with its numbered options', async () => {
+      voiceServer({ script: [turn()] })
+      const user = userEvent.setup()
+      renderApp('/app/ask')
+      expect(await screen.findByRole('switch', { name: bnText('voice.read.auto') })).toBeChecked()
+      await user.type(await textBox(), 'পাতায় দাগ পড়েছে')
+      await user.click(screen.getByRole('button', { name: bnText('voice.text.send') }))
+      await waitFor(() => expect(spoken).toHaveLength(1))
+      expect(spoken[0]).toContain('দাগগুলো কেমন?')
+      expect(spoken[0]).toContain('১. ছোট গোল দাগ')
+      expect(spoken[0]).toContain('৩. জানি না')
+    })
+
+    it('a phone with no Bangla voice says how to add one instead of reading in English', async () => {
+      vi.stubGlobal('speechSynthesis', {
+        speak: (u: { text: string }) => spoken.push(u.text),
+        cancel: vi.fn(),
+        getVoices: () => [{ lang: 'en-US', name: 'English' }],
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })
+      voiceServer({ script: [turn()] })
+      const user = userEvent.setup()
+      renderApp('/app/ask')
+      expect(await screen.findByText(bnText('voice.read.noVoice'))).toBeInTheDocument()
+      expect(screen.queryByRole('switch')).toBeNull()
+      await user.type(await textBox(), 'পাতায় দাগ পড়েছে')
+      await user.click(screen.getByRole('button', { name: bnText('voice.text.send') }))
+      expect(await screen.findByText('দাগগুলো কেমন?')).toBeInTheDocument()
+      expect(spoken).toHaveLength(0)
+    })
+
+    it('the switch turns it off and the phone remembers', async () => {
+      voiceServer({ script: [turn()] })
+      const user = userEvent.setup()
+      renderApp('/app/ask')
+      const toggle = await screen.findByRole('switch', { name: bnText('voice.read.auto') })
+      await user.click(toggle)
+      expect(toggle).not.toBeChecked()
+      expect(window.localStorage.getItem('cg.voice.autoRead')).toBe('off')
+      await user.type(await textBox(), 'পাতায় দাগ পড়েছে')
+      await user.click(screen.getByRole('button', { name: bnText('voice.text.send') }))
+      expect(await screen.findByText('দাগগুলো কেমন?')).toBeInTheDocument()
+      expect(spoken).toHaveLength(0)
+    })
+  })
+
+  it('an open conversation can be left for a new question at any time', async () => {
+    voiceServer({ turns: [turn()] })
+    const user = userEvent.setup()
+    renderApp(`/app/ask/${CONV}`)
+    const fresh = await screen.findByRole('link', { name: bnText('voice.newQuestion') })
+    expect(fresh).toHaveAttribute('href', '/app/ask')
+    await user.click(fresh)
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: bnText('voice.delete.button') })).toBeNull(),
+    )
+  })
+
   it('a verified call-centre number becomes a call button', async () => {
     voiceServer({
       script: [
@@ -449,6 +532,45 @@ describe('voice page', { timeout: 20_000 }, () => {
     const notes = [bnText('voice.turn.queuedOffline'), bnText('voice.turn.queueFull')]
     expect(await screen.findByText((text) => notes.includes(text))).toBeInTheDocument()
     expect(api.sent).toHaveLength(0)
+  })
+
+  it('offline on the first question: queued, not a generic error (no conversation yet)', async () => {
+    const api = voiceServer({ script: [] })
+    let creates = 0
+    server.use(
+      http.post('*/api/v1/voice/conversations', () => {
+        creates += 1
+        return HttpResponse.error() // the network drops while opening the conversation
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/app/ask')
+    await user.type(await textBox(), 'দাগ')
+    await user.click(screen.getByRole('button', { name: bnText('voice.text.send') }))
+    const notes = [bnText('voice.turn.queuedOffline'), bnText('voice.turn.queueFull')]
+    expect(await screen.findByText((text) => notes.includes(text))).toBeInTheDocument()
+    expect(screen.queryByText(bnText('voice.error.generic'))).toBeNull()
+    expect(creates).toBe(1)
+    expect(api.sent).toHaveLength(0)
+  })
+
+  it('back online: a question queued before its conversation existed opens one, then is sent', async () => {
+    const api = voiceServer({ script: [turn({ status: 'queued', action: null })] })
+    const queued = {
+      key: 'a'.repeat(32),
+      conversationId: '',
+      region: 'BD-C',
+      text: 'পাতায় দাগ',
+      createdAt: 1,
+    }
+    vi.spyOn(voiceOutbox, 'list').mockResolvedValue([queued])
+    const add = vi.spyOn(voiceOutbox, 'add').mockResolvedValue(true)
+    const remove = vi.spyOn(voiceOutbox, 'remove').mockResolvedValue()
+    renderApp('/app/ask')
+    await waitFor(() => expect(api.sent).toHaveLength(1))
+    expect(api.sent[0]?.key).toBe(queued.key) // same Idempotency-Key: the server dedupes
+    expect(add).toHaveBeenCalledWith({ ...queued, conversationId: CONV }) // a retry reuses it
+    await waitFor(() => expect(remove).toHaveBeenCalledWith(queued.key))
   })
 
   it('voice switched off: says so and offers nothing to press', async () => {

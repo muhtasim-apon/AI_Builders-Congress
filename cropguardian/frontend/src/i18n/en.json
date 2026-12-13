@@ -649,6 +649,12 @@
     "noPhoto": "For privacy, this photo was not retained on the server."
   },
   "voice": {
+    "read": {
+      "auto": "Read answers aloud",
+      "speaking": "Reading the answer aloud…",
+      "noVoice": "To hear answers, turn on a Bangla text-to-speech voice in the phone settings.",
+      "stop": "Stop reading"
+    },
     "title": "Ask a question",
     "intro": "Say or type your rice problem.",
     "entry": "Ask by voice",
@@ -658,7 +664,17 @@
     "off": "Asking by voice is switched off right now.",
     "retention": "Your words are deleted automatically after {{days}} days.",
     "newQuestion": "New question",
+    "card": "Ask by voice",
+    "examples": {
+      "title": "You could ask",
+      "a": "Brown spots on the leaves",
+      "b": "Leaf tips turning yellow and drying",
+      "c": "Panicles turning white with empty grains"
+    },
     "mic": {
+      "listening": "Listening…",
+      "speakNow": "Start speaking",
+      "tapToStop": "Tap to stop",
       "start": "Tap to speak",
       "stop": "Stop and send",
       "cancel": "Cancel",
@@ -681,6 +697,7 @@
       "granted": "You have allowed asking by voice."
     },
     "turn": {
+      "understanding": "Understanding your question…",
       "said": "You said:",
       "typed": "You typed:",
       "answered": "Your answer:",
@@ -769,6 +786,7 @@
     },
     "thread": "Conversation",
     "photo": {
+      "alt": "Your leaf photo",
       "add": "Add a leaf photo",
       "added": "Photo added. It goes with your next question.",
       "remove": "Remove photo"
