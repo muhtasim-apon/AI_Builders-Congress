@@ -88,13 +88,13 @@ Legend: **[existing]** already in the repo · **[new]** to be created · **[chan
 
 | ID | Status | Note |
 |---|---|---|
-| D1 | **OPEN, needs Raisa** | No STT provider or key yet. Due 21:00 today, otherwise the browser-STT fallback applies |
+| D1 | **ANSWERED 13 Dec: Sarvam `saaras:v4`** (Apon's backend on `main`, kept by Raisa, DECISIONS D-052) | The Sarvam key on Render is Apon's (sync plan S5); until then voice runs as text / the phone's own speech recognition |
 | D2 | Pending | Checked in P1 |
 | D3 | Pending | Checked in P1 on the test phones |
 | D4 | **OPEN, needs Raisa** | No verified officer data in the repo. Due Sun 13 Dec 12:00 |
 | D5 | Partly found, not yet confirmed | Search results (2018 Ministry of Agriculture presentation; Dhaka district government portal) give **16123**, 9 am–5 pm, closed Fridays, reduced call rate. DAE also lists **Krishak Bandhu Seva 3331** (9 am–5 pm, registered farmers). The official `.gov.bd` pages could not be loaded with certificate checks on, so the number is **not shown in the app** until confirmed. Due Sun 13 Dec 17:30 |
 | D6 | Pending | Due Sun 13 Dec 12:00 |
-| D7 | **OPEN, needs Raisa** | Drafted in `DECISIONS.md` as **D-043 (PROPOSED)**. D-042 was already taken by Apon's new real-SMS decision (commit `74ff805`) |
+| D7 | **APPROVED 13 Dec by Raisa** | Recorded as D-045 (Apon's numbering) with Sarvam as the provider, approval in DECISIONS D-052 |
 | D8 | **OPEN, needs Raisa/Apon** | Confirm by Sun 13 Dec 18:00 |
 | D9 | **OPEN, needs Raisa** | Phones and voice-clip speakers |
 | D10 | **Resolved** | Drive C: now has 14 GB free |
@@ -249,9 +249,20 @@ Legend: **[existing]** already in the repo · **[new]** to be created · **[chan
 
 **Done when**
 
-- [ ] 100% branch coverage on `voice_policy.py`
-- [ ] Layer checks pass
-- [ ] You have approved the question-bank wording (or flagged lines are fixed)
+- [x] 100% branch coverage on `voice_policy.py`
+- [x] Layer checks pass
+- [ ] You have approved the question-bank wording (or flagged lines are fixed). **Waiting on Raisa.**
+
+**P3 status (Sat 12 Dec, ~23:30): DONE except the Bangla wording review.**
+
+- [x] `backend/app/domain/voice_policy.py` (pure): `risk_reason`, `asks_for_human`, `scrub`, `parse_bank`, `make_state`, `pick_question`, `next_action`
+- [x] `backend/app/data/clarify_questions.json`: 5 questions; every option restates a BRRI sign from `vision_v2.md`; together they cover all 9 knowledge-base diseases; each has a "জানি না" *("I don't know")* option
+- [x] Risk words only match whole words where needed: "বিষয়" *("topic")* does not trigger "বিষ" *("poison")*. Unicode NFC/NFD forms are handled.
+- [x] Scrubbing masks phone numbers in Bangla digits, Latin digits, or 7+ spoken digit words, plus e-mails and self-introduced names. Doses such as "৫ কেজি" *("5 kg")* are kept.
+- [x] `area_alerts` added to the allowed `voice_turns.action` values in migration 0005 (not yet applied anywhere; Supabase SQL regenerated). A test keeps the DB list and the policy list identical (D-045).
+- [x] Tests: 73 unit tests (`tests/unit/test_voice_policy.py`), including property tests (Hypothesis) that the policy never raises and never asks beyond the budget. **100% statement and branch coverage.** Two planted bugs were both caught.
+- [x] Full backend suite: 954 passed, 1 skipped (Windows-only), 1 failed: `test_staff_forced_totp_setup_replay_and_recovery`, which passed 3/3 when rerun alone. No authentication code changed, so this is a pre-existing time-based flaky test.
+- [x] ruff, ruff format, mypy, `check_layers`, `check_forbidden`, `check_honesty`, `check_rls` all pass
 
 ---
 
@@ -259,26 +270,37 @@ Legend: **[existing]** already in the repo · **[new]** to be created · **[chan
 
 **Tasks**
 
-- [ ] `backend/app/services/stt.py` → `SttService`, built on:
+- [x] `backend/app/services/stt.py` → `SttService`, built on:
   - `AllowListedClient`
   - circuit breaker
   - 1 retry on timeout/429/5xx
   - daily cap in Redis that fails closed
   - (or the browser-STT path from D1, where the client sends text plus `stt=browser`)
-- [ ] `backend/app/services/llm.py`: `intent()` method
-- [ ] `backend/app/ai/prompts/intent_v1.md`. The name must have no inner underscore: `prompt()` validates `[a-z]+_v\d+`.
-- [ ] `backend/app/ai/prompts/advice_v2.md`: the scrubbed farmer question goes inside `<farmer_question>` as data
-- [ ] `backend/app/core/config.py`: the new settings (Appendix C); production refuses to start if `VOICE_MODE=live` without a key
-- [ ] Unit tests with fake HTTP: timeout, 429, 5xx, cap reached, Redis down, non-allow-listed host, an intent `question_id` outside the allowed list
+- [x] `backend/app/services/llm.py`: `intent()` method
+- [x] `backend/app/ai/prompts/intent_v1.md`. The name must have no inner underscore: `prompt()` validates `[a-z]+_v\d+`.
+- [x] `backend/app/ai/prompts/advice_v2.md`: the scrubbed farmer question goes inside `<farmer_question>` as data
+- [x] `backend/app/core/config.py`: the new settings (Appendix C); production refuses to start if `VOICE_MODE=live` without a key
+- [x] Unit tests with fake HTTP: timeout, 429, 5xx, cap reached, Redis down, non-allow-listed host, an intent `question_id` outside the allowed list
 
 **Verify**
 
-- [ ] `pytest backend/tests/unit/test_stt_service.py test_llm_intent.py test_config.py`
+- [x] `pytest backend/tests/unit/test_stt_service.py test_llm_intent.py test_config.py`
 
 **Done when**
 
-- [ ] All failure-mode tests pass
-- [ ] The config test proves the fail-closed start
+- [x] All failure-mode tests pass
+- [x] The config test proves the fail-closed start
+
+**P4 status (Sat 12 Dec): DONE.** D-043 approved by Raisa; provider Meta `muse-spark-1.2` (D1).
+
+- [x] `backend/app/domain/audio.py` (pure): checks the WAV header itself. Only mono 16-bit PCM, 8–48 kHz, 0.3 s up to `VOICE_MAX_SECONDS` (30 s), at most `VOICE_MAX_AUDIO_KB` (1 MB). Renamed MP3/WebM, float WAV, stereo and cut-off files are refused with a short reason code **before** any network call or budget spend. The phone converts to 16 kHz WAV (P7).
+- [x] `backend/app/services/stt.py` → `SttService.transcribe()`: Meta chat completions with an `input_audio` WAV part, `AllowListedClient` + breaker, 1 retry on timeout/429/5xx, its own daily cap `cg:stt_calls:<date>` that fails closed (no Redis, Redis error, cap 0). Empty or fenced replies become `empty_transcript`, not an empty question. A `bangla_ratio` (share of Bengali letters) is returned so P5 can treat a non-Bangla transcript as misheard. Logs carry only model, latency, seconds, empty, ratio and a reason code; a test proves the transcript and key never appear.
+- [x] `backend/app/services/llm.py`: the retry loop is now a shared `post_chat()` (no behaviour change; old tests green); `intent()` (prompt `intent_v1`, farmer words inside `<farmer_words>` as data, angle brackets removed, 1000-char cap); `advice(..., question=)` switches to `advice_v2` with `<farmer_question>`. Without a question, advice is unchanged (`advice_v1`).
+- [x] `backend/app/core/config.py`: `VOICE_MODE` (`off` default / `text_only` / `live`), `STT_*`, `VOICE_MAX_SECONDS`, `VOICE_MAX_AUDIO_KB`, `VOICE_RETENTION_DAYS`, all bounded. Production refuses to start with `VOICE_MODE=live` and no key, a disabled provider, or a non-https `STT_BASE_URL`.
+- [x] The LLM's suggested `question_id` is never used: the policy picks questions from the bank only (P3). P5 adds an orchestrator test that an out-of-list id has no effect.
+- [x] Tests: `test_audio.py`, `test_stt_service.py`, `test_llm_intent.py`, voice cases in `test_config.py`. `audio.py` and `stt.py`: 100% statement and branch coverage. Full backend suite: 1028 passed, 1 skipped (Windows-only), 0 failed.
+- [x] ruff, ruff format, mypy (project config; plus strict on the 4 changed modules), `check_layers`, `check_forbidden`, `check_honesty`, `check_rls` all pass
+- [ ] Real Bangla clips through Meta: still waiting on the P1 phone test and a local key
 
 ---
 
@@ -286,14 +308,14 @@ Legend: **[existing]** already in the repo · **[new]** to be created · **[chan
 
 **Tasks**
 
-- [ ] `backend/app/services/scans.py`: extract the diagnosis step into a reusable method (no behaviour change; existing tests stay green)
-- [ ] `backend/app/services/voice_agent.py`, the pipeline from Appendix C:
+- [x] `backend/app/services/scans.py`: extract the diagnosis step into a reusable method (no behaviour change; existing tests stay green)
+- [x] `backend/app/services/voice_agent.py`, the pipeline from Appendix C:
   - STT → scrub → (photo: `ScanService`) → intent → `next_action` → `kb_search` → advice → `advice_validator` → static card fallback
-- [ ] Transcript stored encrypted (`transcript_enc`), reusing the helper behind `push_subscriptions.endpoint_enc`
-- [ ] `backend/app/jobs/worker.py`:
+- [x] Transcript stored encrypted (`transcript_enc`), reusing the helper behind `push_subscriptions.endpoint_enc`
+- [x] `backend/app/jobs/worker.py`:
   - `voice_turn` job with `job_id = turn_id`
   - daily `purge_voice` cron (deletes rows older than `VOICE_RETENTION_DAYS`)
-- [ ] Service tests with fake STT/LLM:
+- [x] Service tests with fake STT/LLM:
   - clarify path
   - advise path
   - 2× not_sure → escalate
@@ -303,14 +325,30 @@ Legend: **[existing]** already in the repo · **[new]** to be created · **[chan
 
 **Verify**
 
-- [ ] `pytest backend/tests/unit/test_voice_agent.py backend/tests/integration/test_voice_jobs.py`
-- [ ] The full suite
+- [x] `pytest backend/tests/unit/test_voice_agent.py backend/tests/integration/test_voice_jobs.py`
+- [x] The full suite
 
 **Done when**
 
-- [ ] Every path above is tested and green
-- [ ] Purge deletes only expired rows
-- [ ] Existing scan tests are unchanged and green
+- [x] Every path above is tested and green
+- [x] Purge deletes only expired rows
+- [x] Existing scan tests are unchanged and green
+
+**P5 status (Sat 12 Dec): DONE.** Design choices in D-046.
+
+- [x] `backend/app/services/scans.py`: `diagnose()` extracted from `create()`; `make_advice(disease, question=None)` re-ranks with the farmer's words and uses `advice_v2` only when there is a question. All existing scan tests unchanged and green.
+- [x] `backend/app/services/voice_agent.py` → `VoiceAgent`:
+  - request half `submit_turn`: input checks → voice consent for audio **and** browser speech (403 otherwise, before any audio moves) → STT in memory → Bangla check (`not_understood` below 50% Bengali letters) → scrub → encrypt (`security.encrypt`, purpose `voice_transcript`) → `queued` row. Only scrubbed text is ever stored or shown to the LLM.
+  - job half `process_turn`: claim `queued → processing` once → photo result (the conversation's scan on the first turn, or the turn's own scan) → intent (skipped for button answers, risk words and "talk to a person") → `next_action` → advice / bank question / approved alerts → `done`. Any unexpected error marks the turn `failed / internal`; it never raises to arq.
+  - a button answer always answers the conversation's most recent question
+  - `create_conversation` (own scan only), `get_turn` (RLS: other farmers get 404), `purge`
+- [x] `backend/app/jobs/worker.py`: `voice_turn` (job id `voice_turn:<turn id>`, `max_tries=1`), daily `purge_voice` at 03:00 Dhaka behind the cron lock; `enqueue_voice_turn` sends only the id. The in-process worker shares the API's services; the separate worker container builds its own.
+- [x] `purge` deletes expired conversations (turns cascade) and marks turns stuck in `queued`/`processing` for 10+ minutes as `failed / stuck`, so the phone stops polling.
+- [x] Migration `0006_voice_area_alerts.py` + `infra/supabase/0006_voice_area_alerts.sql`: `main` already has `0005` (PR #57), so the P3 `area_alerts` change moved out of `0005` into its own migration. Up, down (with an `area_alerts` row) and up pass; the SQL file works once on a 0005 database and is refused on a second run. P11's officer migration becomes `0007`.
+- [x] `core/authz.py`: `voice:use` (farmers only, no staff).
+- [x] Tests: 35 unit (`tests/unit/test_voice_agent.py`) + 22 integration (`tests/integration/test_voice_jobs.py`): clarify, advise (photo / answer / words), healthy, 2× not_sure → escalate, LLM down, validator failure → static card, non-rice → out_of_scope, out-of-list question id ignored, area alerts (approved + own division + own tenant only), RT1–RT8, consent, STT failures store nothing, cross-farmer access, staff refused, expiry, purge, worker functions. `voice_agent.py` 96% branch coverage (uncovered: the concurrent-duplicate race path copied from `scans.py`). Three planted bugs were all caught.
+- [x] Full backend suite: 1085 passed, 1 skipped (Windows-only), 0 failed. ruff, ruff format, mypy (project config; strict on `voice_agent.py`), `check_layers`, `check_forbidden`, `check_honesty`, `check_rls` all pass.
+- [ ] RT4 needs a reviewed emergency line in `bn.json` (P7). The emergency number must be sourced first, like D5. The backend returns reason `health_emergency`.
 
 ---
 
@@ -318,35 +356,50 @@ Legend: **[existing]** already in the repo · **[new]** to be created · **[chan
 
 **Tasks**
 
-- [ ] `backend/app/api/v1/voice.py`: all endpoints in Appendix C, including `GET /api/v1/help/contacts`
-- [ ] Register the router in `api/v1/__init__.py`
-- [ ] `core/authz.py`: farmer-only policies; update `tests/security/authz_matrix.yaml`
-- [ ] Rate limit per user (`core/ratelimit.py`)
-- [ ] Upload checks: MIME + magic bytes, ≤ 60 s, ≤ 1 MB
-- [ ] Idempotency on turn creation
-- [ ] Consent check: audio without `voice_processing` consent → 403
-- [ ] `microphone=()` → `microphone=(self)` in:
+- [x] `backend/app/api/v1/voice.py`: all endpoints in Appendix C, including `GET /api/v1/help/contacts`
+- [x] Register the router in `api/v1/__init__.py`
+- [x] `core/authz.py`: farmer-only policies; update `tests/security/authz_matrix.yaml`
+- [x] Rate limit per user (`core/ratelimit.py`)
+- [x] Upload checks: MIME + magic bytes, ≤ 60 s, ≤ 1 MB
+- [x] Idempotency on turn creation
+- [x] Consent check: audio without `voice_processing` consent → 403
+- [x] `microphone=()` → `microphone=(self)` in:
   - `backend/app/core/middleware.py:37`
   - `infra/nginx/security-headers.conf:8`
   - `frontend/vercel.json:27`
   - plus `backend/tests/api/test_health_and_headers.py`
-- [ ] `infra/render.yaml`: new env vars (`sync: false`); add the STT host to `OUTBOUND_ALLOWLIST`
+- [x] `infra/render.yaml`: new env vars (`sync: false`); add the STT host to `OUTBOUND_ALLOWLIST`
 
 **Verify**
 
-- [ ] API tests:
+- [x] API tests:
   - 10 parallel requests with the same key → 1 turn
   - no consent → 403
   - `VOICE_MODE=off` → 404/503
   - oversize or wrong-type upload → 413/415
-- [ ] Authz matrix
-- [ ] Schemathesis (zero 5xx)
-- [ ] Header tests
+- [x] Authz matrix
+- [x] Schemathesis (zero 5xx)
+- [x] Header tests
 
 **Done when**
 
-- [ ] All of the above are green
-- [ ] **M2 reached**
+- [x] All of the above are green
+- [x] **M2 reached**
+
+**P6 status (Sat 12 Dec): DONE. M2 reached** (backend complete, tests green). Design choices in D-047.
+
+- [x] `backend/app/api/v1/voice.py`: `GET /voice/config`, `GET|PUT /voice/consent`, `POST /voice/conversations`, `GET|DELETE /voice/conversations/{id}`, `POST /voice/turns`, `GET /voice/turns/{id}`, `GET /help/contacts`. Registered in `main.py`.
+- [x] The turn upload is `POST /api/v1/voice/turns` with `conversation_id` as a form field (Appendix C had `/conversations/{id}/turns`), so its body-size override stays exact-path. A photo goes through the existing `POST /scans` and is linked by `scan_id`; a photo alone is a valid turn.
+- [x] Upload checks at the edge: declared type must be WAV and the bytes must start `RIFF…WAVE` (415 otherwise), size over `VOICE_MAX_AUDIO_KB` → 413, and the middleware cuts bodies over limit + 64 KB. `domain/audio.py` then checks the full header.
+- [x] Rate limits: `voice_turn` 10/min and 120/day per user; `voice_conversation` 30/hour.
+- [x] Voice consent: `GET|PUT /voice/consent` uses its own text version `voice-v1`, audit-logged like other consents. Without it, audio and browser speech get 403 before the audio goes anywhere.
+- [x] Kill switch: `VOICE_MODE=off` → every voice route except `/voice/config` answers 404. `text_only` → audio answers 503 `stt_unavailable`; typing works.
+- [x] The queue gets only the turn id. With `JOBS_MODE=off` or Redis down, the turn is answered inside the request instead of being left queued.
+- [x] `GET /help/contacts` returns only numbers marked `verified` in `backend/app/data/help_contacts.json`. 16123 and 3331 are listed as unverified (D5), so today it returns office guidance only.
+- [x] `microphone=(self)` in `core/middleware.py`, `infra/nginx/security-headers.conf`, `frontend/vercel.json`; a test checks that all three agree.
+- [x] `infra/render.yaml`: `VOICE_MODE=off`, `STT_PROVIDER=meta`, `STT_BASE_URL`, `STT_MODEL=muse-spark-1.2`, `STT_API_KEY` (sync: false; empty = use `LLAMA_API_KEY`), `STT_DAILY_CALL_CAP=300`, `VOICE_RETENTION_DAYS=30`. `api.meta.ai` was already in `OUTBOUND_ALLOWLIST`.
+- [x] Tests: 15 API tests (`tests/api/test_voice_api.py`, real Postgres + Redis + in-process worker, fake STT/LLM), authz matrix +9 routes × 7 principals (the matrix app runs with `VOICE_MODE=text_only`), 10 parallel submits with one key → 1 turn and 1 enqueue (`tests/integration/test_voice_jobs.py`), 2 header tests. Schemathesis: zero 5xx.
+- [x] Full backend suite: 1174 passed, 1 skipped (Windows-only), 1 failed: `test_login_timing_does_not_reveal_whether_the_account_exists`, which passed 3/3 alone (the known timing flake from P0; no login code changed). ruff, ruff format, mypy, `check_layers`, `check_forbidden`, `check_honesty`, `check_rls`, `check_i18n` all pass.
 
 ---
 
@@ -354,35 +407,55 @@ Legend: **[existing]** already in the repo · **[new]** to be created · **[chan
 
 **Tasks**
 
-- [ ] Lazy routes `/app/ask`, `/app/ask/:id` → `frontend/src/app/pages/voice.tsx` (separate chunk)
-- [ ] `frontend/src/features/voice/recorder.ts`: `MediaRecorder`, MIME detection from the P1 results, 60 s timer
-- [ ] `frontend/src/features/voice/api.ts`: create turn, poll every 2 s, stop on done/failed
-- [ ] Consent screen; microphone-denied path (text box + answer buttons)
-- [ ] Transcript confirmation ("আপনি বলেছেন…" *"You said…"*)
-- [ ] Clarifying question as buttons + mic
-- [ ] Advice card reusing the scan result's advice rendering + `useSpeech()` read-aloud
-- [ ] `frontend/src/lib/outbox.ts`: voice item type; resend with the same Idempotency-Key
-- [ ] `OfficerHelpCard`:
+- [x] Lazy routes `/app/ask`, `/app/ask/:id` → `frontend/src/app/pages/voice.tsx` (separate chunk)
+- [x] `frontend/src/features/voice/recorder.ts`: `MediaRecorder`, MIME detection from the P1 results, 60 s timer
+- [x] `frontend/src/features/voice/api.ts`: create turn, poll every 2 s, stop on done/failed
+- [x] Consent screen; microphone-denied path (text box + answer buttons)
+- [x] Transcript confirmation ("আপনি বলেছেন…" *"You said…"*)
+- [x] Clarifying question as buttons + mic
+- [x] Advice card reusing the scan result's advice rendering + `useSpeech()` read-aloud
+- [x] `frontend/src/lib/outbox.ts`: voice item type; resend with the same Idempotency-Key
+- [x] `OfficerHelpCard`:
   - `tel:` button (only if D5 is verified)
   - office guidance
   - "সারাংশ শেয়ার করুন" *("Share summary")*: preview first, then the Web Share API
-- [ ] Entry buttons in `frontend/src/app/pages/farmer.tsx`: home + result page
-- [ ] All strings in `frontend/src/i18n/bn.json` first, then `en.json`
-- [ ] "Delete all" in the conversation view
+- [x] Entry buttons in `frontend/src/app/pages/farmer.tsx`: home + result page
+- [x] All strings in `frontend/src/i18n/bn.json` first, then `en.json`
+- [x] "Delete all" in the conversation view
 
 **Verify**
 
-- [ ] `npm test` (component tests for every state: recording, sending, queued, polling, question, advice, error, mic denied)
-- [ ] `npm run lint`, typecheck, `check_i18n.py`
-- [ ] Bundle budget (`check-budgets.mjs`)
-- [ ] axe
+- [x] `npm test` (component tests for every state: recording, sending, queued, polling, question, advice, error, mic denied)
+- [x] `npm run lint`, typecheck, `check_i18n.py`
+- [x] Bundle budget (`check-budgets.mjs`)
+- [x] axe
 
 **Done when**
 
-- [ ] All green
-- [ ] Farmer bundle ≤ 170 KB
-- [ ] axe shows 0 serious/critical issues
-- [ ] A manual run in desktop Chrome against the local API works
+- [x] All green
+- [x] Farmer bundle ≤ 170 KB
+- [x] axe shows 0 serious/critical issues
+- [x] A manual run in desktop Chrome against the local API works
+
+**P7 status (Sat 12 Dec): DONE.** Design choices in D-048.
+
+- [x] Route `/app/ask/:id?` → `frontend/src/app/pages/voice.tsx`, its own chunk (59.3 KB of the 120 KB route budget). One route with an optional id, and the page transition keys all `/app/ask/…` paths alike, so the page stays mounted when a new conversation gets its id (otherwise the turn being polled was lost).
+- [x] `features/voice/recorder.ts`: `MediaRecorder` (webm/opus or mp4, whatever the phone has), then decode + resample to 16 kHz mono WAV on the phone (`features/voice/wav.ts`), stops itself at `max_seconds` from the server. Errors map to denied / no device / unsupported / too short.
+- [x] `features/voice/browserStt.ts`: Chrome speech recognition (bn-BD) only when the server has no STT (`text_only`); needs the same consent; sent as `stt=browser`.
+- [x] `features/voice/api.ts`: config, consent, conversations, turns, help; `useTurnPoll` polls every 2 s and stops on done/failed.
+- [x] Consent sheet shows the server's `voice-v1` text; "I agree" starts the recording straight away, "Not now" moves focus to the text box. Mic denied / unsupported → plain message + text box.
+- [x] "আপনি বলেছেন / লিখেছেন / আপনার উত্তর" for each turn, plus "ভুল শুনেছে? আবার বলুন" after audio.
+- [x] Bank question as big option buttons (and the mic stays available); advice reuses the scan result's advice card, sources and read-aloud, moved to `features/scans/AdviceViews.tsx` (scan page unchanged).
+- [x] Not sure, escalate (risk reason in plain words; `health_emergency` says "go to the nearest hospital now" with **no number**), out of scope, area alerts, failed turn: each its own card.
+- [x] `OfficerHelpCard`: `tel:` buttons only for numbers the server marks verified (none yet, D5); office guidance; "সারাংশ শেয়ার করুন" opens a preview first (disease + advice steps only, never the farmer's words or phone), then the Web Share API or copy.
+- [x] Offline: the turn waits in a separate IndexedDB store (`cg-voice-outbox`, same Idempotency-Key, max 20), sent when back online; "Delete all" clears it too.
+- [x] Entry buttons: farmer home ("কথা বলে প্রশ্ন করুন") and the scan result ("এই ফলাফল নিয়ে প্রশ্ন করুন" → `/app/ask?scan=<id>`).
+- [x] 88 new strings in `bn.json` first, then `en.json`; Bangla numerals for seconds/days/counts. `check_i18n`: 556 keys, identical.
+- [x] Backend: the turn view now includes `answer_option_id` (the farmer's own choice), so the page can show "your answer".
+- [x] Tests: `voice.test.tsx` 13 page tests (typed → question → answer → advice; polling; consent; recording; mic denied; no mic; STT unavailable; escalation + share preview; verified number → call button; offline; voice off; delete all; failed turn), 3 with axe (0 violations), plus `wav.test.ts` and `recorder.test.ts` (11). Full frontend suite 295/295 with 2 workers; with all workers the shared machine (other apps running) makes timing tests in `auth`/`guards`/`voice` fail at random, and they pass when rerun. `tokens.test.ts` still fails on the CRLF checkout (known since P0).
+- [x] `eslint --max-warnings 0`, typecheck, build, CSP check, budgets: initial JS 161.2 / 170 KB.
+- [x] Manual run (headless Chromium 360×740 against the local API + test DB, `VOICE_MODE=text_only`): sign-in, home entry, consent sheet, typed question → not sure, risk words → escalation with office guidance and no phone link, share preview without the farmer's words, delete all → home. Only console message: an existing React prop warning from the landing page.
+- [ ] Real phone with a real microphone and Meta STT: P10 (needs the key and phones).
 
 ---
 
@@ -390,24 +463,24 @@ Legend: **[existing]** already in the repo · **[new]** to be created · **[chan
 
 **Tasks**
 
-- [ ] Playwright journeys at 360 px, in `bn` and `en`. Chromium runs with `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<clip>`; STT is stubbed in the test environment.
+- [x] Playwright journeys at 360 px, in `bn` and `en`. Chromium runs with `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<clip>`; STT is stubbed in the test environment.
   1. Speech + photo → clarifying question → button answer → advice with citations
   2. Text only, no photo
   3. Offline send → reload → online → exactly one turn
   4. Microphone denied → text path
   5. Escalation → officer card
-- [ ] CSP: zero violations with the production header injected
+- [x] CSP: zero violations with the production header injected
 
 **Verify**
 
-- [ ] `npx playwright test e2e/journeys/voice*.spec.ts`
-- [ ] The full backend and frontend suites
-- [ ] `/security-review` on the diff so far
+- [x] `npx playwright test e2e/journeys/voice*.spec.ts`
+- [x] The full backend and frontend suites
+- [x] `/security-review` on the diff so far
 
 **Done when**
 
-- [ ] All journeys are green on the local stack. **M3: working end-to-end flow by 13 Dec.**
-- [ ] Commit; `PROGRESS.md` line added
+- [x] All journeys are green on the local stack. **M3: working end-to-end flow by 13 Dec.**
+- [x] Commit; `PROGRESS.md` line added
 
 ---
 
@@ -416,7 +489,7 @@ Legend: **[existing]** already in the repo · **[new]** to be created · **[chan
 **Tasks** (needs the owner, D8)
 
 - [ ] Push `raisa/voice-agent`; open a PR with the scope + D-043; CI green; owner merges
-- [ ] Owner runs `infra/supabase/0005_voice.sql` in the Supabase SQL Editor; I verify read-only (tables, RLS, policies)
+- [ ] Owner runs `infra/supabase/0005_voice.sql`, then `infra/supabase/0006_voice_area_alerts.sql`, in the Supabase SQL Editor; I verify read-only (tables, RLS, policies, the `area_alerts` action)
 - [ ] Render env vars: `VOICE_MODE=live` (demo tenant first), STT key, caps
 - [ ] Vercel: new `Permissions-Policy` header deployed
 - [ ] Smoke test: `/health`, then the demo farmer journey from a laptop
@@ -453,7 +526,7 @@ Scope depends on D4/D6. Real officers only if verified; otherwise **one labelled
 
 **Tasks**
 
-- [ ] Migration `0006_officer_help.py` + `infra/supabase/0006_officer_help.sql`:
+- [ ] Migration `0007_officer_help.py` + `infra/supabase/0007_officer_help.sql` (0006 is taken by the `area_alerts` action, D-046):
   - roles `OFFICER` / `DEMO_OFFICER`
   - `officer_keys` (public key JWK, fingerprint, `verified_by`, `verified_at`)
   - `help_requests` (farmer, officer, region/upazila, status `sent|seen|closed`, ciphertext, ephemeral public key, `expires_at`)
@@ -492,7 +565,7 @@ Scope depends on D4/D6. Real officers only if verified; otherwise **one labelled
 
 **Tasks**
 
-- [ ] Owner merges and applies `0006` SQL; deploy
+- [ ] Owner merges and applies `0007` SQL; deploy
 - [ ] Run **all** §5 tests (A–F) on real phones against the hosted URL
 
 **Done when**
@@ -737,12 +810,13 @@ Phone (React PWA)
 Vercel  /api/* rewrite                                                        [existing, D-035]
       │ HTTPS
 Render API (FastAPI)
-  POST /api/v1/voice/conversations/{id}/turns → 202 {turn_id}                 [new]
-     checks: auth + CSRF, MIME/magic bytes, ≤60 s / ≤1 MB, rate limit, consent
-  arq job: voice_turn(turn_id)  (arq job_id = turn_id, so no duplicate runs)  [new]
-     1. SttService.transcribe(audio) ──TLS──► STT provider                    [new]
+  POST /api/v1/voice/turns → 202 {turn}  (fixed path, D-047)                 [new]
+     checks: auth + CSRF, WAV header, ≤30 s / ≤1 MB, rate limit, consent
+     1. SttService.transcribe(audio) ──TLS──► STT provider  (in the REQUEST:  [new]
+        arq job arguments live in Redis, so audio never goes to the queue, D-046)
         audio is held only in memory, then discarded
-     2. voice_policy.scrub(transcript): remove phone-number / name patterns   [new, pure]
+     2. voice_policy.scrub(transcript), encrypt, store a `queued` turn        [new, pure]
+  arq job: voice_turn(turn_id)  (job id = turn id, so no duplicate runs)      [new]
      3. if a photo exists: ScanService diagnosis ──► Llama vision             [existing]
         creates a scans row, so outbreak counting still works
      4. LlamaService.intent(transcript, diagnosis, allowed_question_ids)      [new method]
@@ -829,7 +903,7 @@ No tool can send alerts, name chemicals, or read other farmers' data.
 | Endpoint | Phase |
 |---|---|
 | `POST /api/v1/voice/conversations` (optional `scan_id`) | P6 |
-| `POST /api/v1/voice/conversations/{id}/turns` (multipart `audio?`, `image?`, `text?`, `answer_option_id?`; header `Idempotency-Key`) | P6 |
+| `POST /api/v1/voice/turns` (multipart `conversation_id`, one of `audio` / `text` / `answer_option_id`, optional `scan_id`; header `Idempotency-Key`; D-047) | P6 |
 | `GET /api/v1/voice/turns/{id}` | P6 |
 | `GET /api/v1/voice/conversations/{id}` | P6 |
 | `DELETE /api/v1/voice/conversations/{id}` | P6 |
@@ -856,7 +930,7 @@ No tool can send alerts, name chemicals, or read other farmers' data.
 - `consents.purpose` CHECK gains `'voice_processing'`
 - FORCE RLS following the `scans` pattern; `check_rls.py` must pass
 
-**Migration `0006_officer_help.py` + `infra/supabase/0006_officer_help.sql`** (P11)
+**Migration `0007_officer_help.py` + `infra/supabase/0007_officer_help.sql`** (P11)
 
 - `users.role` CHECK gains `OFFICER`, `DEMO_OFFICER`
 - `officer_keys`: `user_id, public_key_jwk, fingerprint, verified_by, verified_at`

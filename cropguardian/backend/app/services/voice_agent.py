@@ -533,6 +533,7 @@ class VoiceAgent:
             "action": row.get("action"),
             "question": reply.get("question"),
             "diagnosis": reply.get("diagnosis"),
+            "disease": reply.get("disease"),
             "advice": advice,
             "advice_source": reply.get("advice_source"),
             "citations": self.scans.citations_view(list(row.get("citations") or [])),
@@ -731,6 +732,11 @@ class VoiceAgent:
             question = self.bank.get(decision.question_id)
             reply["question"] = question.view() if question else None
         elif decision.action == "advise" and decision.disease:
+            names = self.scans.kb.diseases.get(decision.disease, {})
+            # the screen names the disease even when there is no photo (advice from words/answer)
+            reply["disease"] = {
+                "code": decision.disease, "bn": names.get("bn"), "en": names.get("en")
+            }  # fmt: skip
             advice, citations, source = await self._advice(decision.disease, evidence, clean)
             reply["advice"] = advice or None
             reply["advice_source"] = source

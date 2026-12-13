@@ -206,6 +206,8 @@ def test_voice_question_then_answer_then_cited_advice():
         second = result(f, app, turn(f, conv["id"], answer="spot_shape.round_brown"))
         assert second["input"] == "answer" and second["transcript"] == "গোল বা তিলের মতো, বাদামি"
         assert second["action"] == "advise"
+        assert second["disease"] == {"code": "brown_spot", "bn": "বাদামি দাগ রোগ", "en": "Brown spot"}
+        assert first["disease"] is None  # only advice names a disease
         assert second["advice"]["steps_bn"] and second["advice"]["chemical"] is None
         assert second["advice_source"] == "llm"
         assert second["citations"] and second["citations"][0]["url"].startswith("http")

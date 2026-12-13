@@ -12,83 +12,102 @@ export interface OutboxItem {
   createdAt: number
 }
 
-const DB = 'cg-outbox'
-const STORE = 'photos'
+/** A voice turn waiting for the network (plan.md P7). Audio and photo stay on the phone until it
+ * is sent, then it is removed; "Delete all" in the conversation clears it too. */
+export interface VoiceOutboxItem {
+  key: string // the turn's Idempotency-Key
+  conversationId: string
+  audio?: Blob
+  text?: string
+  answerOptionId?: string
+  image?: Blob
+  createdAt: number
+}
+
 const MAX_ITEMS = 20
 
-function open(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      reject(new Error('no-indexeddb'))
-      return
-    }
-    const req = indexedDB.open(DB, 1)
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'key' })
-    req.onsuccess = () => resolve(req.result)
-    req.onerror = () => reject(req.error ?? new Error('idb-open'))
-  })
+function makeStore<T extends { key: string; createdAt: number }>(
+  dbName: string,
+  storeName: string,
+) {
+  function open(): Promise<IDBDatabase> {
+    return new Promise((resolve, reject) => {
+      if (typeof indexedDB === 'undefined') {
+        reject(new Error('no-indexeddb'))
+        return
+      }
+      const req = indexedDB.open(dbName, 1)
+      req.onupgradeneeded = () => req.result.createObjectStore(storeName, { keyPath: 'key' })
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => reject(req.error ?? new Error('idb-open'))
+    })
+  }
+
+  function tx<R>(
+    mode: IDBTransactionMode,
+    run: (store: IDBObjectStore) => IDBRequest<R>,
+  ): Promise<R> {
+    return open().then(
+      (db) =>
+        new Promise<R>((resolve, reject) => {
+          const t = db.transaction(storeName, mode)
+          const req = run(t.objectStore(storeName))
+          req.onsuccess = () => resolve(req.result)
+          req.onerror = () => reject(req.error ?? new Error('idb-request'))
+          t.oncomplete = () => db.close()
+        }),
+    )
+  }
+
+  return {
+    async list(): Promise<T[]> {
+      try {
+        const items = await tx<T[]>('readonly', (s) => s.getAll() as IDBRequest<T[]>)
+        return items.sort((a, b) => a.createdAt - b.createdAt)
+      } catch {
+        return []
+      }
+    },
+    async add(item: T): Promise<boolean> {
+      try {
+        if ((await this.list()).length >= MAX_ITEMS) return false
+        await tx('readwrite', (s) => s.put(item))
+        return true
+      } catch {
+        return false
+      }
+    },
+    async remove(key: string): Promise<void> {
+      try {
+        await tx('readwrite', (s) => s.delete(key))
+      } catch {
+        // nothing to do: the next sync will try again and the server dedupes by key
+      }
+    },
+  }
 }
 
-function tx<T>(
-  mode: IDBTransactionMode,
-  run: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T> {
-  return open().then(
-    (db) =>
-      new Promise<T>((resolve, reject) => {
-        const t = db.transaction(STORE, mode)
-        const req = run(t.objectStore(STORE))
-        req.onsuccess = () => resolve(req.result)
-        req.onerror = () => reject(req.error ?? new Error('idb-request'))
-        t.oncomplete = () => db.close()
-      }),
-  )
-}
+export const outbox = makeStore<OutboxItem>('cg-outbox', 'photos')
+export const voiceOutbox = makeStore<VoiceOutboxItem>('cg-voice-outbox', 'turns')
 
-export const outbox = {
-  async list(): Promise<OutboxItem[]> {
-    try {
-      const items = await tx<OutboxItem[]>(
-        'readonly',
-        (s) => s.getAll() as IDBRequest<OutboxItem[]>,
-      )
-      return items.sort((a, b) => a.createdAt - b.createdAt)
-    } catch {
-      return []
-    }
-  },
-  async add(item: OutboxItem): Promise<boolean> {
-    try {
-      if ((await this.list()).length >= MAX_ITEMS) return false
-      await tx('readwrite', (s) => s.put(item))
-      return true
-    } catch {
-      return false
-    }
-  },
-  async remove(key: string): Promise<void> {
-    try {
-      await tx('readwrite', (s) => s.delete(key))
-    } catch {
-      // nothing to do: the next sync will try again and the server dedupes by key
-    }
-  },
-}
-
-/** Send every queued photo once. Returns how many were sent. Stops at the first network failure. */
-export async function flushOutbox(
-  send: (item: OutboxItem) => Promise<unknown>,
+/** Send every queued item once. Returns how many were sent. Stops at the first network failure. */
+export async function flushOutbox<T extends { key: string; createdAt: number } = OutboxItem>(
+  send: (item: T) => Promise<unknown>,
   isNetworkError: (err: unknown) => boolean,
+  store: { list(): Promise<T[]>; remove(key: string): Promise<void> } = outbox as unknown as {
+    list(): Promise<T[]>
+    remove(key: string): Promise<void>
+  },
 ): Promise<number> {
   let sent = 0
-  for (const item of await outbox.list()) {
+  for (const item of await store.list()) {
     try {
       await send(item)
-      await outbox.remove(item.key)
+      await store.remove(item.key)
       sent += 1
     } catch (err) {
       if (isNetworkError(err)) break // still offline: keep the rest queued
-      await outbox.remove(item.key) // server rejected it (bad file): retrying would never succeed
+      await store.remove(item.key) // server rejected it (bad file): retrying would never succeed
     }
   }
   return sent

@@ -26,6 +26,8 @@ const ResultPage = lazy(() => farmer().then((m) => ({ default: m.ResultPage })))
 const HistoryPage = lazy(() => farmer().then((m) => ({ default: m.HistoryPage })))
 const AlertsPage = lazy(() => farmer().then((m) => ({ default: m.AlertsPage })))
 const MorePage = lazy(() => farmer().then((m) => ({ default: m.MorePage })))
+// The voice agent is its own chunk: recorder + WAV encoder load only when a farmer opens it.
+const VoicePage = lazy(() => import('./pages/voice'))
 const ReviewerAlertsPage = lazy(() =>
   import('./pages/review').then((m) => ({ default: m.ReviewerAlertsPage })),
 )
@@ -68,6 +70,8 @@ export function AppRoutes() {
               <Route path="history" element={<HistoryPage />} />
               <Route path="alerts" element={<AlertsPage />} />
               <Route path="more" element={<MorePage />} />
+              {/* one route (optional id): the page stays mounted when a new conversation gets its id */}
+              <Route path="ask/:id?" element={<VoicePage />} />
             </Route>
           </Route>
           <Route element={<RequireSession area="reviewer" />}>

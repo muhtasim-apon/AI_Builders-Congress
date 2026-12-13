@@ -321,3 +321,32 @@ def test_parse_intent_drops_everything_outside_the_lists():
 def test_parse_intent_survives_broken_replies(data):
     reply = parse(data)
     assert reply.intent == "unclear" and reply.candidates == () and reply.band is None
+
+
+# --- spoken digits and Unicode forms (ported from Raisa's branch, DECISIONS D-052) -------------
+@pytest.mark.parametrize(
+    "text",
+    [
+        "আমার নম্বর শূন্য এক সাত এক দুই তিন চার পাঁচ ছয় সাত আট",
+        "call zero one seven one two three four five six seven eight please",
+        "নম্বর শূন্য, এক, সাত, এক, দুই, তিন, চার",
+    ],
+)
+def test_scrub_masks_a_phone_number_spoken_as_words(text):
+    out = scrub(text)
+    assert "[ফোন]" in out
+    assert "সাত" not in out and "seven" not in out
+
+
+def test_scrub_keeps_a_few_number_words_that_describe_the_crop():
+    text = "দুই তিন দিন ধরে এক কোণে দাগ"
+    assert scrub(text) == text
+
+
+def test_scrub_and_risk_words_see_decomposed_bangla_as_the_same_letters():
+    import unicodedata
+
+    decomposed = unicodedata.normalize("NFD", "পুরো জমি নষ্ট হয়ে যাচ্ছে")
+    assert decomposed != unicodedata.normalize("NFC", decomposed)
+    assert scrub(decomposed) == unicodedata.normalize("NFC", decomposed)
+    assert "severe" in risk_flags(decomposed)

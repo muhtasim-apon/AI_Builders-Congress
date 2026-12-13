@@ -6,16 +6,13 @@ import {
   CircleCheck,
   CircleHelp,
   Clock,
-  ExternalLink,
   Image as ImageIcon,
   KeyRound,
   Leaf,
   LogOut,
   Megaphone,
-  Phone,
+  Mic,
   ShieldCheck,
-  Volume2,
-  VolumeX,
 } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -24,7 +21,7 @@ import { BottomTabBar } from '../../components/nav/BottomTabBar'
 import { OfflineBanner } from '../../components/nav/OfflineBanner'
 import { Badge, SimulatedBadge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
-import { Card, CardTitle } from '../../components/ui/card'
+import { Card } from '../../components/ui/card'
 import { ConfidenceBandChip } from '../../components/ui/chips'
 import { Ring } from '../../components/ui/progress'
 import {
@@ -54,26 +51,22 @@ import {
 import { ApiError } from '../../lib/api'
 import { dayPart, formatDate, formatExact, formatNumber } from '../../lib/format'
 import { flushOutbox, outbox } from '../../lib/outbox'
+import { REGION_KEY, savedRegion } from '../../features/scans/region'
+import {
+  AdviceCard,
+  CitationsCard,
+  ListenButton,
+  OfficeCard,
+} from '../../features/scans/AdviceViews'
 import { useOnline } from '../../lib/useOnline'
 import { isLocale } from '../../i18n'
 import { useAuth } from '../auth'
 import { rememberScanPhoto, scanPhoto } from '../../features/scans/preview'
 import { FormError, LanguageToggle } from '../ui'
 
-const REGION_KEY = 'cg.region'
-
 function useLocale() {
   const { i18n } = useTranslation()
   return isLocale(i18n.language) ? i18n.language : 'bn'
-}
-
-function savedRegion(): string {
-  try {
-    const value = window.localStorage.getItem(REGION_KEY) // forbidden-ok: division is a coarse UI preference (D-032)
-    return value && (DIVISIONS as readonly string[]).includes(value) ? value : 'BD-C'
-  } catch {
-    return 'BD-C'
-  }
 }
 
 function isNetworkError(err: unknown): boolean {
@@ -173,6 +166,12 @@ export function FarmerHomePage() {
           {t('earth.scanCta')}
         </Link>
       </AtmosphericGradient>
+      <Button asChild size="xl-farmer" variant="outline">
+        <Link to="/app/ask">
+          <Mic className="h-6 w-6" aria-hidden="true" />
+          {t('voice.entry')}
+        </Link>
+      </Button>
       <nav className="earth-quick-links" aria-label={t('navShell.main')}>
         <Link to="/app/history">
           <Clock aria-hidden="true" />
@@ -493,64 +492,6 @@ export function ScanPage() {
 }
 
 // ------------------------------------------------------------------------------------- result
-function useSpeech() {
-  const [speaking, setSpeaking] = useState(false)
-  const supported = typeof window !== 'undefined' && 'speechSynthesis' in window
-  useEffect(() => () => window.speechSynthesis?.cancel(), [])
-  const speak = (text: string, lang: string) => {
-    if (!supported) return
-    window.speechSynthesis.cancel()
-    const u = new SpeechSynthesisUtterance(text)
-    u.lang = lang
-    u.rate = 0.9
-    u.onend = () => setSpeaking(false)
-    u.onerror = () => setSpeaking(false)
-    setSpeaking(true)
-    window.speechSynthesis.speak(u)
-  }
-  const stop = () => {
-    window.speechSynthesis?.cancel()
-    setSpeaking(false)
-  }
-  return { supported, speaking, speak, stop }
-}
-
-function ListenButton({ text }: { text: string }) {
-  const { t } = useTranslation()
-  const { supported, speaking, speak, stop } = useSpeech()
-  if (!supported) return null
-  return (
-    <Button
-      variant="secondary"
-      size="sm"
-      onClick={() => (speaking ? stop() : speak(text, 'bn-BD'))}
-    >
-      {speaking ? (
-        <VolumeX className="h-5 w-5" aria-hidden="true" />
-      ) : (
-        <Volume2 className="h-5 w-5" aria-hidden="true" />
-      )}
-      {speaking ? t('cg.result.stop') : t('advice.listen')}
-    </Button>
-  )
-}
-
-function OfficeCard() {
-  const { t } = useTranslation()
-  return (
-    <Card>
-      <div className="flex items-start gap-3">
-        <Phone className="mt-1 h-6 w-6 shrink-0 text-primary" aria-hidden="true" />
-        <div>
-          <CardTitle>{t('cg.office.title')}</CardTitle>
-          <p className="mt-1">{t('cg.office.body')}</p>
-          <p className="mt-2 text-sm text-muted">{t('cg.office.brri')}</p>
-        </div>
-      </div>
-    </Card>
-  )
-}
-
 export function ResultPage() {
   const { id = '' } = useParams()
   const { t } = useTranslation()
@@ -612,6 +553,12 @@ export function ResultPage() {
       ) : null}
       {s.status === 'not_sure' ? <NotSure scan={s} /> : null}
 
+      <Button asChild size="xl-farmer" variant="secondary">
+        <Link to={`/app/ask?scan=${encodeURIComponent(s.id)}`}>
+          <Mic className="h-6 w-6" aria-hidden="true" />
+          {t('voice.askAboutScan')}
+        </Link>
+      </Button>
       <Button asChild size="xl-farmer" variant="outline">
         <Link to="/app/scan">
           <Camera className="h-6 w-6" aria-hidden="true" />
@@ -653,68 +600,13 @@ function Diagnosed({ scan }: { scan: Scan }) {
       </Card>
 
       {advice ? (
-        <Card data-result-status={scan.status}>
-          <div className="flex items-center justify-between gap-2">
-            <CardTitle>{t('cg.result.stepsTitle')}</CardTitle>
-            <ListenButton text={readText} />
-          </div>
-          <p className="mt-2 text-lg" lang="bn">
-            {advice.summary_bn}
-          </p>
-          <ol className="mt-3 list-decimal space-y-2 ps-6 text-lg" lang="bn">
-            {advice.steps_bn.map((step, i) => (
-              <li key={i}>{step}</li>
-            ))}
-          </ol>
-          <p
-            className="mt-4 rounded-md border border-warning bg-warning-bg p-3 text-warning"
-            lang="bn"
-          >
-            {advice.safety_bn}
-          </p>
-          <p className="mt-3 text-sm text-muted">
-            {scan.advice_source === 'static_card'
-              ? t('cg.result.fromSource')
-              : t('cg.result.fromLlm')}
-          </p>
-          <p className="mt-1 text-sm text-muted">{t('advice.basedOn')}</p>
-        </Card>
+        <AdviceCard advice={advice} source={scan.advice_source} readText={readText} />
       ) : (
         <Card>
           <p>{t('cg.result.noAdvice')}</p>
         </Card>
       )}
-
-      {scan.citations.length > 0 ? (
-        <Card>
-          <CardTitle>{t('cg.result.sourcesTitle')}</CardTitle>
-          <ul className="mt-3 space-y-3">
-            {scan.citations.map((c) => (
-              <li key={c.id} className="rounded-md border border-border p-3">
-                <p className="flex items-start gap-2 font-medium">
-                  <BookOpen className="mt-1 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                  <span>{c.title}</span>
-                </p>
-                <p className="mt-1 text-sm text-muted">
-                  {c.publisher}
-                  <span aria-hidden="true">{' · '}</span>
-                  {t('cg.result.page', { page: formatNumber(c.page, locale) })}
-                </p>
-                <blockquote className="mt-2 border-s-4 border-primary ps-3 text-sm" lang="bn">
-                  {c.excerpt}
-                </blockquote>
-                <a
-                  href={c.url}
-                  className="mt-2 inline-flex min-h-[44px] items-center gap-1 text-primary underline"
-                >
-                  {t('cg.result.openSource')}
-                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                </a>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      ) : null}
+      <CitationsCard citations={scan.citations} />
       <OfficeCard />
     </>
   )
