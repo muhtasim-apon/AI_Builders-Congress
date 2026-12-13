@@ -49,16 +49,23 @@ function micError(err: unknown): RecorderError {
 }
 
 export interface Recording {
-  /** Resolves with the recording once `stop()` is called or the time limit is reached. */
-  done: Promise<Blob>
+  /** Resolves with the recorded pieces (each a complete file of at most `segmentSeconds`) once
+   * `stop()` is called or the time limit is reached. */
+  done: Promise<Blob[]>
   stop: () => void
   cancel: () => void
 }
 
-/** Ask for the microphone and start recording. Stops by itself after `maxSeconds`. */
+/**
+ * Ask for the microphone and start recording. The speech service takes at most 30 s per call, so
+ * the recorder is restarted every `segmentSeconds` on the same microphone stream: every piece is a
+ * complete file of the phone's own format, and the server transcribes the pieces and joins the
+ * text. Stops by itself after `maxSeconds`.
+ */
 export async function startRecording(
   maxSeconds: number,
   accepted: readonly string[],
+  segmentSeconds = 28,
 ): Promise<Recording> {
   if (!micSupported()) throw new RecorderError('unsupported')
   const type = pickType(accepted)
@@ -69,46 +76,65 @@ export async function startRecording(
   } catch (err) {
     throw micError(err)
   }
-  const recorder = new MediaRecorder(stream, { mimeType: type })
-  const chunks: Blob[] = []
+  const pieces: Blob[] = []
+  let recorder: MediaRecorder
+  let finishing = false
   let cancelled = false
   let startedAt = 0
+  let segmentTimer: ReturnType<typeof setTimeout> | undefined
   const release = () => stream.getTracks().forEach((track) => track.stop())
-  const done = new Promise<Blob>((resolve, reject) => {
+  let settle!: { resolve: (b: Blob[]) => void; reject: (e: RecorderError) => void }
+  const done = new Promise<Blob[]>((resolve, reject) => {
+    settle = { resolve, reject }
+  })
+
+  const finish = () => {
+    release()
+    const total = pieces.reduce((n, piece) => n + piece.size, 0)
+    if (cancelled || performance.now() - startedAt < MIN_MS || total === 0) {
+      settle.reject(new RecorderError('too_short'))
+      return
+    }
+    settle.resolve(pieces.filter((piece) => piece.size > 0))
+  }
+
+  const startPiece = () => {
+    const chunks: Blob[] = []
+    recorder = new MediaRecorder(stream, { mimeType: type })
     recorder.ondataavailable = (e) => {
       if (e.data.size > 0) chunks.push(e.data)
     }
     recorder.onstop = () => {
-      release()
-      const blob = new Blob(chunks, { type: baseType(recorder.mimeType || type) })
-      if (cancelled || performance.now() - startedAt < MIN_MS || blob.size === 0) {
-        reject(new RecorderError('too_short'))
-        return
-      }
-      resolve(blob)
+      pieces.push(new Blob(chunks, { type: baseType(recorder.mimeType || type) }))
+      if (finishing) finish()
+      else startPiece() // the piece hit segmentSeconds: keep listening in a new file
     }
     recorder.onerror = () => {
+      clearTimeout(segmentTimer)
       release()
-      reject(new RecorderError('unsupported'))
+      settle.reject(new RecorderError('unsupported'))
     }
-  })
-  const timer = setTimeout(
-    () => recorder.state === 'recording' && recorder.stop(),
-    maxSeconds * 1000,
-  )
-  recorder.start()
+    recorder.start()
+    segmentTimer = setTimeout(
+      () => recorder.state === 'recording' && recorder.stop(),
+      segmentSeconds * 1000,
+    )
+  }
+
+  const end = (cancel: boolean) => {
+    cancelled = cancelled || cancel
+    finishing = true
+    clearTimeout(totalTimer)
+    clearTimeout(segmentTimer)
+    if (recorder.state === 'recording') recorder.stop()
+    else finish()
+  }
+  const totalTimer = setTimeout(() => end(false), maxSeconds * 1000)
+  startPiece()
   startedAt = performance.now()
   return {
     done,
-    stop: () => {
-      clearTimeout(timer)
-      if (recorder.state === 'recording') recorder.stop()
-    },
-    cancel: () => {
-      cancelled = true
-      clearTimeout(timer)
-      if (recorder.state === 'recording') recorder.stop()
-      else release()
-    },
+    stop: () => end(false),
+    cancel: () => end(true),
   }
 }

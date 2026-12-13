@@ -103,7 +103,7 @@ async def add_turn(
     ctx: deps.Ctx,
     response: Response,
     idempotency_key: Annotated[str, Header(alias="Idempotency-Key", max_length=80)],
-    audio: Annotated[UploadFile | None, File()] = None,
+    audio: Annotated[list[UploadFile] | None, File()] = None,  # one piece per <= 28 s
     image: Annotated[UploadFile | None, File()] = None,
     text: Annotated[str | None, Form(max_length=2000)] = None,
     answer_option_id: Annotated[str | None, Form(max_length=80)] = None,
@@ -113,8 +113,14 @@ async def add_turn(
     if not await agent.turn_exists(p, idempotency_key):  # a retry of a sent turn costs nothing
         await container.limiter.enforce("voice_turn", p.user_id)
     settings = container.settings
-    audio_bytes = await _read_capped(audio, settings.voice_max_audio_bytes, "audio_too_large")
-    audio_type = agent.audio_type(audio_bytes) if audio_bytes is not None else None
+    pieces = audio or []
+    if len(pieces) > agent.max_segments:
+        raise AppError(413, "audio_too_large")  # longer than VOICE_MAX_SECONDS
+    audio_parts: list[tuple[bytes, str]] = []
+    for piece in pieces:
+        data = await _read_capped(piece, settings.voice_max_audio_bytes, "audio_too_large")
+        if data is not None:
+            audio_parts.append((data, agent.audio_type(data)))
     image_bytes = await _read_capped(
         image, settings.max_upload_mb * 1024 * 1024, "payload_too_large"
     )
@@ -122,7 +128,7 @@ async def add_turn(
         raise AppError(415, "unsupported_image_type")
     reply, created = await agent.add_turn(
         p, conversation_id, idempotency_key=idempotency_key, request_id=ctx.request_id,
-        audio=audio_bytes, audio_type=audio_type, text_in=text,
+        audio_parts=audio_parts, text_in=text,
         answer_option_id=answer_option_id, image=image_bytes,
     )  # fmt: skip
     if not created:

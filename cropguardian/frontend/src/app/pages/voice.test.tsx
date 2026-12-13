@@ -11,7 +11,7 @@ import { ApiError } from '../../lib/api'
 // The microphone is controlled per test: jsdom has no MediaRecorder.
 const mic = vi.hoisted(() => ({
   supported: true,
-  next: null as null | (() => Promise<Blob>),
+  next: null as null | (() => Promise<Blob[]>),
 }))
 vi.mock('../../features/voice/recorder', async (orig) => {
   const real = await orig<typeof import('../../features/voice/recorder')>()
@@ -20,7 +20,7 @@ vi.mock('../../features/voice/recorder', async (orig) => {
     micSupported: () => mic.supported,
     startRecording: vi.fn(async () => {
       const webm = new Blob(['opus'], { type: 'audio/webm' })
-      const done = mic.next ? mic.next() : Promise.resolve(webm)
+      const done = mic.next ? mic.next() : Promise.resolve([webm])
       return { done, stop: () => undefined, cancel: () => undefined }
     }),
   }
@@ -305,7 +305,8 @@ describe('voice page', { timeout: 20_000 }, () => {
     expect(screen.getByText(bnText('voice.turn.heardWrong'))).toBeInTheDocument()
     expect(send).toHaveBeenCalledTimes(1)
     const input = send.mock.calls[0]?.[0]
-    expect(input?.audio?.type).toBe('audio/webm') // no WAV conversion on the phone
+    const pieces = Array.isArray(input?.audio) ? input.audio : []
+    expect(pieces.map((p) => p.type)).toEqual(['audio/webm']) // no WAV conversion on the phone
     expect(input?.key).toMatch(/^[a-f0-9]{32}$/)
   })
 

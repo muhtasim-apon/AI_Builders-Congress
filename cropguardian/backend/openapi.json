@@ -18,8 +18,11 @@
           "audio": {
             "anyOf": [
               {
-                "contentMediaType": "application/octet-stream",
-                "type": "string"
+                "items": {
+                  "contentMediaType": "application/octet-stream",
+                  "type": "string"
+                },
+                "type": "array"
               },
               {
                 "type": "null"

@@ -181,7 +181,7 @@ def test_voice_is_off_by_default_and_sarvam_is_allow_listed():
     s = Settings(_env_file=None)
     assert s.voice_mode == "off"
     assert s.stt_provider == "sarvam" and s.stt_model == "saaras:v4" and s.stt_language == "bn-IN"
-    assert s.voice_max_seconds == 30 and s.voice_retention_days == 30
+    assert s.voice_max_seconds == 120 and s.voice_retention_days == 30
     assert "api.sarvam.ai" in s.outbound_allowlist
 
 
@@ -211,7 +211,7 @@ def test_fake_speech_to_text_is_allowed_for_local_development():
     [
         {"voice_mode": "on"},
         {"stt_provider": "whisper"},
-        {"voice_max_seconds": 61},
+        {"voice_max_seconds": 121},
         {"voice_max_seconds": 0},
         {"voice_retention_days": 0},
         {"stt_daily_call_cap": -1},

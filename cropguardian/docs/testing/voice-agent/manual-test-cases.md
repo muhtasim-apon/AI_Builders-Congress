@@ -18,7 +18,7 @@ phone over mobile data, `API` = HTTP client against the API with a demo session 
 |---|---|---|---|---|
 | A-01 | API | any | `GET /api/v1/voice/status` with no session | `401` problem JSON, no data |
 | A-02 | Chrome | live | Demo farmer → home | Card "কথা বলে প্রশ্ন করুন" with hint "মুখে বলুন, আমরা উত্তর দেব।" links to `/app/ask` |
-| A-03 | API | live | `GET /voice/status` as demo farmer | `200 {mode:"live", stt:"sarvam", max_seconds:30, max_audio_bytes>0, audio_types:[…], consent_granted, retention_days:30}` |
+| A-03 | API | live | `GET /voice/status` as demo farmer | `200 {mode:"live", stt:"sarvam", max_seconds:120, segment_seconds:28, max_audio_bytes>0, audio_types:[…], consent_granted, retention_days:30}` |
 | A-04 | Chrome | off | Open `/app/ask` | "কথা বলে প্রশ্ন করার সুবিধা এখন বন্ধ আছে।", no mic, no text box |
 | A-05 | API | off | `POST /voice/conversations` | `404 not_found` (feature hidden, not "forbidden") |
 | A-06 | Chrome | text_only | Open `/app/ask` | Text box works; the mic does not send audio (`audio_not_accepted` message if tried) |
@@ -64,12 +64,13 @@ phone over mobile data, `API` = HTTP client against the API with a demo session 
 |---|---|---|---|---|
 | D-01 | Phone | live | Tap to speak, say "পাতায় বাদামি দাগ পড়েছে" (5 s), stop | "আপনি বলেছেন:" with Sarvam's Bangla text within ~3 s, then the agent's reply |
 | D-02 | Phone | live | "ভুল শুনেছে? আবার বলুন" | Records again; the new transcript replaces the attempt |
-| D-03 | Phone | live | Speak for more than 30 s | Recording stops at 30 s ("সর্বোচ্চ ৩০ সেকেন্ড") and is sent |
+| D-03 | Chrome/Phone | live | Speak for about 60 s without stopping | Recording keeps going past 30 s (sent as 3 pieces of ≤ 28 s); "আপনি বলেছেন:" shows the whole question joined in order |
+| D-03b | Chrome/Phone | live | Keep speaking past 2 minutes | Recording stops by itself at 120 s ("সর্বোচ্চ ১২০ সেকেন্ড") and is sent |
 | D-04 | Phone | live | Tap and stop immediately (< 1 s) | "কিছু শোনা যায়নি। একটু লম্বা করে বলুন।"; nothing sent or `unclear_audio` |
 | D-05 | Phone | live | Answer a question by voice instead of a button | Transcript shown; agent maps it to an option or asks again |
 | D-06 | API | live | Upload a short WAV/WebM | `202 queued` → `transcribed` (transcript) → `done` |
 | D-07 | API | live | Upload a text file renamed `.webm` | `415 audio_type` |
-| D-08 | API | live | Upload audio larger than `max_audio_bytes` | `413 audio_too_large` |
+| D-08 | API | live | Upload a piece larger than `max_audio_bytes`, or more than 5 pieces | `413 audio_too_large` |
 | D-09 | Render log | live | After D-01 | `stt` log lines show provider/status/latency only: **no words, no phone, no audio** |
 
 ## E. Photo in a turn
