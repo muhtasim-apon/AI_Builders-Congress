@@ -7,9 +7,10 @@ photo diagnosis (the existing scan pipeline, so outbreak counting still works) -
 
 Privacy and safety:
 - audio and photo bytes are never stored. A turn runs as an in-process background task, NOT an
-  arq job, because arq would store the job arguments (the audio) in Redis. Audio (at most 1 MiB)
-  stays in memory; a photo over 1 MiB may be spooled by the web framework (Starlette) to a temporary
-  file that is deleted when the request ends, exactly as for scan uploads;
+  arq job, because arq would store the job arguments (the audio) in Redis. Audio (at most 1 MiB
+  per piece of <= 28 s, VOICE_MAX_SECONDS in all) stays in memory; a photo over 1 MiB may be
+  spooled by the web framework (Starlette) to a temporary file that is deleted when the request
+  ends, exactly as for scan uploads;
 - the transcript is stored encrypted (AES-GCM, purpose-bound key) and only the owning farmer can
   read it (row-level security; staff cannot);
 - the model only ever sees scrubbed words and never a phone number, name or the photo of the person;
@@ -56,7 +57,10 @@ log = get_logger("cg.voice")
 
 BANK_FILE = Path(__file__).resolve().parent.parent / "data" / "clarify_questions.json"
 TRANSCRIPT_PURPOSE = "voice_transcript"
-MAX_TRANSCRIPT_CHARS = 1_200
+MAX_TRANSCRIPT_CHARS = 1_800  # ~2 min of speech; still fits transcript_enc (8000) once sealed
+# Sarvam's REST speech-to-text takes at most 30 s per call: the phone records pieces this long
+# (2 s margin for recorder timing) and the server transcribes each piece, then joins the text.
+SEGMENT_SECONDS = 28
 MAX_TEXT_CHARS = 500
 STALE_AFTER = timedelta(minutes=3)  # a turn still running after this is reported as timed out
 MAX_PARALLEL_TURNS = 4  # protects the small free instance
@@ -138,8 +142,7 @@ class TurnJob:
     request_id: str
     text: str = ""
     answer_option_id: str | None = None
-    audio: bytes = field(default=b"", repr=False)
-    audio_type: str = ""
+    audio_parts: list[tuple[bytes, str]] = field(default_factory=list, repr=False)
     image: bytes = field(default=b"", repr=False)
 
 
@@ -181,6 +184,11 @@ class VoiceAgent:
         """For the router: checked before any upload is read."""
         return self._enabled(p)
 
+    @property
+    def max_segments(self) -> int:
+        """Pieces one question may have: ceil(VOICE_MAX_SECONDS / SEGMENT_SECONDS)."""
+        return -(-self.s.voice_max_seconds // SEGMENT_SECONDS)
+
     @staticmethod
     def audio_type(data: bytes) -> str:
         """The recording's real type from its first bytes; the browser's label is not trusted."""
@@ -198,6 +206,7 @@ class VoiceAgent:
             "mode": self.s.voice_mode,
             "stt": self.s.stt_provider,
             "max_seconds": self.s.voice_max_seconds,
+            "segment_seconds": SEGMENT_SECONDS,
             "max_audio_bytes": self.s.voice_max_audio_bytes,
             "audio_types": list(AUDIO_TYPES) if self.stt.accepts_audio else [],
             "consent_granted": consent_granted,
@@ -348,8 +357,7 @@ class VoiceAgent:
         *,
         idempotency_key: str,
         request_id: str,
-        audio: bytes | None = None,
-        audio_type: str | None = None,
+        audio_parts: list[tuple[bytes, str]] | None = None,
         text_in: str | None = None,
         answer_option_id: str | None = None,
         image: bytes | None = None,
@@ -358,7 +366,10 @@ class VoiceAgent:
         p = self._enabled(p)
         if not _IDEM.fullmatch(idempotency_key or ""):
             raise AppError(422, "idempotency_key_invalid")
-        kind = self._kind(audio, text_in, answer_option_id)
+        audio_parts = [(data, kind) for data, kind in (audio_parts or []) if data]
+        if len(audio_parts) > self.max_segments:
+            raise AppError(413, "audio_too_large")
+        kind = self._kind(bool(audio_parts), text_in, answer_option_id)
         conv = await self._own_conversation(p, conversation_id)
         existing = await self._turn_by_key(p, idempotency_key)
         if existing is not None:
@@ -384,14 +395,13 @@ class VoiceAgent:
         job = TurnJob(
             turn_id=turn_id, conversation_id=conversation_id, principal=p, kind=kind,
             region_code=conv["region_code"], request_id=request_id, text=words,
-            answer_option_id=answer_option_id, audio=audio or b"", audio_type=audio_type or "",
-            image=image or b"",
+            answer_option_id=answer_option_id, audio_parts=audio_parts, image=image or b"",
         )  # fmt: skip
         self._start(job)
         return {"turn_id": turn_id, "status": "queued"}, True
 
     @staticmethod
-    def _kind(audio: bytes | None, text_in: str | None, answer: str | None) -> str:
+    def _kind(audio: bool, text_in: str | None, answer: str | None) -> str:
         typed = (text_in or "").strip()
         given = [k for k, v in (("audio", audio), ("text", typed), ("answer", answer)) if v]
         if not given:
@@ -600,14 +610,14 @@ class VoiceAgent:
                 log.error("voice_turn_crashed", turn_id=job.turn_id, error_type=type(exc).__name__)
                 await self._fail(job.turn_id, "llm_unavailable", only_if_running=True)
             finally:
-                job.audio = b""  # drop the bytes as soon as the turn ends
+                job.audio_parts = []  # drop the bytes as soon as the turn ends
                 job.image = b""
 
     async def _pipeline(self, job: TurnJob, started: float) -> None:
         words = await self._words(job)
         if words is None:
             return  # failed and recorded
-        job.audio = b""  # transcribed: the audio is no longer needed
+        job.audio_parts = []  # transcribed: the audio is no longer needed
         await self._save_transcript(job.turn_id, words)
         conv = await self._conversation(job.conversation_id)
         evidence = await self._photo_evidence(job, conv)
@@ -639,17 +649,28 @@ class VoiceAgent:
         if job.kind == "answer":
             option = self._option(job.answer_option_id)
             return option.text_bn if option else ""
-        try:
-            result = await self.stt.transcribe(job.audio, job.audio_type)
-        except SttUnclearError:
+        # every piece at once (each <= 28 s, one STT call), joined back in recording order
+        results = await asyncio.gather(
+            *(self.stt.transcribe(data, kind) for data, kind in job.audio_parts),
+            return_exceptions=True,
+        )
+        texts: list[str] = []
+        for res in results:
+            if isinstance(res, SttUnavailableError):
+                await self._fail(
+                    job.turn_id, "cap_reached" if res.reason == "daily_cap" else "stt_unavailable"
+                )
+                return None
+            if isinstance(res, SttUnclearError):
+                continue  # a silent piece (a pause) is skipped; the rest still counts
+            if isinstance(res, BaseException):
+                raise res
+            texts.append(res.text.strip())
+        words = " ".join(t for t in texts if t)
+        if not words:
             await self._fail(job.turn_id, "unclear_audio")
             return None
-        except SttUnavailableError as exc:
-            await self._fail(
-                job.turn_id, "cap_reached" if exc.reason == "daily_cap" else "stt_unavailable"
-            )
-            return None
-        return result.text[:MAX_TRANSCRIPT_CHARS]
+        return words[:MAX_TRANSCRIPT_CHARS]
 
     def _option(self, option_id: str | None) -> voice_policy.Option | None:
         if not option_id:

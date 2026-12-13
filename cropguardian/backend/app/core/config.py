@@ -98,8 +98,11 @@ class Settings(BaseSettings):
     stt_language: str = "bn-IN"
     stt_timeout_s: float = Field(default=15.0, ge=2, le=60)
     stt_daily_call_cap: int = Field(default=300, ge=0, le=20_000)
-    voice_max_seconds: int = Field(default=30, ge=5, le=30)  # Sarvam's REST limit is 30 s
-    voice_max_audio_bytes: int = Field(default=1_048_576, ge=10_000, le=5_000_000)
+    # Whole question. Sarvam's REST call takes at most 30 s, so the phone records in pieces of
+    # VOICE_SEGMENT_SECONDS and each piece is one STT call. 120 s keeps the encrypted transcript
+    # inside the voice_turns.transcript_enc limit (8000 chars).
+    voice_max_seconds: int = Field(default=120, ge=5, le=120)
+    voice_max_audio_bytes: int = Field(default=1_048_576, ge=10_000, le=5_000_000)  # per piece
     voice_retention_days: int = Field(default=30, ge=1, le=365)
 
     # --- identity (Phase 1) -------------------------------------------------------------------

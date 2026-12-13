@@ -16,6 +16,7 @@ export interface ApiStatus {
   mode: 'off' | 'text_only' | 'live'
   stt: 'sarvam' | 'browser' | 'fake'
   max_seconds: number
+  segment_seconds?: number // absent on servers from before pieces (then 28)
   max_audio_bytes: number
   audio_types: string[]
   consent_granted: boolean
@@ -92,6 +93,8 @@ export interface VoiceConfig {
   /** The server transcribes uploaded audio; otherwise the phone's own speech recognition is used. */
   server_stt: boolean
   max_seconds: number
+  /** Length of one recorded piece (the speech service takes at most 30 s per call). */
+  segment_seconds: number
   max_audio_bytes: number
   audio_types: string[]
   retention_days: number
@@ -146,7 +149,8 @@ export interface HelpContacts {
 export interface TurnInput {
   key: string
   conversationId: string
-  audio?: Blob
+  /** The recorded pieces (one before pieces existed: a single Blob may still sit in the outbox). */
+  audio?: Blob | Blob[]
   text?: string
   answerOptionId?: string
   image?: Blob
@@ -169,6 +173,7 @@ export function toConfig(s: ApiStatus): VoiceConfig {
     enabled: s.mode !== 'off',
     server_stt: s.mode === 'live' && s.stt !== 'browser' && s.audio_types.length > 0,
     max_seconds: s.max_seconds,
+    segment_seconds: s.segment_seconds ?? 28,
     max_audio_bytes: s.max_audio_bytes,
     audio_types: s.audio_types,
     retention_days: s.retention_days,
@@ -284,10 +289,11 @@ export const voiceApi = {
     toHelp(await api.get<ApiHelp>(`/api/v1/help/contacts?region=${encodeURIComponent(region)}`)),
   sendTurn(input: TurnInput): Promise<{ turn_id: string; status: TurnStatus }> {
     const form = new FormData()
-    if (input.audio) {
-      const type = input.audio.type.split(';')[0] ?? ''
-      form.append('audio', input.audio, `question.${EXT.get(type) ?? 'webm'}`)
-    }
+    const pieces = input.audio ? (Array.isArray(input.audio) ? input.audio : [input.audio]) : []
+    pieces.forEach((piece, i) => {
+      const type = piece.type.split(';')[0] ?? ''
+      form.append('audio', piece, `question-${i + 1}.${EXT.get(type) ?? 'webm'}`)
+    })
     if (input.text !== undefined) form.append('text', input.text)
     if (input.answerOptionId) form.append('answer_option_id', input.answerOptionId)
     if (input.image) form.append('image', input.image, 'photo.jpg')

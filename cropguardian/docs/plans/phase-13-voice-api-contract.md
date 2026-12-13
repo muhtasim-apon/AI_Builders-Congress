@@ -24,7 +24,7 @@
 `GET /api/v1/voice/status` (signed-in farmer). Call it before showing any voice button.
 
 ```json
-{ "mode": "live", "stt": "sarvam", "max_seconds": 30, "max_audio_bytes": 1048576,
+{ "mode": "live", "stt": "sarvam", "max_seconds": 120, "segment_seconds": 28, "max_audio_bytes": 1048576,
   "audio_types": ["audio/webm", "audio/ogg", "audio/mp4", "audio/wav"],
   "consent_granted": false, "retention_days": 30 }
 ```
@@ -77,7 +77,7 @@ Errors: `404 not_found` (scan not yours / feature off), `422 validation_error` (
 
 | Field | When | Limits |
 |---|---|---|
-| `audio` | the farmer spoke (`stt` = `sarvam`) | ≤ `max_seconds` s, ≤ `max_audio_bytes`, one of `audio_types` |
+| `audio` (repeatable) | the farmer spoke (`stt` = `sarvam`) | one part per recorded piece of ≤ `segment_seconds` s (Sarvam takes ≤ 30 s per call), in order; at most ceil(`max_seconds` / `segment_seconds`) parts (more → `413 audio_too_large`); each ≤ `max_audio_bytes` and one of `audio_types`. The server transcribes every piece and joins the text; a silent piece is skipped |
 | `text` | typed, or browser speech recognition | 1-500 characters |
 | `answer_option_id` | the farmer tapped an option of the last question | must belong to that question |
 | `image` | optional photo (same client resize as scans) | same rules as `POST /scans` |
@@ -243,7 +243,7 @@ only when it is not `null`. **Never hard-code a number in the frontend.**
 
 | Limit | Value |
 |---|---|
-| Recording length | `max_seconds` from §1 (30); stop the recorder at the limit |
+| Recording length | `max_seconds` from §1 (120): restart the recorder every `segment_seconds` (28) on the same microphone stream so each piece is a complete file, send all pieces in one turn, stop at `max_seconds` (changed Sun 13 Dec from a single 30 s clip) |
 | Turns per farmer | 20 per hour, 60 per day (`429 rate_limited` with `retry_after`) |
 | Clarifying questions | 2 per conversation |
 | Conversation lifetime | `expires_at` (30 days) |

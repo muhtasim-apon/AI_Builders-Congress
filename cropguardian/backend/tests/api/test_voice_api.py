@@ -22,7 +22,7 @@ from structlog.testing import capture_logs
 
 from app.main import create_app
 from app.services.llm import LlmReply, LlmUnavailableError
-from app.services.stt import FAKE_TRANSCRIPT, SttUnavailableError, SttUnclearError
+from app.services.stt import FAKE_TRANSCRIPT, SttResult, SttUnavailableError, SttUnclearError
 from app.services.voice_agent import purge_expired
 from tests.api.identity_support import (
     ORIGIN,
@@ -132,11 +132,11 @@ def turn(  # type: ignore[no-untyped-def]  # noqa: PLR0913 (one keyword per mult
 ):
     headers = {"Origin": ORIGIN, "X-CSRF-Token": api.csrf,
                "Idempotency-Key": key or uuid.uuid4().hex}  # fmt: skip
-    files = {}
-    if audio is not None:
-        files["audio"] = ("clip.webm", audio, "audio/webm")
+    files: list[tuple[str, tuple[str, bytes, str]]] = []
+    for i, piece in enumerate(audio if isinstance(audio, list) else [audio] if audio else []):
+        files.append(("audio", (f"clip{i}.webm", piece, "audio/webm")))
     if image is not None:
-        files["image"] = ("leaf.jpg", image, "image/jpeg")
+        files.append(("image", ("leaf.jpg", image, "image/jpeg")))
     data = {k: v for k, v in (("text", text), ("answer_option_id", answer)) if v is not None}
     return api.c._send(
         "post", f"{CONV}/{conv_id}/turns", files=files or None, data=data or None, headers=headers
@@ -168,7 +168,8 @@ def test_status_reports_mode_limits_and_consent():
         f = farmer(api, consent=False)
         status = f.get("/api/v1/voice/status").json()
         assert status["mode"] == "live" and status["stt"] == "fake"
-        assert status["max_seconds"] == 30 and status["consent_granted"] is False
+        assert status["max_seconds"] == 120 and status["segment_seconds"] == 28
+        assert status["consent_granted"] is False
         assert "audio/webm" in status["audio_types"] and status["retention_days"] == 30
         f.put("/api/v1/me/consents", {"purpose": "voice_processing", "granted": True})
         assert f.get("/api/v1/voice/status").json()["consent_granted"] is True
@@ -592,6 +593,77 @@ def test_speech_errors_become_clear_turn_codes(error: Exception, code: str):
             app.state.container.voice.stt = real
         assert failed["status"] == "failed" and failed["error_code"] == code
         assert llm.intent_calls == []  # nothing reaches the model without words
+
+
+class PiecesStt:
+    """Speech service stand-in: one scripted result per piece, in call order."""
+
+    accepts_audio = True
+
+    def __init__(self, *results: str | Exception) -> None:
+        self.results = list(results)
+        self.calls = 0
+
+    async def transcribe(self, audio: bytes, content_type: str) -> Any:
+        res = self.results[self.calls]
+        self.calls += 1
+        if isinstance(res, Exception):
+            raise res
+        return SttResult(res, "bn-IN", 1, "fake")
+
+    async def aclose(self) -> None:
+        return None
+
+
+def with_stt(app: Any, stt: Any) -> Any:
+    real = app.state.container.voice.stt
+    app.state.container.voice.stt = stt
+    return real
+
+
+def test_a_long_question_in_pieces_is_transcribed_piece_by_piece_and_joined_in_order():
+    with voice_app() as (api, app):
+        install(app, StubLlm(intent=TWO))
+        stt = PiecesStt("পাতায় বাদামি দাগ", SttUnclearError("pause"), "চার পাঁচ দিনে বাড়ছে")
+        real = with_stt(app, stt)
+        try:
+            f = farmer(api)
+            done = result(f, app, turn(f, start(f)["id"], audio=[WEBM, WEBM, WEBM]))
+        finally:
+            app.state.container.voice.stt = real
+        assert stt.calls == 3  # one speech-to-text call per piece (Sarvam: <= 30 s each)
+        assert done["status"] == "done"
+        assert done["transcript"] == "পাতায় বাদামি দাগ চার পাঁচ দিনে বাড়ছে"  # silent piece skipped
+
+
+def test_only_silent_pieces_fail_as_unclear_audio():
+    with voice_app() as (api, app):
+        install(app, StubLlm())
+        real = with_stt(app, PiecesStt(SttUnclearError("a"), SttUnclearError("b")))
+        try:
+            f = farmer(api)
+            failed = result(f, app, turn(f, start(f)["id"], audio=[WEBM, WEBM]))
+        finally:
+            app.state.container.voice.stt = real
+        assert failed["status"] == "failed" and failed["error_code"] == "unclear_audio"
+
+
+def test_more_pieces_than_the_time_limit_allows_are_refused():
+    with voice_app() as (api, app):
+        f = farmer(api)
+        conv = start(f)
+        pieces = -(-app.state.container.settings.voice_max_seconds // 28)  # 120 s -> 5 pieces
+        r = turn(f, conv["id"], audio=[WEBM] * (pieces + 1))
+        assert r.status_code == 413 and r.json()["code"] == "audio_too_large"
+        ok = turn(f, conv["id"], audio=[WEBM] * pieces)
+        assert ok.status_code == 202
+
+
+def test_a_wrong_type_in_any_piece_refuses_the_whole_turn():
+    with voice_app() as (api, app):
+        f = farmer(api)
+        r = turn(f, start(f)["id"], audio=[WEBM, b"not audio at all" * 10])
+        assert r.status_code == 415 and r.json()["code"] == "audio_type"
 
 
 def test_an_unexpected_crash_still_ends_the_turn():

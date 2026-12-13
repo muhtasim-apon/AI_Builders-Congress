@@ -17,7 +17,7 @@ export interface OutboxItem {
 export interface VoiceOutboxItem {
   key: string // the turn's Idempotency-Key
   conversationId: string
-  audio?: Blob
+  audio?: Blob | Blob[]
   text?: string
   answerOptionId?: string
   image?: Blob

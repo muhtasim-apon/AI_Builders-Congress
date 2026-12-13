@@ -209,7 +209,11 @@ export function VoicePage() {
     cancelled.current = false
     if (cfg.server_stt && micSupported()) {
       try {
-        recording.current = await startRecording(cfg.max_seconds, cfg.audio_types)
+        recording.current = await startRecording(
+          cfg.max_seconds,
+          cfg.audio_types,
+          cfg.segment_seconds,
+        )
         setMic('recording')
         const audio = await recording.current.done
         recording.current = undefined

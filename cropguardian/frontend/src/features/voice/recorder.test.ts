@@ -69,9 +69,26 @@ describe('startRecording', () => {
     const rec = await startRecording(30, WEBM)
     now.mockReturnValue(2_500)
     rec.stop()
-    const blob = await rec.done
-    expect(blob.type).toBe('audio/webm')
-    expect(await blob.text()).toBe('opus-bytes')
+    const pieces = await rec.done
+    expect(pieces).toHaveLength(1)
+    expect(pieces[0]?.type).toBe('audio/webm')
+    expect(await pieces[0]?.text()).toBe('opus-bytes')
+  })
+
+  it('records a long question as complete pieces of segmentSeconds each, then stops at the limit', async () => {
+    vi.useFakeTimers()
+    const stopTrack = vi.fn()
+    install(() =>
+      Promise.resolve({ getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream),
+    )
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1_000)
+    const rec = await startRecording(70, WEBM, 28)
+    now.mockReturnValue(80_000)
+    await vi.advanceTimersByTimeAsync(70_000) // 28 s + 28 s + 14 s, then the 70 s limit
+    const pieces = await rec.done
+    expect(pieces).toHaveLength(3) // each piece is its own file, under the 30 s speech limit
+    expect(pieces.every((p) => p.type === 'audio/webm')).toBe(true)
+    expect(stopTrack).toHaveBeenCalled() // the microphone is released once, at the end
   })
 
   it('a tap shorter than half a second is "too short", not an upload', async () => {
