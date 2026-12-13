@@ -2,15 +2,15 @@
  * Voice agent (plan.md P7): ask about a rice problem by voice or text, answer follow-up questions
  * with buttons, get KB-cited advice read aloud, or be sent to a person. A separate route chunk.
  *
- * Flow per turn: (consent) -> record -> WAV on the phone -> POST /voice/turns -> poll every 2 s ->
- * show "you said" + the agent's reply. Offline turns wait in the voice outbox and are resent with
+ * Flow per turn: (consent) -> record in the phone's own format (+ optional leaf photo) -> POST
+ * /voice/conversations/{id}/turns -> poll every 2 s (90 s cap) -> show "you said" + the agent's reply. Offline turns wait in the voice outbox and are resent with
  * the same Idempotency-Key. Model and KB text is rendered as plain text only.
  */
 import { useQueryClient } from '@tanstack/react-query'
 import {
   CircleHelp,
+  ImagePlus,
   Leaf,
-  Megaphone,
   Mic,
   Phone,
   Send,
@@ -19,6 +19,7 @@ import {
   Square,
   Trash2,
   UserRound,
+  X,
 } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -30,7 +31,7 @@ import { Textarea } from '../../components/ui/input'
 import { ConfirmDialog, Sheet } from '../../components/ui/modal'
 import { EmptyState, ErrorState, SkeletonCard } from '../../components/ui/states'
 import { AdviceCard, CitationsCard, ListenButton } from '../../features/scans/AdviceViews'
-import { newIdempotencyKey } from '../../features/scans/api'
+import { compressPhoto, newIdempotencyKey } from '../../features/scans/api'
 import { savedRegion } from '../../features/scans/region'
 import {
   isFinished,
@@ -59,7 +60,7 @@ import { formatNumber } from '../../lib/format'
 import { flushOutbox, voiceOutbox, type VoiceOutboxItem } from '../../lib/outbox'
 import { useOnline } from '../../lib/useOnline'
 
-type MicState = 'idle' | 'recording' | 'converting' | 'sending'
+type MicState = 'idle' | 'recording' | 'sending'
 type Notice =
   | { kind: 'error'; code: string; requestId?: string }
   | { kind: 'mic'; code: 'denied' | 'unsupported' | 'tooShort' }
@@ -85,9 +86,8 @@ const toInput = (item: VoiceOutboxItem): TurnInput => ({
   conversationId: item.conversationId,
   audio: item.audio,
   text: item.text,
-  sttSource: item.sttSource,
   answerOptionId: item.answerOptionId,
-  scanId: item.scanId,
+  image: item.image,
 })
 
 // ------------------------------------------------------------------------------------- page
@@ -108,6 +108,7 @@ export function VoicePage() {
   const [consentOpen, setConsentOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [photo, setPhoto] = useState<Blob>()
   const textRef = useRef<HTMLTextAreaElement>(null)
   const locale = useLocale()
 
@@ -121,7 +122,7 @@ export function VoicePage() {
   useEffect(() => {
     if (pendingId && poll.data && isFinished(poll.data)) void refresh(poll.data.conversation_id)
   }, [pendingId, poll.data, refresh])
-  const waiting = !!pendingId && !isFinished(poll.data)
+  const waiting = !!pendingId && !isFinished(poll.data) && !poll.gaveUp
 
   // back online: send what waited, with the same keys (the server dedupes)
   useEffect(() => {
@@ -141,23 +142,22 @@ export function VoicePage() {
     return created.id
   }
 
-  const send = async (input: Omit<TurnInput, 'key' | 'conversationId'>) => {
+  const send = async (input: Omit<TurnInput, 'key' | 'conversationId' | 'image'>) => {
     setNotice(undefined)
     setMic('sending')
     let conversationId: string | undefined
     try {
       conversationId = await ensureConversation()
-      const full: TurnInput = { ...input, key: newIdempotencyKey(), conversationId }
+      const full: TurnInput = { ...input, image: photo, key: newIdempotencyKey(), conversationId }
+      setPhoto(undefined)
       if (!online) {
         const ok = await voiceOutbox.add({ ...full, createdAt: Date.now() })
         setNotice({ kind: ok ? 'queued' : 'queueFull' })
         return
       }
       try {
-        const turn = await voiceApi.sendTurn(full)
-        client.setQueryData(voiceKeys.turn(turn.id), turn)
-        if (isFinished(turn)) void refresh(conversationId)
-        else setPendingId(turn.id)
+        const sent = await voiceApi.sendTurn(full)
+        setPendingId(sent.turn_id)
         void refresh(conversationId)
       } catch (err) {
         if (!isNetworkError(err)) throw err
@@ -209,12 +209,11 @@ export function VoicePage() {
     cancelled.current = false
     if (cfg.server_stt && micSupported()) {
       try {
-        recording.current = await startRecording(cfg.max_seconds)
+        recording.current = await startRecording(cfg.max_seconds, cfg.audio_types)
         setMic('recording')
-        const wav = await recording.current.done
+        const audio = await recording.current.done
         recording.current = undefined
-        setMic('converting')
-        await send({ audio: wav })
+        await send({ audio })
       } catch (err) {
         recording.current = undefined
         if (!cancelled.current) micFailed(err)
@@ -230,7 +229,7 @@ export function VoicePage() {
         stopListening.current = undefined
         if (cancelled.current) return
         if (!heard) throw new RecorderError('too_short')
-        await send({ text: heard, sttSource: 'browser' })
+        await send({ text: heard })
       } catch (err) {
         micFailed(
           err instanceof Error && err.message === 'denied' ? new RecorderError('denied') : err,
@@ -335,7 +334,7 @@ export function VoicePage() {
       <div aria-live="polite" role="status" className="space-y-2">
         {waiting ? <p className="font-medium">{t('voice.turn.thinking')}</p> : null}
         {mic === 'sending' ? <p className="font-medium">{t('voice.turn.sending')}</p> : null}
-        {mic === 'converting' ? <p className="font-medium">{t('voice.mic.converting')}</p> : null}
+        {poll.gaveUp ? <p className="font-medium">{t('voice.turn.slow')}</p> : null}
         {notice ? <NoticeView notice={notice} /> : null}
       </div>
 
@@ -351,6 +350,8 @@ export function VoicePage() {
           maxSeconds={config.data.max_seconds}
           busy={busy}
           textRef={textRef}
+          photo={!!photo}
+          onPhoto={setPhoto}
           onMic={() => void startMic()}
           onStop={stopMic}
           onCancel={cancelMic}
@@ -399,6 +400,8 @@ function Composer({
   maxSeconds,
   busy,
   textRef,
+  photo,
+  onPhoto,
   onMic,
   onStop,
   onCancel,
@@ -411,6 +414,8 @@ function Composer({
   maxSeconds: number
   busy: boolean
   textRef: React.RefObject<HTMLTextAreaElement>
+  photo: boolean
+  onPhoto: (photo: Blob | undefined) => void
   onMic: () => void
   onStop: () => void
   onCancel: () => void
@@ -421,6 +426,7 @@ function Composer({
   const locale = useLocale()
   const [text, setText] = useState('')
   const textId = useId()
+  const photoId = useId()
   return (
     <div className="space-y-4">
       {question ? (
@@ -471,6 +477,39 @@ function Composer({
         </div>
       )}
 
+      <div className="flex flex-wrap items-center gap-2">
+        {photo ? (
+          <>
+            <p className="text-sm">{t('voice.photo.added')}</p>
+            <Button variant="ghost" size="sm" onClick={() => onPhoto(undefined)}>
+              <X className="h-4 w-4" aria-hidden="true" />
+              {t('voice.photo.remove')}
+            </Button>
+          </>
+        ) : (
+          <label
+            htmlFor={photoId}
+            className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-border px-3 font-medium"
+          >
+            <ImagePlus className="h-5 w-5" aria-hidden="true" />
+            {t('voice.photo.add')}
+          </label>
+        )}
+        <input
+          id={photoId}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="sr-only"
+          disabled={busy}
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            if (file) void compressPhoto(file).then(onPhoto, () => onPhoto(undefined))
+          }}
+        />
+      </div>
+
       <form
         className="space-y-2"
         onSubmit={(e) => {
@@ -518,8 +557,9 @@ function TurnView({
   let label = turn.input_kind === 'audio' ? t('voice.turn.said') : t('voice.turn.typed')
   if (turn.input_kind === 'answer') {
     const asked = [...previous].reverse().find((p) => p.reply?.action === 'ask')?.reply?.question
-    const option = asked?.options.find((o) => o.id === turn.answer_option_id)
-    said = option ? pick(option.text, locale) : null
+    // the server echoes the tapped option's Bangla text; show it in the screen's language
+    const option = asked?.options.find((o) => o.text.bn === turn.transcript)
+    said = option ? pick(option.text, locale) : turn.transcript
     label = t('voice.turn.answered')
   }
   return (
@@ -540,9 +580,21 @@ function TurnView({
         )}
       </div>
       {turn.status === 'failed' ? (
-        <Card>
-          <p>{t('voice.error.failed')}</p>
-        </Card>
+        <div className="space-y-3">
+          <Card>
+            <p>
+              {t(`voice.error.${turn.error_code ?? 'failed'}`, {
+                defaultValue: t('voice.error.failed'),
+              })}
+            </p>
+          </Card>
+          {turn.error_code === 'llm_unavailable' || turn.error_code === 'cap_reached' ? (
+            <OfficerHelpCard
+              region={conversation?.region_code ?? savedRegion()}
+              conversation={conversation}
+            />
+          ) : null}
+        </div>
       ) : null}
       {turn.status === 'done' && turn.reply ? (
         <ReplyView reply={turn.reply} turn={turn} conversation={conversation} />
@@ -628,10 +680,8 @@ function ReplyView({
       )
     }
     case 'escalate': {
-      const body = t(`voice.escalate.${reply.reason}`, {
-        defaultValue: t('voice.escalate.human_requested'),
-      })
-      const urgent = reply.reason === 'health_emergency'
+      const body = reply.message ? pick(reply.message, locale) : t('voice.escalate.human_requested')
+      const urgent = reply.reason === 'risk_words'
       return (
         <div className="space-y-3">
           <Card className={urgent ? 'border-danger' : 'border-warning'}>
@@ -658,37 +708,10 @@ function ReplyView({
       return (
         <Card className="border-sky">
           <p className="text-lg">
-            {t(`voice.outOfScope.${reply.reason}`, {
-              defaultValue: t('voice.outOfScope.not_rice'),
-            })}
+            {reply.message ? pick(reply.message, locale) : t('voice.outOfScope.not_rice')}
           </p>
         </Card>
       )
-    case 'area_alerts': {
-      const alerts = reply.alerts ?? []
-      return (
-        <Card>
-          <div className="flex items-center gap-2">
-            <Megaphone className="h-6 w-6 text-primary" aria-hidden="true" />
-            <CardTitle>{t('voice.alerts.title')}</CardTitle>
-          </div>
-          {alerts.length === 0 ? (
-            <p className="mt-2">{t('voice.alerts.empty')}</p>
-          ) : (
-            <ul className="mt-2 space-y-2">
-              {alerts.map((a) => (
-                <li key={a.id} className="rounded-md border border-border p-3">
-                  <p className="font-semibold">{locale === 'bn' ? a.disease_bn : a.disease_en}</p>
-                  <p className="text-sm text-muted">
-                    {t('voice.alerts.count', { cases: formatNumber(a.case_count, locale) })}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      )
-    }
     default:
       return null
   }
@@ -748,16 +771,15 @@ function OfficerHelpCard({
         <Phone className="mt-1 h-6 w-6 shrink-0 text-primary" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <CardTitle>{t('voice.help.title')}</CardTitle>
-          {help.data?.contacts.length ? (
+          {help.data?.callCentre ? (
             <div className="mt-2 grid gap-2">
-              {help.data.contacts.map((c) => (
-                <Button key={c.id} asChild size="lg">
-                  <a href={`tel:${c.phone}`}>
-                    <Phone className="h-5 w-5" aria-hidden="true" />
-                    {t('voice.help.call', { name: pick(c.name, locale) })}
-                  </a>
-                </Button>
-              ))}
+              <Button asChild size="lg">
+                <a href={`tel:${help.data.callCentre.number}`}>
+                  <Phone className="h-5 w-5" aria-hidden="true" />
+                  {t('voice.help.call', { name: t('voice.help.callCentre') })}
+                </a>
+              </Button>
+              <p className="text-sm text-muted">{pick(help.data.callCentre.hours, locale)}</p>
             </div>
           ) : (
             <p className="mt-1 text-sm text-muted">{t('voice.help.noNumber')}</p>

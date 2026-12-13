@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from pydantic import ValidationError
 
@@ -60,7 +62,7 @@ def test_real_sms_without_a_token_is_refused_in_production(token):
 
 
 def test_real_sms_with_a_token_is_accepted_in_production():
-    s = make(sms_provider="bdbulksms", sms_api_token="tok-123456789")
+    s = make(sms_provider="bdbulksms", sms_api_token="not-a-real-token")
     assert s.sms_provider == "bdbulksms"
     assert "api.bdbulksms.net" in s.outbound_allowlist
 
@@ -108,50 +110,113 @@ def test_hosted_platform_refuses_test_and_development_modes(monkeypatch, env):
     assert Settings(_env_file=None, cg_env=env).cg_env == env  # locally they are fine
 
 
-# --- voice agent (plan.md P4, DECISIONS D-043) ----------------------------------------------------
-def test_voice_is_off_by_default_and_uses_muse_spark_1_2():
+# --- temporary phone-verification skip (DECISIONS D-043) ------------------------------------------
+def _ahead(**delta: float) -> datetime:
+    return datetime.now(UTC) + timedelta(**delta)
+
+
+def test_phone_verification_defaults_to_sms_and_is_never_skipped():
+    s = Settings(_env_file=None)
+    assert s.phone_verification == "sms"
+    assert s.phone_verification_skip_until is None
+    assert s.phone_verification_skipped(datetime.now(UTC)) is False
+
+
+def test_skip_without_an_expiry_is_refused_in_production():
+    with pytest.raises(ConfigError, match="PHONE_VERIFICATION_SKIP_UNTIL") as exc:
+        make(phone_verification="skip")
+    assert "skip" in str(exc.value).lower()
+
+
+def test_skip_more_than_seven_days_ahead_is_refused_in_production():
+    with pytest.raises(ConfigError, match="at most 7 days"):
+        make(phone_verification="skip", phone_verification_skip_until=_ahead(days=8))
+
+
+def test_skip_with_a_short_expiry_is_accepted_and_active_until_then():
+    until = _ahead(days=2)
+    s = make(phone_verification="skip", phone_verification_skip_until=until)
+    assert s.phone_verification_skipped(datetime.now(UTC)) is True
+    assert s.phone_verification_skipped(until) is False  # the expiry itself is already off
+    assert s.phone_verification_skipped(until + timedelta(seconds=1)) is False
+
+
+def test_an_expired_skip_starts_but_is_inactive():
+    s = make(phone_verification="skip", phone_verification_skip_until=_ahead(hours=-1))
+    assert s.phone_verification_skipped(datetime.now(UTC)) is False
+
+
+def test_skip_without_expiry_is_inactive_outside_production():
+    s = Settings(_env_file=None, phone_verification="skip")
+    assert s.phone_verification_skipped(datetime.now(UTC)) is False
+
+
+def test_expiry_without_skip_does_nothing():
+    s = make(phone_verification_skip_until=_ahead(days=1))
+    assert s.phone_verification_skipped(datetime.now(UTC)) is False
+
+
+@pytest.mark.parametrize("value", ["2026-12-14T18:00:00", "tomorrow", ""])
+def test_expiry_must_be_a_date_with_a_timezone(value):
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, phone_verification="skip", phone_verification_skip_until=value)
+
+
+def test_expiry_parses_utc_text_from_the_environment(monkeypatch):
+    monkeypatch.setenv("PHONE_VERIFICATION", "skip")
+    monkeypatch.setenv("PHONE_VERIFICATION_SKIP_UNTIL", "2026-12-14T18:00:00Z")
+    s = Settings(_env_file=None)
+    assert s.phone_verification_skip_until == datetime(2026, 12, 14, 18, tzinfo=UTC)
+    assert s.phone_verification_skipped(datetime(2026, 12, 14, 17, 59, tzinfo=UTC)) is True
+    assert s.phone_verification_skipped(datetime(2026, 12, 14, 18, 0, 1, tzinfo=UTC)) is False
+
+
+def test_unknown_phone_verification_value_is_refused():
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, phone_verification="off")
+
+
+# --- voice agent (DECISIONS D-044) ----------------------------------------------------------------
+def test_voice_is_off_by_default_and_sarvam_is_allow_listed():
     s = Settings(_env_file=None)
     assert s.voice_mode == "off"
-    assert s.stt_model == "muse-spark-1.2"
-    assert s.voice_max_seconds == 30 and s.voice_max_audio_kb == 1024
+    assert s.stt_provider == "sarvam" and s.stt_model == "saaras:v4" and s.stt_language == "bn-IN"
+    assert s.voice_max_seconds == 30 and s.voice_retention_days == 30
+    assert "api.sarvam.ai" in s.outbound_allowlist
 
 
-@pytest.mark.parametrize(
-    ("over", "needle"),
-    [
-        ({"voice_mode": "live"}, "STT_API_KEY or LLAMA_API_KEY"),
-        ({"voice_mode": "live", "stt_api_key": "  ", "llama_api_key": ""}, "STT_API_KEY"),
-        ({"voice_mode": "live", "stt_provider": "disabled", "llama_api_key": "k"}, "STT_PROVIDER"),
-        ({"stt_base_url": "http://api.meta.ai/v1"}, "STT_BASE_URL"),
-        ({"stt_provider": "fake"}, "STT_PROVIDER=fake"),
-        ({"voice_mode": "live", "stt_provider": "fake", "llama_api_key": "k"}, "STT_PROVIDER=fake"),
-    ],
-)
-def test_unsafe_voice_configuration_is_refused_in_production(over, needle):
-    with pytest.raises((ConfigError, ValidationError)) as exc:
-        make(**over)
-    assert needle in str(exc.value)
-    assert "k" * 3 not in str(exc.value)  # never echoes a key value
+def test_live_voice_with_sarvam_needs_a_key_in_production():
+    with pytest.raises(ConfigError, match="STT_API_KEY") as exc:
+        make(voice_mode="live", stt_provider="sarvam", stt_api_key="")
+    assert "sk_" not in str(exc.value)
+    assert make(voice_mode="live", stt_api_key="not-a-real-key").voice_mode == "live"
+    # text_only and browser speech recognition send no audio to us: no key needed
+    assert make(voice_mode="text_only").voice_mode == "text_only"
+    assert make(voice_mode="live", stt_provider="browser").stt_provider == "browser"
 
 
-@pytest.mark.parametrize(
-    "over",
-    [
-        {"voice_mode": "live", "llama_api_key": "llama-key-value"},
-        {"voice_mode": "live", "stt_api_key": "stt-key-value"},
-        {"voice_mode": "text_only"},
-        {"voice_mode": "off", "stt_provider": "disabled"},
-    ],
-)
-def test_safe_voice_configuration_is_accepted(over):
-    assert make(**over).is_production
+@pytest.mark.parametrize("mode", ["live", "text_only"])
+def test_fake_speech_to_text_is_refused_in_production(mode):
+    with pytest.raises(ConfigError, match="STT_PROVIDER=fake"):
+        make(voice_mode=mode, stt_provider="fake")
+
+
+def test_fake_speech_to_text_is_allowed_for_local_development():
+    s = Settings(_env_file=None, voice_mode="live", stt_provider="fake")
+    assert s.stt_provider == "fake"
 
 
 @pytest.mark.parametrize(
     "over",
-    [{"voice_max_seconds": 61}, {"voice_max_seconds": 4}, {"voice_max_audio_kb": 4096},
-     {"stt_daily_call_cap": -1}, {"voice_retention_days": 0}],
-)  # fmt: skip
-def test_voice_limits_are_bounded(over):
+    [
+        {"voice_mode": "on"},
+        {"stt_provider": "whisper"},
+        {"voice_max_seconds": 61},
+        {"voice_max_seconds": 0},
+        {"voice_retention_days": 0},
+        {"stt_daily_call_cap": -1},
+    ],
+)
+def test_voice_settings_out_of_range_are_refused(over):
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **over)

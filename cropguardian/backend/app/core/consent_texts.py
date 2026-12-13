@@ -15,12 +15,10 @@ from typing import Literal
 Purpose = Literal["service", "training_use", "push_alerts", "voice_processing"]
 Locale = Literal["bn", "en"]
 
-CURRENT_VERSION = "consent-v1"
-# Asked at registration (and listed in settings). The registration form binds exactly these three.
-PURPOSES: tuple[Purpose, ...] = ("service", "training_use", "push_alerts")
-# Asked only where the feature is first used, with its own text version (DECISIONS D-043).
-VOICE_PURPOSE: Purpose = "voice_processing"
-VOICE_VERSION = "voice-v1"
+CURRENT_VERSION = "consent-v2"
+# Asked on the sign-up form. Voice is asked later, in the voice screen, before the first recording.
+SIGNUP_PURPOSES: tuple[Purpose, ...] = ("service", "training_use", "push_alerts")
+PURPOSES: tuple[Purpose, ...] = (*SIGNUP_PURPOSES, "voice_processing")
 
 
 @dataclass(frozen=True)
@@ -84,7 +82,9 @@ _V1: dict[Purpose, ConsentText] = {
     ),
 }
 
-_VOICE_V1: dict[Purpose, ConsentText] = {
+# v2 = v1 unchanged + voice (DECISIONS D-044). Wording team-authored; Bangla reviewed by Raisa (S2).
+_V2: dict[Purpose, ConsentText] = {
+    **_V1,
     "voice_processing": ConsentText(
         purpose="voice_processing",
         required=False,
@@ -105,10 +105,7 @@ _VOICE_V1: dict[Purpose, ConsentText] = {
     ),
 }
 
-_BY_VERSION: dict[str, dict[Purpose, ConsentText]] = {
-    CURRENT_VERSION: _V1,
-    VOICE_VERSION: _VOICE_V1,
-}
+_BY_VERSION: dict[str, dict[Purpose, ConsentText]] = {"consent-v1": _V1, CURRENT_VERSION: _V2}
 
 
 class UnknownConsentError(ValueError):
@@ -122,5 +119,5 @@ def get_text(purpose: str, version: str = CURRENT_VERSION) -> ConsentText:
         raise UnknownConsentError(f"unknown consent {purpose!r} / {version!r}") from exc
 
 
-def current_texts() -> list[ConsentText]:
-    return [_BY_VERSION[CURRENT_VERSION][p] for p in PURPOSES]
+def current_texts(purposes: tuple[Purpose, ...] = PURPOSES) -> list[ConsentText]:
+    return [_BY_VERSION[CURRENT_VERSION][p] for p in purposes]

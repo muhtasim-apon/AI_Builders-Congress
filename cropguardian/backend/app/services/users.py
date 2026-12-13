@@ -19,7 +19,7 @@ from app.db.session import session_scope
 from app.domain.phone import mask_phone
 from app.services import events
 
-OPTIONAL_CONSENTS = ("training_use", "push_alerts")
+OPTIONAL_CONSENTS = ("training_use", "push_alerts", "voice_processing")
 
 
 @dataclass(frozen=True)
@@ -106,53 +106,6 @@ class UsersService:
                 }
             )
         return out
-
-    async def voice_consent(self, p: Principal) -> dict[str, Any]:
-        """The separate, optional voice consent (own text version, D-044)."""
-        item = consent_texts.get_text(consent_texts.VOICE_PURPOSE, consent_texts.VOICE_VERSION)
-        async with self._scope(p) as db:
-            granted = (
-                await db.execute(
-                    text(
-                        "SELECT granted FROM consents WHERE user_id = CAST(:i AS uuid) "
-                        "AND purpose = :p AND text_version = :v"
-                    ),
-                    {"i": p.user_id, "p": item.purpose, "v": consent_texts.VOICE_VERSION},
-                )
-            ).scalar_one_or_none()
-        return {
-            "purpose": item.purpose,
-            "required": False,
-            "version": consent_texts.VOICE_VERSION,
-            "title": dict(item.title),
-            "body": dict(item.body),
-            "granted": granted is True,
-        }
-
-    async def set_voice_consent(
-        self, p: Principal, info: RequestInfo, *, granted: bool
-    ) -> dict[str, Any]:
-        now: datetime = utcnow()
-        version = consent_texts.VOICE_VERSION
-        async with self._scope(p) as db:
-            await db.execute(
-                text(
-                    "INSERT INTO consents (tenant_id, user_id, purpose, granted, text_version, "
-                    "granted_at, withdrawn_at) VALUES (:t, CAST(:u AS uuid), :p, :g, :v, :ga, :wa) "
-                    "ON CONFLICT (user_id, purpose, text_version) DO UPDATE SET "
-                    "granted = EXCLUDED.granted, granted_at = EXCLUDED.granted_at, "
-                    "withdrawn_at = EXCLUDED.withdrawn_at"
-                ),
-                {"t": p.tenant_id, "u": p.user_id, "p": consent_texts.VOICE_PURPOSE, "g": granted,
-                 "v": version, "ga": now if granted else None, "wa": None if granted else now},
-            )  # fmt: skip
-            await events.record(
-                db, action="consent.granted" if granted else "consent.withdrawn",
-                actor_id=p.user_id, actor_role=p.role, tenant_id=p.tenant_id,
-                object_type="consent", object_id=consent_texts.VOICE_PURPOSE,
-                request_id=info.request_id, ip_hash=info.ip_hash, after={"version": version},
-            )  # fmt: skip
-        return await self.voice_consent(p)
 
     async def set_consent(
         self, p: Principal, info: RequestInfo, *, purpose: str, granted: bool

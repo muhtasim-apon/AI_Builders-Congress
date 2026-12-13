@@ -32,3 +32,7 @@ honesty field, no server-side transfer), stored XSS (1), SSRF via STT URL (env-o
 
 Still to do before deploy (plan.md P13): review the full diff again, and check the hosted CSP and headers
 over https.
+
+## Addendum 13 Dec: after adopting Apon's backend (D-052)
+
+The reviewed backend above was replaced by `main`'s (Apon, PR #58), which has no review file of its own. What changed on this branch since the review: the voice screen now calls the contract endpoints; uploads are the phone's own audio format (server checks magic bytes and size, unchanged); a leaf photo can go with a turn (`image`, same server checks as scans); `voice_policy.scrub` additionally masks phone numbers spoken as words and NFC-normalises text (also before risk words); advice turns return the disease code and names (KB data, no personal data). Inline review of these changes: no new sink (React text only, no `innerHTML`), no new endpoint, no new SQL, no logging of words/audio/photos. **A full `/security-review` of `main`'s voice backend is still owed before the deploy (plan.md P13).**

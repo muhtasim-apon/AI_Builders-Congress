@@ -33,7 +33,9 @@ def test_farmer_register_verify_and_me(app_client: Api):
     consents = {
         c["purpose"]: c["granted"] for c in app_client.get("/api/v1/me/consents").json()["consents"]
     }
-    assert consents == {"service": True, "training_use": True, "push_alerts": False}
+    assert consents == {
+        "service": True, "training_use": True, "push_alerts": False, "voice_processing": False,
+    }  # fmt: skip
     cookie = app_client.c.cookies.get("__Host-cg_session")
     assert cookie and len(cookie) >= 43
     stored = [r[0] for r in sql("SELECT token_hash FROM sessions")]

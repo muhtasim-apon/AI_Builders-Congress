@@ -12,16 +12,15 @@ export interface OutboxItem {
   createdAt: number
 }
 
-/** A voice turn waiting for the network (plan.md P7). Audio stays on the farmer's own phone until it
+/** A voice turn waiting for the network (plan.md P7). Audio and photo stay on the phone until it
  * is sent, then it is removed; "Delete all" in the conversation clears it too. */
 export interface VoiceOutboxItem {
   key: string // the turn's Idempotency-Key
   conversationId: string
   audio?: Blob
   text?: string
-  sttSource?: 'browser'
   answerOptionId?: string
-  scanId?: string
+  image?: Blob
   createdAt: number
 }
 

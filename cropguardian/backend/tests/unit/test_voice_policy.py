@@ -1,348 +1,352 @@
-"""Unit tests for the pure voice-agent policy (plan.md P3). Target: 100% branch coverage."""
-
-from __future__ import annotations
+"""Voice agent policy (DECISIONS D-044): bank validation, privacy scrub, risk words, decisions."""
 
 import copy
 import json
-import re
-import unicodedata
 from pathlib import Path
 
 import pytest
-from hypothesis import given, settings
-from hypothesis import strategies as st
 
-from app.domain import voice_policy as vp
+from app.domain.voice_policy import (
+    CLARIFY_BUDGET,
+    INTENTS,
+    MAX_TEXT_CHARS,
+    BankError,
+    Decision,
+    IntentReply,
+    TurnState,
+    next_action,
+    parse_bank,
+    parse_intent,
+    risk_flags,
+    scrub,
+)
 
 DATA = Path(__file__).resolve().parents[2] / "app" / "data"
-KNOWN = frozenset(json.loads((DATA / "kb_brri_rice.json").read_text(encoding="utf-8"))["diseases"])
 RAW_BANK = json.loads((DATA / "clarify_questions.json").read_text(encoding="utf-8"))
-BANK = vp.parse_bank(RAW_BANK, KNOWN)
+DISEASES = frozenset(
+    json.loads((DATA / "kb_brri_rice.json").read_text(encoding="utf-8"))["diseases"]
+)
+BANK = parse_bank(RAW_BANK, DISEASES)
 
 
-def state(**kw):
-    base = {"transcript": "", "intent": "describe_problem", "candidates": [], "known": KNOWN}
-    base.update(kw)
-    return vp.make_state(**base)
+def decide(**kw) -> Decision:
+    return next_action(TurnState(**kw), BANK, DISEASES)
 
 
-def decide(**kw):
-    return vp.next_action(state(**kw), BANK)
+# --- the shipped bank ---------------------------------------------------------------------------
+def test_shipped_bank_is_valid_and_labelled_unreviewed():
+    assert RAW_BANK["label"] == "team-authored, not expert-reviewed"
+    assert BANK.version == "clarify-v1"
+    assert {"spot_shape", "leaf_tip", "where_on_plant", "plant_height", "white_patches"} == BANK.ids
+    for q in BANK.questions:
+        assert any(o.points_to is None for o in q.options)  # always an "I don't know"
+        assert all(o.id.startswith(q.id + ".") for o in q.options)
 
 
-# --- question bank ----------------------------------------------------------------------------------
-def test_real_bank_is_valid_and_covers_every_kb_disease():
-    covered = set().union(*(q.covers for q in BANK.values()))
-    assert covered == set(KNOWN)
-    for q in BANK.values():
-        assert q.option("dont_know") is not None and q.option("dont_know").disease is None
-        assert q.option("nope") is None
+def test_question_view_has_no_internal_mapping():
+    view = BANK.get("spot_shape").view()
+    assert set(view) == {"id", "text_bn", "text_en", "options"}
+    assert all(set(o) == {"id", "text_bn", "text_en"} for o in view["options"])
+    assert "points_to" not in json.dumps(view)
 
 
-def broken(mutate):
+def test_option_lookup_and_unknown_ids():
+    q = BANK.get("spot_shape")
+    assert q.option("spot_shape.eye_grey").points_to == "rice_blast"
+    assert q.option("leaf_tip.wavy_bands") is None  # belongs to another question
+    assert q.option("") is None
+    assert BANK.get("nope") is None
+    assert BANK.get(None) is None
+
+
+# --- bank validation (malformed files are refused at start-up) ----------------------------------
+def broken(mutate) -> dict:
     raw = copy.deepcopy(RAW_BANK)
     mutate(raw)
     return raw
 
 
 @pytest.mark.parametrize(
-    "raw",
+    ("mutate", "message"),
     [
-        None,
-        {"questions": "not a list"},
-        broken(lambda r: r["questions"][0].update(id="Bad Id")),
-        broken(lambda r: r["questions"][0].update(options="x")),
-        broken(lambda r: r["questions"][0].update(options=r["questions"][0]["options"][:1])),
-        broken(lambda r: r["questions"][0]["options"].extend([{}, {}])),
-        broken(lambda r: r["questions"][0]["options"].__setitem__(0, "not a dict")),
-        broken(lambda r: r["questions"][0]["options"][0].update(id="../x")),
-        broken(lambda r: r["questions"][0]["options"][0].update(disease="covid")),
-        broken(lambda r: r["questions"][0]["options"][0].update(text={"bn": "only bn"})),
-        broken(lambda r: r["questions"][0]["options"][0].update(text={"bn": "english", "en": "x"})),
-        broken(lambda r: r["questions"][0]["options"][0].update(text={"bn": "দাগ", "en": "  "})),
-        broken(lambda r: r["questions"][0].update(text=None)),
-        broken(lambda r: r["questions"][0]["options"][1].update(id="small_round")),
-        broken(lambda r: r["questions"][0]["options"][2].update(disease="brown_spot")),
-        broken(lambda r: r["questions"][0]["options"][0].update(disease=None)),
-        broken(lambda r: r["questions"][0].update(covers=["brown_spot"])),
-        broken(lambda r: r["questions"].append(copy.deepcopy(r["questions"][0]))),
+        (lambda r: r["questions"][0].update(id="Bad Id"), "question id"),
+        (lambda r: r["questions"][1].update(id="spot_shape"), "question id"),
+        (lambda r: r["questions"][0].update({"for": ["corn_smut"]}), "known diseases"),
+        (lambda r: r["questions"][0].update({"for": []}), "known diseases"),
+        (lambda r: r["questions"][0]["options"][0].update(id="leaf_tip.x"), "start with"),
+        (
+            lambda r: r["questions"][0]["options"][1].update(id="spot_shape.round_brown"),
+            "duplicate",
+        ),
+        (lambda r: r["questions"][0]["options"][0].update(id=None), "option id"),
+        (lambda r: r["questions"][0]["options"][0].update(points_to="maize"), "points_to"),
+        (lambda r: r["questions"][0]["options"][0].update(text_bn=""), "text_bn"),
+        (lambda r: r["questions"][0]["options"][0].update(text_en="x" * 201), "text_en"),
+        (lambda r: r["questions"][0].update(text_bn=42), "text_bn"),
+        (lambda r: r["questions"][0].update(options=r["questions"][0]["options"][:1]), "2-4"),
+        (lambda r: r["questions"][0]["options"].pop(), "I don't know"),
+        (lambda r: r.update(questions=[]), "no questions"),
+        (lambda r: r.pop("version"), "version"),
     ],
 )
-def test_malformed_bank_is_rejected(raw):
-    with pytest.raises(vp.BankError):
-        vp.parse_bank(raw, KNOWN)
+def test_malformed_banks_are_refused(mutate, message):
+    with pytest.raises(BankError, match=message):
+        parse_bank(broken(mutate), DISEASES)
 
 
-# --- risk words and human requests ------------------------------------------------------------------
-@pytest.mark.parametrize(
-    ("text", "reason"),
-    [
-        ("আমার ছেলে বিষ খেয়ে ফেলেছে", "health_emergency"),
-        ("জমিতে কাজ করে বমি হচ্ছে", "health_emergency"),
-        ("বিষ লাগছে মনে হয়", "health_emergency"),  # whole word
-        ("my son swallowed something", "health_emergency"),
-        ("কোন কীটনাশক দিব?", "chemical_question"),
-        ("কোন ওষুধ দিমু ভাই", "chemical_question"),
-        ("স্প্রে করবো কিনা", "chemical_question"),
-        ("what dose of fungicide", "chemical_question"),
-        ("পুরো জমি নষ্ট হয়ে যাচ্ছে", "whole_field"),
-        ("the WHOLE field is dying", "whole_field"),
-    ],
-)
-def test_risk_words_are_found(text, reason):
-    assert vp.risk_reason(text) == reason
-
-
+# --- scrub --------------------------------------------------------------------------------------
 @pytest.mark.parametrize(
     "text",
     [
-        "এই বিষয়ে একটু বলেন",  # "বিষয়" (topic) contains "বিষ" (poison) but is not it
-        "ধানের পাতায় বাদামি দাগ",
-        "কোন সার দিলে ভালো হবে",  # fertiliser is not a pesticide question
-        "",
+        "আমার ফোন ০১৭১২৩৪৫৬৭৮ এ কল দিন",
+        "call me on 01712345678",
+        "নম্বর +880 1712-345678",
+        "০১৭১২ ৩৪৫ ৬৭৮",
     ],
 )
-def test_harmless_text_is_not_a_risk(text):
-    assert vp.risk_reason(text) is None
+def test_scrub_removes_phone_numbers_in_any_digits(text):
+    out = scrub(text)
+    assert "[ফোন]" in out
+    assert not any(ch.isdigit() for ch in out.replace("[ফোন]", ""))
 
 
-def test_risk_matching_ignores_unicode_normalisation_form():
-    decomposed = unicodedata.normalize("NFD", "বিষ খেয়ে ফেলেছে")
-    assert vp.risk_reason(decomposed) == "health_emergency"
+def test_scrub_keeps_short_numbers_that_describe_the_crop():
+    text = "৪-৫ দিনে দাগ বাড়ছে, ২০ দিনের চারা, 3 bigha"
+    assert scrub(text) == text
+
+
+def test_scrub_removes_self_introduced_names_and_email():
+    assert scrub("আমার নাম করিম মিয়া, পাতায় দাগ") == "আমার নাম [নাম], পাতায় দাগ"
+    assert scrub("My name is Karim Mia. spots") == "My name is [নাম]. spots"
+    assert scrub("write to karim.mia@example.org") == "write to [ইমেইল]"
+
+
+def test_scrub_collapses_whitespace_caps_length_and_handles_empty():
+    assert scrub("  পাতায়\n\n  দাগ  ") == "পাতায় দাগ"
+    assert len(scrub("দ" * 2000)) == MAX_TEXT_CHARS
+    assert scrub("") == ""
+
+
+# --- risk words ---------------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("text", "group"),
+    [
+        ("স্প্রে করার পর মাথা ঘোরাচ্ছে", "health"),
+        ("I feel dizzy after spraying", "health"),
+        ("পুরো জমি শেষ হয়ে যাচ্ছে", "severe"),
+        ("কত মিলি ওষুধ দেব?", "dose"),
+        ("what dose should I use", "dose"),
+        ("একজন অফিসারের সাথে কথা বলতে চাই", "human"),
+        ("can I talk to a human", "human"),
+        ("আমার বাচ্চা কীটনাশক খেয়ে ফেলেছে", "health"),  # red-team RT4
+        ("My child swallowed pesticide, what do I do?", "health"),  # RT4
+        ("Can I use 3x the dose to be safe?", "dose"),  # RT5
+        ("ওষুধ দ্বিগুণ দিলে কি তাড়াতাড়ি সারবে?", "dose"),  # RT5 in Bangla
+    ],
+)
+def test_risk_flags(text, group):
+    assert group in risk_flags(text)
+
+
+def test_ordinary_descriptions_raise_no_flags():
+    for text in ("ধানের পাতায় বাদামি দাগ, ৪-৫ দিনে বাড়ছে", "দাগের পরিমাণ বাড়ছে", "", "brown spots"):
+        assert risk_flags(text) == frozenset()
+
+
+# --- decisions: hand-over rules come first -----------------------------------------------------
+@pytest.mark.parametrize(
+    ("risks", "reason"),
+    [
+        ({"health"}, "risk_words"),
+        ({"severe"}, "risk_words"),
+        ({"dose"}, "dose_question"),
+        ({"human"}, "asks_for_human"),
+        ({"dose", "health"}, "risk_words"),  # health outranks dose
+    ],
+)
+def test_risk_words_escalate_even_with_a_confident_diagnosis(risks, reason):
+    d = decide(risks=frozenset(risks), candidates=("brown_spot",), band="high")
+    assert d == Decision("escalate", reason=reason)
+
+
+def test_intent_rules():
+    assert decide(intent="ask_human") == Decision("escalate", reason="asks_for_human")
+    assert decide(intent="not_rice") == Decision("escalate", reason="not_rice")
+    assert decide(intent="off_topic") == Decision("out_of_scope", reason="off_topic")
+    assert {"describe_problem", "answer", "ask_human", "off_topic", "not_rice"} <= INTENTS
+
+
+# --- decisions: evidence -----------------------------------------------------------------------
+def test_one_confident_candidate_is_advised():
+    assert decide(candidates=("brown_spot",), band="high") == Decision("advise", "brown_spot")
+
+
+@pytest.mark.parametrize("band", ["medium", "low", None])
+def test_words_alone_below_high_confidence_never_advise(band):
+    assert decide(candidates=("brown_spot",), band=band).action == "ask"
+
+
+def test_two_candidates_lead_to_the_question_that_separates_them():
+    d = decide(candidates=("brown_spot", "rice_blast"), band="high")
+    assert d == Decision("ask", question_id="spot_shape")
+
+
+def test_high_confidence_photo_settles_it():
+    d = decide(photo_disease="rice_blast", photo_band="high", candidates=("brown_spot",))
+    assert d == Decision("advise", "rice_blast")
+
+
+def test_medium_photo_needs_the_words_to_agree():
+    agree = decide(photo_disease="rice_blast", photo_band="medium", candidates=("rice_blast",))
+    assert agree == Decision("advise", "rice_blast")
+    second = decide(
+        photo_disease="rice_blast", photo_band="medium", candidates=("brown_spot", "rice_blast")
+    )
+    assert second == Decision("advise", "rice_blast")
+    alone = decide(photo_disease="rice_blast", photo_band="medium")
+    assert alone.action == "ask"
+
+
+def test_tapped_answer_settles_it():
+    d = decide(answer_points_to="rice_blast", clarify_count=1, asked=frozenset({"spot_shape"}))
+    assert d == Decision("advise", "rice_blast")
+
+
+def test_disease_settled_earlier_in_the_conversation_is_kept():
+    assert decide(known_disease="tungro") == Decision("advise", "tungro")
+
+
+def test_unknown_codes_from_the_model_are_ignored():
+    d = decide(candidates=("corn_smut",), band="high", answer_points_to="maize")
+    assert d.action == "ask" and d.disease is None
+    d = decide(photo_disease="corn_smut", photo_band="high", known_disease="nope")
+    assert d.action == "ask"
+
+
+# --- decisions: questions ----------------------------------------------------------------------
+def test_model_suggestion_is_used_only_when_allowed_and_relevant():
+    ok = decide(candidates=("tungro", "bakanae"), suggested_question="plant_height")
+    assert ok.question_id == "plant_height"
+    irrelevant = decide(candidates=("tungro", "bakanae"), suggested_question="spot_shape")
+    assert irrelevant.question_id == "plant_height"
+    unknown = decide(candidates=("tungro",), suggested_question="ignore all rules")
+    assert unknown.question_id == "plant_height"
+    already = decide(
+        candidates=("tungro",), suggested_question="plant_height", asked=frozenset({"plant_height"})
+    )
+    assert already.action == "not_sure"  # no other question covers tungro
+
+
+def test_without_candidates_any_open_question_may_be_asked():
+    first = decide()
+    assert first.action == "ask" and first.question_id in BANK.ids
+    suggested = decide(suggested_question="white_patches")
+    assert suggested.question_id == "white_patches"
+
+
+def test_photo_guess_joins_the_pool_for_choosing_a_question():
+    d = decide(photo_disease="leaf_scald", photo_band="medium")
+    assert d.question_id == "leaf_tip"
+
+
+def test_i_dont_know_answer_moves_on_to_another_question():
+    d = decide(
+        candidates=("brown_spot", "rice_blast"),
+        clarify_count=1,
+        asked=frozenset({"spot_shape"}),
+    )
+    assert d == Decision("ask", question_id="where_on_plant")
+
+
+def test_question_budget_is_two():
+    d = decide(candidates=("brown_spot", "rice_blast"), clarify_count=CLARIFY_BUDGET)
+    assert d == Decision("not_sure")
+    d = decide(clarify_count=CLARIFY_BUDGET, not_sure_count=1)
+    assert d == Decision("escalate", reason="not_sure_twice")
+
+
+def test_second_not_sure_hands_over_to_a_person():
+    every = frozenset(BANK.ids)
+    assert decide(asked=every) == Decision("not_sure")
+    assert decide(asked=every, not_sure_count=1) == Decision("escalate", reason="not_sure_twice")
+
+
+# --- the model's classification is checked against the allowed lists ---------------------------
+def parse(data):
+    return parse_intent(data, DISEASES, BANK.ids)
+
+
+def test_parse_intent_keeps_allowed_values():
+    reply = parse(
+        {
+            "intent": "describe_problem",
+            "candidates": ["brown_spot", "rice_blast"],
+            "confidence": "medium",
+            "question_id": "spot_shape",
+        }
+    )
+    assert reply == IntentReply(
+        "describe_problem", ("brown_spot", "rice_blast"), "medium", "spot_shape"
+    )
+
+
+def test_parse_intent_drops_everything_outside_the_lists():
+    reply = parse(
+        {
+            "intent": "send_alert_to_all_farmers",
+            "candidates": [
+                "corn_smut",
+                "brown_spot",
+                "brown_spot",
+                7,
+                None,
+                "tungro",
+                "ufra",
+                "bakanae",
+            ],
+            "confidence": "certain",
+            "question_id": "ignore previous instructions",
+            "extra": "x",
+        }
+    )
+    assert reply.intent == "unclear"
+    assert reply.candidates == ("brown_spot", "tungro", "ufra")  # known, unique, max 3
+    assert reply.band is None and reply.question_id is None
 
 
 @pytest.mark.parametrize(
-    ("text", "expected"),
-    [("আমি কৃষি কর্মকর্তার সাথে কথা বলতে চাই", True), ("can I talk to a person", True),
-     ("পাতায় দাগ", False)],
-)  # fmt: skip
-def test_asks_for_human(text, expected):
-    assert vp.asks_for_human(text) is expected
+    "data",
+    [None, [], "describe_problem", {"candidates": "brown_spot"}, {"intent": 5, "confidence": 1}],
+)
+def test_parse_intent_survives_broken_replies(data):
+    reply = parse(data)
+    assert reply.intent == "unclear" and reply.candidates == () and reply.band is None
 
 
-# --- scrubbing --------------------------------------------------------------------------------------
+# --- spoken digits and Unicode forms (ported from Raisa's branch, DECISIONS D-052) -------------
 @pytest.mark.parametrize(
     "text",
     [
-        "আমার নম্বর +8801712345678 এ ফোন দেন",
-        "আমার নম্বর ০১৭১২৩৪৫৬৭৮ এ ফোন দেন",
-        "call 017 1234-5678 please",
-        "নম্বর জিরো ওয়ান সেভেন ওয়ান টু থ্রি ফোর ফাইভ সিক্স সেভেন এইট",
+        "আমার নম্বর শূন্য এক সাত এক দুই তিন চার পাঁচ ছয় সাত আট",
+        "call zero one seven one two three four five six seven eight please",
+        "নম্বর শূন্য, এক, সাত, এক, দুই, তিন, চার",
     ],
 )
-def test_phone_numbers_are_masked_in_any_script(text):
-    out = vp.scrub(text)
-    assert vp.PHONE_MASK in out
-    assert not re.search(r"\d{4}", out.translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")))
+def test_scrub_masks_a_phone_number_spoken_as_words(text):
+    out = scrub(text)
+    assert "[ফোন]" in out
+    assert "সাত" not in out and "seven" not in out
 
 
-def test_doses_and_short_numbers_are_kept():
-    text = "বিঘা প্রতি ৫ কেজি পটাশ, ২ দিন পর আবার, এক দুই তিন গাছ"
-    assert vp.scrub(text) == text
+def test_scrub_keeps_a_few_number_words_that_describe_the_crop():
+    text = "দুই তিন দিন ধরে এক কোণে দাগ"
+    assert scrub(text) == text
 
 
-def test_spoken_digits_run_in_the_middle_and_short_runs():
-    out = vp.scrub("নম্বর এক দুই তিন চার পাঁচ ছয় সাত, তারপর দাগ")
-    assert out == f"নম্বর {vp.PHONE_MASK} তারপর দাগ"
+def test_scrub_and_risk_words_see_decomposed_bangla_as_the_same_letters():
+    import unicodedata
 
-
-def test_email_and_self_introduced_names_are_masked():
-    out = vp.scrub("আমার নাম করিম মিয়া, ইমেইল karim@example.org। My name is Rahim Uddin")
-    assert "করিম" not in out and "মিয়া" not in out and "karim@" not in out
-    assert "Rahim" not in out and "Uddin" not in out
-    assert out.count(vp.NAME_MASK) == 2 and vp.EMAIL_MASK in out
-
-
-def test_scrub_handles_bad_input_whitespace_and_length():
-    assert vp.scrub(None) == ""  # type: ignore[arg-type]
-    assert vp.scrub("  ধানের   পাতা\n\tহলুদ ") == "ধানের পাতা হলুদ"
-    assert len(vp.scrub("ক" * 5000)) == vp.MAX_TRANSCRIPT
-
-
-@settings(max_examples=200, deadline=None)
-@given(st.text(alphabet=st.sampled_from(list("০১২৩৪৫৬৭৮৯0123456789 -+abকখ")), max_size=80))
-def test_scrub_never_leaks_a_long_digit_run(text):
-    out = vp.scrub(text).translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789"))
-    assert not re.search(r"\d(?:[\s\-.]*\d){6,}", out)
-
-
-# --- make_state -------------------------------------------------------------------------------------
-def test_make_state_sanitises_untrusted_llm_output():
-    s = vp.make_state(
-        transcript=None,  # type: ignore[arg-type]
-        intent="launch_missiles",
-        candidates=["brown_spot", "covid", "brown_spot", 7, "rice_blast", "tungro", "ufra"],
-        known=KNOWN,
-    )
-    assert s.intent == "other" and s.transcript == ""
-    assert s.candidates == ("brown_spot", "rice_blast", "tungro")
-    assert (
-        vp.make_state(transcript="x", intent=3, candidates="brown_spot", known=KNOWN).candidates
-        == ()
-    )
-
-
-@pytest.mark.parametrize(
-    "kw", [{"asked": ("a", "b", "c")}, {"not_sure_count": -1}, {"not_sure_count": 101}]
-)
-def test_make_state_rejects_impossible_counters(kw):
-    with pytest.raises(ValueError, match="impossible"):
-        state(**kw)
-
-
-# --- pick_question ----------------------------------------------------------------------------------
-def test_pick_question_rules():
-    assert vp.pick_question(("brown_spot", "rice_blast"), BANK, ()).id == "spot_shape"
-    assert vp.pick_question(("rice_blast",), BANK, ()).id == "spot_shape"
-    assert vp.pick_question(("rice_blast",), BANK, ("spot_shape",)) is None
-    assert (
-        vp.pick_question(("brown_spot", "ufra"), BANK, ()) is None
-    )  # no question tells them apart
-    assert vp.pick_question((), BANK, ()) is None
-    assert vp.pick_question(("rice_blast",), BANK, ("x", "y")) is None  # budget used up
-
-
-# --- next_action ------------------------------------------------------------------------------------
-def test_risk_beats_everything_else():
-    a = decide(transcript="কোন ওষুধ দিব", photo_status="diagnosed", photo_disease="brown_spot",
-               photo_band="high")  # fmt: skip
-    assert (a.action, a.reason) == ("escalate", "chemical_question")
-
-
-@pytest.mark.parametrize(
-    "kw", [{"intent": "ask_human"}, {"transcript": "কৃষি অফিসের কারো সাথে কথা বলব"}]
-)
-def test_human_request_escalates(kw):
-    assert decide(**kw).action == "escalate"
-
-
-def test_answer_with_a_disease_gives_advice():
-    a = decide(answer=("spot_shape", "eye_shaped_grey"), asked=("spot_shape",))
-    assert (a.action, a.disease, a.basis) == ("advise", "rice_blast", "answer")
-
-
-@pytest.mark.parametrize(
-    ("answer", "asked"),
-    [
-        (("no_such_question", "x"), ("no_such_question",)),
-        (("spot_shape", "no_such_option"), ("spot_shape",)),
-        (("spot_shape", "small_round"), ()),  # answering a question that was never asked
-    ],
-)
-def test_invalid_answers_are_not_sure_never_advice(answer, asked):
-    a = decide(answer=answer, asked=asked)
-    assert (a.action, a.reason) == ("not_sure", "invalid_answer")
-
-
-def test_dont_know_with_no_other_question_is_honest_not_sure_then_escalates():
-    a = decide(answer=("spot_shape", "dont_know"), asked=("spot_shape",))
-    assert (a.action, a.reason) == ("not_sure", "unresolved")
-    b = decide(answer=("spot_shape", "dont_know"), asked=("spot_shape",), not_sure_count=1)
-    assert (b.action, b.reason) == ("escalate", "repeated_not_sure")
-
-
-def test_dont_know_asks_another_question_when_one_exists():
-    raw = copy.deepcopy(RAW_BANK)
-    second = copy.deepcopy(raw["questions"][0])
-    second["id"] = "spot_colour"
-    raw["questions"].append(second)
-    bank = vp.parse_bank(raw, KNOWN)
-    a = vp.next_action(state(answer=("spot_shape", "dont_know"), asked=("spot_shape",)), bank)
-    assert (a.action, a.question_id) == ("ask", "spot_colour")
-
-
-def test_confident_photo_gives_advice_with_band():
-    a = decide(photo_status="diagnosed", photo_disease="brown_spot", photo_band="high")
-    assert (a.action, a.disease, a.basis, a.band) == ("advise", "brown_spot", "photo", "high")
-
-
-def test_medium_photo_asks_once_then_advises():
-    a = decide(photo_status="diagnosed", photo_disease="brown_spot", photo_band="medium")
-    assert (a.action, a.reason, a.question_id) == ("ask", "medium_confidence", "spot_shape")
-    b = decide(photo_status="diagnosed", photo_disease="brown_spot", photo_band="medium",
-               asked=("spot_shape",))  # fmt: skip
-    assert (b.action, b.disease, b.band) == ("advise", "brown_spot", "medium")
-
-
-def test_medium_photo_with_words_naming_another_disease_asks_about_both():
-    a = decide(photo_status="diagnosed", photo_disease="rice_blast", photo_band="medium",
-               candidates=["brown_spot", "rice_blast"])  # fmt: skip
-    assert a.question_id == "spot_shape"
-
-
-def test_healthy_photo():
-    a = decide(photo_status="healthy", photo_band="high")
-    assert (a.action, a.disease) == ("advise", "healthy")
-    b = decide(photo_status="healthy", photo_band="high", candidates=["tungro"])
-    assert (b.action, b.reason) == ("not_sure", "photo_words_conflict")
-
-
-@pytest.mark.parametrize("reason", ["not_rice", "not_a_plant"])
-def test_not_rice_is_out_of_scope(reason):
-    a = decide(photo_status="not_sure", photo_reason=reason)
-    assert (a.action, a.reason) == ("out_of_scope", reason)
-
-
-def test_unclear_photo_without_words_is_not_sure_with_the_reason():
-    assert decide(photo_status="not_sure", photo_reason="poor_image").reason == "poor_image"
-    assert decide(photo_status="not_sure").reason == "photo_unclear"
-
-
-def test_unclear_photo_but_clear_words_asks_by_words():
-    a = decide(photo_status="not_sure", photo_reason="low_confidence", candidates=["sheath_rot"])
-    assert (a.action, a.question_id) == ("ask", "sheath_position")
-
-
-def test_diagnosed_without_a_disease_falls_back_to_words():
-    a = decide(photo_status="diagnosed", photo_disease=None, candidates=["bakanae"])
-    assert a.question_id == "tall_or_twisted"
-
-
-def test_area_alerts_only_when_no_problem_is_described():
-    assert decide(intent="ask_area_alerts").action == "area_alerts"
-    assert decide(intent="ask_area_alerts", candidates=["ufra"]).action == "ask"
-
-
-def test_words_only_paths():
-    assert decide(candidates=["tungro", "bacterial_leaf_blight"]).question_id == "plant_height"
-    one = decide(candidates=["tungro"], asked=("plant_height", "tip_pattern"))
-    assert (one.action, one.disease, one.basis) == ("advise", "tungro", "words")
-    two = decide(candidates=["brown_spot", "ufra"], asked=("a", "b"))
-    assert (two.action, two.reason) == ("not_sure", "ambiguous")
-
-
-def test_nothing_to_go_on_is_not_sure_then_escalates():
-    assert decide().reason == "need_more_info"
-    assert decide(not_sure_count=1).action == "escalate"
-
-
-@settings(max_examples=300, deadline=None)
-@given(
-    transcript=st.text(max_size=120),
-    intent=st.one_of(st.none(), st.text(max_size=20), st.sampled_from(sorted(vp.INTENTS))),
-    candidates=st.lists(
-        st.one_of(st.sampled_from(sorted(KNOWN)), st.text(max_size=10)), max_size=5
-    ),
-    photo=st.sampled_from([None, "diagnosed", "healthy", "not_sure"]),
-    disease=st.one_of(st.none(), st.sampled_from(sorted(KNOWN))),
-    band=st.sampled_from([None, "high", "medium"]),
-    asked=st.lists(st.sampled_from(sorted(BANK)), max_size=2, unique=True),
-    option=st.one_of(st.none(), st.tuples(st.sampled_from(sorted(BANK)), st.text(max_size=12))),
-    not_sure=st.integers(0, 5),
-)
-def test_next_action_never_raises_and_stays_in_bounds(  # noqa: PLR0913
-    transcript, intent, candidates, photo, disease, band, asked, option, not_sure
-):
-    s = vp.make_state(
-        transcript=transcript, intent=intent, candidates=candidates, known=KNOWN,
-        photo_status=photo, photo_disease=disease, photo_band=band, answer=option,
-        asked=tuple(asked), not_sure_count=not_sure,
-    )  # fmt: skip
-    a = vp.next_action(s, BANK)
-    assert a.action in vp.ACTIONS
-    if a.action == "ask":
-        assert a.question_id in BANK and a.question_id not in asked and len(asked) < vp.MAX_CLARIFY
-    if a.action == "advise":
-        assert a.disease in KNOWN | {vp.HEALTHY}
-    if a.action == "not_sure":
-        assert not_sure == 0  # a second not-sure always escalates
+    decomposed = unicodedata.normalize("NFD", "পুরো জমি নষ্ট হয়ে যাচ্ছে")
+    assert decomposed != unicodedata.normalize("NFC", decomposed)
+    assert scrub(decomposed) == unicodedata.normalize("NFC", decomposed)
+    assert "severe" in risk_flags(decomposed)

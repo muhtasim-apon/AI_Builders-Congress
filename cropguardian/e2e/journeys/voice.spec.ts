@@ -8,7 +8,8 @@ import { expect, test } from '../fixtures'
 /**
  * Voice agent journeys (plan.md P8, milestone M3) on the local stack, 360 px, Bangla and English.
  *
- * Needs: API with CG_ENV=test VOICE_MODE=live STT_PROVIDER=fake (fixed transcript, no network) and
+ * Needs: API (Apon's voice backend, DECISIONS D-044/D-052) with CG_ENV=test VOICE_MODE=live
+ * STT_PROVIDER=fake (fixed transcript, no network) and
  * the built SPA (`vite preview`) as E2E_BASE_URL. The production CSP from frontend/vercel.json is
  * added to every page here (minus upgrade-insecure-requests: the local stack is plain http).
  * Chromium only: the microphone is Chromium's fake capture device (a beep, never a real voice clip).
@@ -29,17 +30,18 @@ const CSP = (
 )
   .find((h) => h.key === 'Content-Security-Policy')!
   .value.replace(/;\s*upgrade-insecure-requests/, '')
-const FAKE_TRANSCRIPT = 'পাতায় বাদামি দাগ দেখা যাচ্ছে'
+// backend/app/services/stt.py FAKE_TRANSCRIPT (STT_PROVIDER=fake)
+const FAKE_TRANSCRIPT = 'ধানের পাতায় বাদামি দাগ, চার পাঁচ দিনে বাড়ছে'
 const BROWN_SPOT = { bn: 'বাদামি দাগ রোগ', en: 'Brown spot' }
-type Text = Record<'bn' | 'en', string>
-const SMALL_ROUND = (
+const ROUND = (
   readJson('backend/app/data/clarify_questions.json').questions as {
     id: string
-    options: { id: string; text: Text }[]
+    options: { id: string; text_bn: string; text_en: string }[]
   }[]
 )
   .find((q) => q.id === 'spot_shape')!
-  .options.find((o) => o.id === 'small_round')!.text
+  .options.find((o) => o.id === 'spot_shape.round_brown')!
+const SMALL_ROUND = { bn: ROUND.text_bn, en: ROUND.text_en }
 
 type Locale = 'bn' | 'en'
 
@@ -94,7 +96,11 @@ async function start(page: Page, locale: Locale) {
     captcha: 'bypass',
   })
   expect(login.status).toBeLessThan(300)
-  expect((await api(page, 'PUT', '/api/v1/voice/consent', { granted: false })).status).toBe(200)
+  const consent = await api(page, 'PUT', '/api/v1/me/consents', {
+    purpose: 'voice_processing',
+    granted: false,
+  })
+  expect(consent.status).toBe(200)
 }
 
 async function turnCount(page: Page): Promise<number> {
@@ -163,8 +169,11 @@ for (const locale of ['bn', 'en'] as const) {
       expect(cspViolations).toEqual([])
     })
 
-    test(`2. text only, no photo`, async ({ page, cspViolations }) => {
-      const { v } = s(locale)
+    test(`2. text only, no photo -> question -> answer -> advice`, async ({
+      page,
+      cspViolations,
+    }) => {
+      const { v, fill, sources } = s(locale)
       await start(page, locale)
       await page.goto('/app')
       await page.getByRole('link', { name: v.entry }).click()
@@ -174,11 +183,14 @@ for (const locale of ['bn', 'en'] as const) {
         timeout: 20_000,
       })
       await expect(page.getByText('পাতায় দাগ পড়েছে')).toBeVisible()
-      // no model locally and no photo: the honest reply is "tell us more", never a guess
-      await expect(page.getByText(v.notSure.need_more_info)).toBeVisible({
-        timeout: 20_000,
-      })
-      expect(await turnCount(page)).toBe(1)
+      // no model locally: the curated bank question decides, never a guess from the words alone
+      await expect(page.getByText(v.question.title)).toBeVisible({ timeout: 20_000 })
+      await page.getByRole('button', { name: SMALL_ROUND[locale] }).click()
+      await expect(page.getByText(fill(v.advice.answer, { name: BROWN_SPOT[locale] }))).toBeVisible(
+        { timeout: 20_000 },
+      )
+      await expect(page.getByText(sources, { exact: true }).first()).toBeVisible()
+      expect(await turnCount(page)).toBe(2)
       expect(cspViolations).toEqual([])
     })
 
@@ -192,9 +204,7 @@ for (const locale of ['bn', 'en'] as const) {
       await page.goto('/app/ask')
       await page.getByLabel(v.text.label).fill('পাতায় দাগ পড়েছে')
       await page.getByRole('button', { name: v.text.send }).click()
-      await expect(page.getByText(v.notSure.need_more_info)).toBeVisible({
-        timeout: 20_000,
-      })
+      await expect(page.getByText(v.question.title)).toBeVisible({ timeout: 20_000 })
       expect(await turnCount(page)).toBe(1)
 
       await context.setOffline(true)
@@ -242,7 +252,16 @@ for (const locale of ['bn', 'en'] as const) {
       await expect(page.getByText(v.escalate.title)).toBeVisible({
         timeout: 20_000,
       })
-      await expect(page.getByText(v.escalate.whole_field)).toBeVisible()
+      // the hand-over wording is the server's own (escalation.message_bn / message_en)
+      const id = new URL(page.url()).pathname.split('/').pop()
+      const conv = (await api(page, 'GET', `/api/v1/voice/conversations/${id}`)).json as {
+        turns: { escalation: { reason: string; message_bn: string; message_en: string } }[]
+      }
+      const handOver = conv.turns[0]!.escalation
+      expect(handOver.reason).toBe('risk_words')
+      await expect(
+        page.getByText(locale === 'bn' ? handOver.message_bn : handOver.message_en),
+      ).toBeVisible()
       await expect(page.getByText(v.help.title)).toBeVisible()
       // no verified number is configured: no tel: link may appear (D5 is still open)
       await expect(page.getByText(v.help.noNumber)).toBeVisible()

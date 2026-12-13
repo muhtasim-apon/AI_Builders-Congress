@@ -11,3 +11,10 @@
 5f30c798e67eeccf2766bf29b7a5fb084c6f014a:cropguardian/frontend/src/app/pages/auth.test.tsx:generic-api-key:344
 5f30c798e67eeccf2766bf29b7a5fb084c6f014a:cropguardian/frontend/src/app/pages/auth.test.tsx:generic-api-key:370
 5f30c798e67eeccf2766bf29b7a5fb084c6f014a:cropguardian/frontend/src/app/pages/auth.test.tsx:generic-api-key:379
+# Reviewed 2026-12-12: made-up values in already-pushed commits (SMS token "tok-123456789" and
+# "tok-very-secret-123456", Sarvam key "sk_live_123456" and "sk_test_0123456789abcdef"). The working
+# tree now uses "not-a-real-..." values instead. None is a credential.
+74ff805b30289f4e7cf20a2e0a12898a95d10e71:cropguardian/backend/tests/unit/test_config.py:generic-api-key:63
+74ff805b30289f4e7cf20a2e0a12898a95d10e71:cropguardian/backend/tests/unit/test_sms_gateway.py:generic-api-key:19
+6ac1a247f62b4743bfc5e145709977eb5f49d822:cropguardian/backend/tests/unit/test_config.py:generic-api-key:192
+6ac1a247f62b4743bfc5e145709977eb5f49d822:cropguardian/backend/tests/unit/test_stt_service.py:stripe-access-token:24

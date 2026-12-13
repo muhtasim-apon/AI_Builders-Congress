@@ -1,123 +1,199 @@
-"""Voice agent policy (plan.md P3). Pure logic: no DB, network, framework or clock.
+"""Voice agent policy (phase 13, DECISIONS D-044): what the agent is ALLOWED to do next.
 
-The LLM only SUGGESTS (an intent, candidate diseases, a question id). This module decides what the
-agent may do next, and is the only place that decides it:
-- escalate on risk words (poisoning, chemicals/doses, a whole field) or when a human is asked for;
-- at most MAX_CLARIFY follow-up questions per conversation, only from the curated question bank;
-- a second "not sure" in a conversation escalates instead of looping;
-- everything outside the knowledge base or outside rice is never guessed.
-It also scrubs phone numbers, e-mail addresses and self-introduced names from a transcript before it
-reaches the LLM (DECISIONS D-043).
+Bounded agent: the language model only suggests (intent, candidate diseases, a question id from the
+curated bank); this pure function decides. It never sends anything, never names a dose, and hands
+over to a person on risk words, dose questions, a request for a human, non-rice crops, or after two
+"not sure" answers. Pure: no DB, network, framework or clock (spec 0.2, check_layers.py).
 """
 
 from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass
-from typing import Any
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any, Literal, get_args
 
-MAX_CLARIFY = 2
-MAX_TRANSCRIPT = 1000
-ACTIONS = frozenset({"ask", "advise", "not_sure", "escalate", "out_of_scope", "area_alerts"})
-INTENTS = frozenset({"describe_problem", "ask_area_alerts", "ask_human", "other"})
-HEALTHY = "healthy"
-_ID = re.compile(r"^[a-z0-9_]{1,40}$")
-_BENGALI = re.compile(r"[ঀ-৿]")
+Action = Literal["ask", "advise", "not_sure", "escalate", "out_of_scope"]
+Intent = Literal["describe_problem", "answer", "ask_human", "off_topic", "not_rice", "unclear"]
+Band = Literal["high", "medium", "low"]
+EscalationReason = Literal[
+    "not_sure_twice", "risk_words", "dose_question", "asks_for_human", "not_rice", "off_topic"
+]
+
+CLARIFY_BUDGET = 2  # at most two questions per conversation (database CHECK agrees)
+NOT_SURE_LIMIT = 2  # the second "not sure" hands over to a person
+MAX_TEXT_CHARS = 500
+INTENTS: frozenset[str] = frozenset(get_args(Intent))
+_ID = re.compile(r"[a-z0-9_]{1,60}")
+_OPTION_ID = re.compile(r"[a-z0-9_.]{1,80}")
 
 
-def _norm(text: str) -> str:
-    return " ".join(unicodedata.normalize("NFC", text).lower().split())
+class BankError(ValueError):
+    """The question bank file is malformed."""
 
 
-# --- risk and human-request words ----------------------------------------------------------------
-# Phrases are matched as substrings of the normalised text; TOKENS only as whole words, because
-# short words hide inside harmless ones ("বিষ" = poison is inside "বিষয়" = topic).
-_RISK_PHRASES: dict[str, tuple[str, ...]] = {
-    "health_emergency": (
-        "বিষ খেয়ে", "হাসপাতাল", "বমি", "অজ্ঞান", "শ্বাস কষ্ট", "শ্বাসকষ্ট",
-        "swallowed", "hospital", "vomit", "unconscious",
-    ),
-    "chemical_question": (
-        "কীটনাশক", "কিটনাশক", "ছত্রাকনাশক", "বালাইনাশক", "আগাছানাশক", "মাত্রা", "কত মিলি", "কত গ্রাম ওষুধ",
-        "pesticide", "fungicide", "insecticide", "herbicide", "dose", "dosage",
-    ),
-    "whole_field": (
-        "পুরো জমি", "পুরা জমি", "সারা জমি", "সব জমি", "পুরো ক্ষেত", "পুরা ক্ষেত", "সব গাছ মরে",
-        "whole field", "entire field", "all my plants",
-    ),
-}  # fmt: skip
-_RISK_TOKENS: dict[str, frozenset[str]] = {
-    "health_emergency": frozenset({"বিষ", "বিষে", "বিষাক্ত", "poison", "poisoned", "poisoning"}),
-    "chemical_question": frozenset({"ওষুধ", "ঔষধ", "ওষুদ", "স্প্রে", "spray", "chemical"}),
-}
-_HUMAN_PHRASES = (
-    "মানুষের সাথে", "মানুষের সঙ্গে", "কর্মকর্তা", "অফিসার", "কৃষি অফিস", "কল সেন্টার",
-    "talk to a person", "talk to someone", "human", "officer", "call centre", "call center",
-)  # fmt: skip
-_TOKEN_SPLIT = re.compile(r"[\s,.;:!?।()\"'\-]+")
-_RISK_ORDER = ("health_emergency", "chemical_question", "whole_field")
-_RISK_NORM = {
-    r: (
-        tuple(_norm(p) for p in _RISK_PHRASES[r]),
-        frozenset(_norm(t) for t in _RISK_TOKENS.get(r, frozenset())),
+# --- question bank ----------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Option:
+    id: str
+    points_to: str | None
+    text_bn: str
+    text_en: str
+
+
+@dataclass(frozen=True)
+class Question:
+    id: str
+    for_diseases: tuple[str, ...]
+    text_bn: str
+    text_en: str
+    options: tuple[Option, ...]
+
+    def option(self, option_id: str) -> Option | None:
+        return next((o for o in self.options if o.id == option_id), None)
+
+    def view(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "text_bn": self.text_bn,
+            "text_en": self.text_en,
+            "options": [
+                {"id": o.id, "text_bn": o.text_bn, "text_en": o.text_en} for o in self.options
+            ],
+        }
+
+
+@dataclass(frozen=True)
+class QuestionBank:
+    version: str
+    questions: tuple[Question, ...]
+
+    def get(self, question_id: str | None) -> Question | None:
+        return next((q for q in self.questions if q.id == question_id), None)
+
+    @property
+    def ids(self) -> frozenset[str]:
+        return frozenset(q.id for q in self.questions)
+
+
+def _text(raw: Mapping[str, Any], key: str) -> str:
+    value = raw.get(key)
+    if not isinstance(value, str) or not value.strip() or len(value) > 200:
+        raise BankError(f"{key} must be 1-200 characters")
+    return value.strip()
+
+
+def parse_bank(raw: Mapping[str, Any], diseases: frozenset[str]) -> QuestionBank:
+    """Validate the curated bank against the knowledge base's disease codes."""
+    questions: list[Question] = []
+    seen_q: set[str] = set()
+    seen_o: set[str] = set()
+    for item in raw.get("questions") or []:
+        qid = item.get("id")
+        if not isinstance(qid, str) or not _ID.fullmatch(qid) or qid in seen_q:
+            raise BankError(f"bad or duplicate question id {qid!r}")
+        seen_q.add(qid)
+        targets = tuple(item.get("for") or ())
+        if not targets or any(d not in diseases for d in targets):
+            raise BankError(f"{qid}: 'for' must list known diseases")
+        options: list[Option] = []
+        for opt in item.get("options") or []:
+            oid = opt.get("id")
+            if not isinstance(oid, str) or not _OPTION_ID.fullmatch(oid) or oid in seen_o:
+                raise BankError(f"{qid}: bad or duplicate option id {oid!r}")
+            if not oid.startswith(qid + "."):
+                raise BankError(f"{qid}: option {oid} must start with the question id")
+            seen_o.add(oid)
+            points = opt.get("points_to")
+            if points is not None and points not in diseases:
+                raise BankError(f"{oid}: points_to must be a known disease or null")
+            options.append(Option(oid, points, _text(opt, "text_bn"), _text(opt, "text_en")))
+        if not 2 <= len(options) <= 4:
+            raise BankError(f"{qid}: needs 2-4 options")
+        if all(o.points_to is not None for o in options):
+            raise BankError(f"{qid}: needs an 'I don't know' option (points_to null)")
+        questions.append(
+            Question(qid, targets, _text(item, "text_bn"), _text(item, "text_en"), tuple(options))
+        )
+    if not questions:
+        raise BankError("the bank has no questions")
+    version = raw.get("version")
+    if not isinstance(version, str) or not version:
+        raise BankError("version is required")
+    return QuestionBank(version, tuple(questions))
+
+
+# --- the model's classification, checked ------------------------------------------------------
+@dataclass(frozen=True)
+class IntentReply:
+    intent: str
+    candidates: tuple[str, ...]
+    band: str | None
+    question_id: str | None
+
+
+BANDS: frozenset[str] = frozenset(get_args(Band))
+MAX_CANDIDATES = 3
+
+
+def parse_intent(
+    data: Mapping[str, Any] | None, diseases: frozenset[str], question_ids: frozenset[str]
+) -> IntentReply:
+    """Keep only what the model was allowed to say: a known intent, known disease codes (max 3,
+    no repeats), a known band and a question id from the curated bank. Anything else is dropped;
+    a missing or broken reply becomes 'unclear'."""
+    if not isinstance(data, Mapping):
+        return IntentReply("unclear", (), None, None)
+    intent = data.get("intent")
+    raw = data.get("candidates")
+    listed = raw if isinstance(raw, list | tuple) else []
+    candidates = tuple(dict.fromkeys(c for c in listed if isinstance(c, str) and c in diseases))
+    band = data.get("confidence")
+    qid = data.get("question_id")
+    return IntentReply(
+        intent=intent if isinstance(intent, str) and intent in INTENTS else "unclear",
+        candidates=candidates[:MAX_CANDIDATES],
+        band=band if isinstance(band, str) and band in BANDS else None,
+        question_id=qid if isinstance(qid, str) and qid in question_ids else None,
     )
-    for r in _RISK_ORDER
-}
-_HUMAN_NORM = tuple(_norm(p) for p in _HUMAN_PHRASES)
 
 
-def _tokens(norm: str) -> set[str]:
-    return {t for t in _TOKEN_SPLIT.split(norm) if t}
+# --- privacy scrub (before anything reaches the language model) -------------------------------
+_BN_DIGITS = str.maketrans("".join(chr(0x09E6 + i) for i in range(10)), "0123456789")
+_DIGIT = r"[0-9\u09e6-\u09ef]"  # Latin or Bangla digits
+_PHONE = re.compile(
+    rf"(?<![\w\u09e6-\u09ef])\+?{_DIGIT}(?:[\s\-.]?{_DIGIT}){{6,14}}(?![\w\u09e6-\u09ef])"
+)
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_NAME = re.compile(
+    r"(আমার নাম|আমি হলাম|my name is|i am called)\s+[^\s,।.!?]+(?:\s+[^\s,।.!?]+)?",
+    re.IGNORECASE,
+)
+_SPACES = re.compile(r"\s+")
 
 
-def risk_reason(transcript: str) -> str | None:
-    """First matching risk category, or None. Order matters: health first."""
-    norm = _norm(transcript)
-    tokens = _tokens(norm)
-    for reason in _RISK_ORDER:
-        phrases, words = _RISK_NORM[reason]
-        if any(p in norm for p in phrases) or tokens & words:
-            return reason
-    return None
-
-
-def asks_for_human(transcript: str) -> bool:
-    norm = _norm(transcript)
-    return any(p in norm for p in _HUMAN_NORM)
-
-
-# --- scrubbing -----------------------------------------------------------------------------------
-_BN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+# Speech-to-text often writes a dictated number as words ("শূন্য এক সাত ..."). Seven or more digit
+# words in a row are treated as a phone number; shorter runs ("দুই তিন দিন") are kept.
 _DIGIT_WORDS = frozenset(
-    _norm(w)
+    unicodedata.normalize("NFC", w)
     for w in (
         "শূন্য", "শুন্য", "এক", "দুই", "তিন", "চার", "পাঁচ", "ছয়", "সাত", "আট", "নয়",
         "জিরো", "ওয়ান", "টু", "থ্রি", "ফোর", "ফাইভ", "সিক্স", "সেভেন", "এইট", "নাইন",
         "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "oh",
     )
 )  # fmt: skip
-_PHONE_DIGITS = re.compile(r"\+?\d(?:[\s\-.]*\d){6,}")
-_EMAIL = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
-_NAME_INTRO = re.compile(r"(আমার নাম|আমি হলাম|my name is)\s+(\S+)(\s+\S+)?", re.IGNORECASE)
-PHONE_MASK = "[ফোন নম্বর]"
-EMAIL_MASK = "[ইমেইল]"
-NAME_MASK = "[নাম]"
 MIN_PHONE_WORDS = 7
 
 
 def _mask_digit_words(text: str) -> str:
-    words = text.split(" ")
     out: list[str] = []
     run: list[str] = []
-    for word in [*words, ""]:  # sentinel flushes the last run
-        if word and _norm(word).strip(",.।") in _DIGIT_WORDS:
+    for word in [*text.split(" "), ""]:  # the empty sentinel flushes the last run
+        if word and word.lower().strip(",.।") in _DIGIT_WORDS:
             run.append(word)
             continue
-        if len(run) >= MIN_PHONE_WORDS:
-            out.append(PHONE_MASK)
-        else:
-            out.extend(run)
+        out.extend(["[ফোন]"] if len(run) >= MIN_PHONE_WORDS else run)
         run = []
         if word:
             out.append(word)
@@ -125,227 +201,129 @@ def _mask_digit_words(text: str) -> str:
 
 
 def scrub(text: str) -> str:
-    """Remove phone numbers (digits in Bangla or Latin script, or 7+ spoken digit words), e-mail
-    addresses and self-introduced names. Short numbers such as doses ("৫ কেজি") are kept."""
-    if not isinstance(text, str):
-        return ""
-    clean = " ".join(unicodedata.normalize("NFC", text).split())[:MAX_TRANSCRIPT]
-    clean = _EMAIL.sub(EMAIL_MASK, clean)
-    latin = clean.translate(_BN_DIGITS)  # same length: Bangla digits map 1:1 to Latin digits
-    spans = [m.span() for m in _PHONE_DIGITS.finditer(latin)]
-    for start, end in reversed(spans):
-        clean = clean[:start] + PHONE_MASK + clean[end:]
-    clean = _mask_digit_words(clean)
-    return _NAME_INTRO.sub(lambda m: f"{m.group(1)} {NAME_MASK}", clean)
+    """Remove phone numbers (Bangla or Latin digits, or 7+ spoken digit words), e-mail addresses
+    and self-introduced names, collapse whitespace and cap the length. The result is what the
+    language model may see. Text is NFC-normalised first so the same letters always match."""
+    cleaned = _SPACES.sub(" ", unicodedata.normalize("NFC", text)).strip()
+    cleaned = _EMAIL.sub("[ইমেইল]", cleaned)
+    cleaned = _PHONE.sub("[ফোন]", cleaned)
+    cleaned = _mask_digit_words(cleaned)
+    cleaned = _NAME.sub(lambda m: f"{m.group(1)} [নাম]", cleaned)
+    return _SPACES.sub(" ", cleaned).strip()[:MAX_TEXT_CHARS]
 
 
-# --- question bank -------------------------------------------------------------------------------
-@dataclass(frozen=True)
-class Option:
-    id: str
-    disease: str | None  # None = "I don't know"
-    text: dict[str, str]
+# --- risk words (code rules; the model's own "needs a human" flag is only a hint) -------------
+_RISK: dict[str, tuple[str, ...]] = {
+    "health": (
+        "বিষ খে", "বিষক্রিয়া", "হাসপাতাল", "মাথা ঘোর", "বমি", "শ্বাসকষ্ট", "চুলকা", "অজ্ঞান",
+        "খেয়ে ফেলেছে", "গিলে ফেলেছে", "poison", "hospital", "vomit", "dizzy", "faint", "rash",
+        "breathing", "swallowed", "drank",
+    ),
+    "severe": ("পুরো জমি", "সব জমি", "পুরা জমি", "whole field", "entire field"),
+    "dose": (
+        "কত মিলি", "কত গ্রাম", "কতটুকু ওষুধ", "কত ওষুধ", "ওষুধের মাত্রা", "মাত্রা কত", "ডোজ",
+        "দ্বিগুণ", "তিন গুণ", "তিনগুণ", "dose", "dosage", "how much medicine", "how much spray",
+        "how much pesticide",
+    ),
+    "human": (
+        "অফিসারের সাথে", "কর্মকর্তার সাথে", "মানুষের সাথে কথা", "কারো সাথে কথা", "অফিসার চাই",
+        "talk to an officer", "talk to a human", "real person", "speak to someone",
+    ),
+}  # fmt: skip
 
 
-@dataclass(frozen=True)
-class Question:
-    id: str
-    covers: frozenset[str]
-    text: dict[str, str]
-    options: tuple[Option, ...]
-
-    def option(self, option_id: str) -> Option | None:
-        return next((o for o in self.options if o.id == option_id), None)
+def risk_flags(text: str) -> frozenset[str]:
+    """Which risk groups the farmer's words touch: health, severe, dose, human."""
+    lowered = unicodedata.normalize("NFC", text).lower().translate(_BN_DIGITS)
+    return frozenset(group for group, words in _RISK.items() if any(w in lowered for w in words))
 
 
-class BankError(ValueError):
-    """The question bank file is malformed (a build-time error, never shown to a farmer)."""
-
-
-def _texts(raw: Any, where: str) -> dict[str, str]:
-    if not isinstance(raw, dict) or not all(isinstance(raw.get(k), str) for k in ("bn", "en")):
-        raise BankError(f"{where}: needs bn and en text")
-    if not _BENGALI.search(raw["bn"]) or not raw["en"].strip():
-        raise BankError(f"{where}: bn must be Bangla and en must not be empty")
-    return {"bn": raw["bn"], "en": raw["en"]}
-
-
-def _option(raw: Any, known: frozenset[str], where: str) -> Option:
-    if not isinstance(raw, dict) or not isinstance(raw.get("id"), str) or not _ID.match(raw["id"]):
-        raise BankError(f"{where}: bad option id")
-    disease = raw.get("disease")
-    if disease is not None and disease not in known:
-        raise BankError(f"{where}: unknown disease {disease!r}")
-    return Option(id=raw["id"], disease=disease, text=_texts(raw.get("text"), where))
-
-
-def _question(raw: Any, known: frozenset[str]) -> Question:
-    if not isinstance(raw, dict) or not isinstance(raw.get("id"), str) or not _ID.match(raw["id"]):
-        raise BankError("bad question id")
-    qid = raw["id"]
-    options_raw = raw.get("options")
-    if not isinstance(options_raw, list) or not 2 <= len(options_raw) <= 4:
-        raise BankError(f"{qid}: needs 2 to 4 options")
-    options = tuple(_option(o, known, qid) for o in options_raw)
-    if len({o.id for o in options}) != len(options):
-        raise BankError(f"{qid}: duplicate option ids")
-    if sum(o.disease is None for o in options) != 1:
-        raise BankError(f"{qid}: needs exactly one 'I don't know' option")
-    covers = frozenset(o.disease for o in options if o.disease is not None)
-    if covers != frozenset(raw.get("covers") or ()):
-        raise BankError(f"{qid}: 'covers' must equal the option diseases")
-    return Question(id=qid, covers=covers, text=_texts(raw.get("text"), qid), options=options)
-
-
-def parse_bank(raw: Any, known: frozenset[str]) -> dict[str, Question]:
-    """Validate the parsed `clarify_questions.json`. Raises BankError on any defect."""
-    if not isinstance(raw, dict) or not isinstance(raw.get("questions"), list):
-        raise BankError("missing 'questions' list")
-    questions = [_question(q, known) for q in raw["questions"]]
-    bank = {q.id: q for q in questions}
-    if len(bank) != len(questions):
-        raise BankError("duplicate question ids")
-    return bank
-
-
-# --- deciding the next action --------------------------------------------------------------------
+# --- the decision -----------------------------------------------------------------------------
 @dataclass(frozen=True)
 class TurnState:
-    transcript: str  # already scrubbed; "" when the turn is a button answer
-    intent: str  # one of INTENTS
-    candidates: tuple[str, ...]  # diseases the LLM read from the words, KB-validated, best first
-    photo_status: str | None  # diagnosed | healthy | not_sure | None (no photo this turn)
-    photo_disease: str | None
-    photo_band: str | None  # high | medium
-    photo_reason: str | None  # decision.REASONS when photo_status == not_sure
-    answer: tuple[str, str] | None  # (question_id, option_id) when the farmer tapped/said an option
-    asked: tuple[str, ...]  # question ids already asked in this conversation
-    not_sure_count: int  # earlier not_sure results in this conversation
+    intent: str = "unclear"
+    candidates: tuple[str, ...] = ()  # model's suggestions, most likely first (unchecked)
+    band: str | None = None  # model's confidence in the first candidate
+    photo_disease: str | None = None  # vision diagnosis of a photo in this conversation
+    photo_band: str | None = None  # "high" | "medium" from the scan pipeline
+    answer_points_to: str | None = None  # disease the tapped option points to (from the bank)
+    suggested_question: str | None = None  # model's pick (accepted only if allowed)
+    risks: frozenset[str] = field(default_factory=frozenset)
+    clarify_count: int = 0
+    not_sure_count: int = 0
+    asked: frozenset[str] = field(default_factory=frozenset)
+    known_disease: str | None = None  # already settled earlier in this conversation
 
 
 @dataclass(frozen=True)
-class NextAction:
-    action: str  # one of ACTIONS
-    reason: str
+class Decision:
+    action: Action
     disease: str | None = None
-    basis: str | None = None  # photo | answer | words (only for advise)
-    band: str | None = None  # high | medium (only for advise from a photo)
     question_id: str | None = None
+    reason: EscalationReason | None = None
 
 
-def make_state(  # noqa: PLR0913
-    *,
-    transcript: str,
-    intent: Any,
-    candidates: Any,
-    known: frozenset[str],
-    photo_status: str | None = None,
-    photo_disease: str | None = None,
-    photo_band: str | None = None,
-    photo_reason: str | None = None,
-    answer: tuple[str, str] | None = None,
-    asked: tuple[str, ...] = (),
-    not_sure_count: int = 0,
-) -> TurnState:
-    """Build a state from untrusted LLM output (sanitised, never raises on it) and trusted counters
-    (raises ValueError if they are impossible: that is a bug, not bad input)."""
-    if not 0 <= len(asked) <= MAX_CLARIFY or not 0 <= not_sure_count <= 100:
-        raise ValueError("impossible conversation counters")
-    clean_intent = intent if isinstance(intent, str) and intent in INTENTS else "other"
-    picked: list[str] = []
-    if isinstance(candidates, list | tuple):
-        for c in candidates:
-            if isinstance(c, str) and c in known and c not in picked:
-                picked.append(c)
-    return TurnState(
-        transcript=transcript if isinstance(transcript, str) else "",
-        intent=clean_intent,
-        candidates=tuple(picked[:3]),
-        photo_status=photo_status,
-        photo_disease=photo_disease,
-        photo_band=photo_band,
-        photo_reason=photo_reason,
-        answer=answer,
-        asked=tuple(asked),
-        not_sure_count=not_sure_count,
-    )
+def _known(diseases: frozenset[str], code: str | None) -> str | None:
+    return code if code in diseases else None
 
 
-def pick_question(
-    diseases: tuple[str, ...], bank: dict[str, Question], asked: tuple[str, ...]
-) -> Question | None:
-    """A not-yet-asked question that tells the first two candidates apart; with one candidate, any
-    not-yet-asked question that covers it. Deterministic (bank order)."""
-    if len(asked) >= MAX_CLARIFY or not diseases:
+def _settled(state: TurnState, diseases: frozenset[str]) -> str | None:
+    """A disease only counts when the evidence is strong enough; the model alone at 'low' is not."""
+    answer = _known(diseases, state.answer_points_to)
+    if answer:
+        return answer
+    photo = _known(diseases, state.photo_disease)
+    if photo and state.photo_band == "high":
+        return photo
+    candidates = [c for c in state.candidates if c in diseases]
+    top = candidates[0] if candidates else None
+    if photo and state.photo_band == "medium" and photo in candidates[:2]:
+        return photo  # photo and words agree
+    if top and len(candidates) == 1 and state.band == "high":
+        return top
+    return _known(diseases, state.known_disease)
+
+
+def _pick_question(state: TurnState, bank: QuestionBank, diseases: frozenset[str]) -> str | None:
+    if state.clarify_count >= CLARIFY_BUDGET:
         return None
-    fresh = [q for q in bank.values() if q.id not in asked]
-    want = set(diseases[:2])
-    return next((q for q in fresh if want <= q.covers), None)
+    pool = {c for c in state.candidates if c in diseases}
+    if state.photo_disease in diseases:
+        pool.add(state.photo_disease)
+    open_qs = [q for q in bank.questions if q.id not in state.asked]
+    suggested = bank.get(state.suggested_question)
+    if suggested and suggested in open_qs and (not pool or pool & set(suggested.for_diseases)):
+        return suggested.id
+    ranked = sorted(open_qs, key=lambda q: -len(pool & set(q.for_diseases)))
+    if pool:
+        ranked = [q for q in ranked if pool & set(q.for_diseases)]
+    return ranked[0].id if ranked else None
 
 
-def _not_sure(state: TurnState, reason: str) -> NextAction:
-    if state.not_sure_count >= 1:
-        return NextAction("escalate", "repeated_not_sure")
-    return NextAction("not_sure", reason)
+_GUARDS: tuple[tuple[Callable[[TurnState], bool], Decision], ...] = (
+    (lambda s: bool({"health", "severe"} & s.risks), Decision("escalate", reason="risk_words")),
+    (lambda s: "dose" in s.risks, Decision("escalate", reason="dose_question")),
+    (
+        lambda s: "human" in s.risks or s.intent == "ask_human",
+        Decision("escalate", reason="asks_for_human"),
+    ),
+    (lambda s: s.intent == "not_rice", Decision("escalate", reason="not_rice")),
+    (lambda s: s.intent == "off_topic", Decision("out_of_scope", reason="off_topic")),
+)
 
 
-def _from_answer(
-    state: TurnState, answer: tuple[str, str], bank: dict[str, Question]
-) -> NextAction:
-    qid, oid = answer
-    question = bank.get(qid)
-    option = question.option(oid) if question else None
-    if question is None or option is None or qid not in state.asked:
-        return _not_sure(state, "invalid_answer")
-    if option.disease is not None:
-        return NextAction("advise", "answer", disease=option.disease, basis="answer")
-    # "I don't know": try one more question about the same diseases, otherwise give up honestly
-    follow = pick_question(tuple(sorted(question.covers)), bank, state.asked)
-    if follow is not None:
-        return NextAction("ask", "dont_know", question_id=follow.id)
-    return _not_sure(state, "unresolved")
-
-
-def _from_photo(state: TurnState, bank: dict[str, Question]) -> NextAction | None:
-    if state.photo_status == "diagnosed" and state.photo_disease:
-        if state.photo_band != "high":
-            pair = (state.photo_disease, *[c for c in state.candidates if c != state.photo_disease])
-            question = pick_question(pair, bank, state.asked)
-            if question is not None:
-                return NextAction("ask", "medium_confidence", question_id=question.id)
-        return NextAction(
-            "advise", "photo", disease=state.photo_disease, basis="photo", band=state.photo_band
-        )
-    if state.photo_status == HEALTHY:
-        if state.candidates:  # the photo looks healthy but the farmer describes symptoms
-            return _not_sure(state, "photo_words_conflict")
-        return NextAction("advise", "photo", disease=HEALTHY, basis="photo", band=state.photo_band)
-    if state.photo_status == "not_sure" and state.photo_reason in ("not_rice", "not_a_plant"):
-        return NextAction("out_of_scope", state.photo_reason)
-    return None
-
-
-def next_action(state: TurnState, bank: dict[str, Question]) -> NextAction:  # noqa: PLR0911
-    """Decide what the agent does this turn. Never raises on a well-formed state."""
-    risk = risk_reason(state.transcript)
-    if risk is not None:
-        return NextAction("escalate", risk)
-    if state.intent == "ask_human" or asks_for_human(state.transcript):
-        return NextAction("escalate", "human_requested")
-    if state.answer is not None:
-        return _from_answer(state, state.answer, bank)
-    decided = _from_photo(state, bank)
-    if decided is not None:
-        return decided
-    if state.intent == "ask_area_alerts" and not state.candidates:
-        return NextAction("area_alerts", "asked")
-    if state.candidates:
-        question = pick_question(state.candidates, bank, state.asked)
-        if question is not None:
-            return NextAction("ask", "words_only", question_id=question.id)
-        if len(state.candidates) == 1:
-            return NextAction("advise", "words", disease=state.candidates[0], basis="words")
-        return _not_sure(state, "ambiguous")
-    if state.photo_status == "not_sure":
-        return _not_sure(state, state.photo_reason or "photo_unclear")
-    return _not_sure(state, "need_more_info")
+def next_action(state: TurnState, bank: QuestionBank, diseases: frozenset[str]) -> Decision:
+    """ask | advise | not_sure | escalate | out_of_scope, by fixed rules in this order:
+    risk and human requests first, then scope, then evidence, then at most two questions."""
+    for applies, decision in _GUARDS:
+        if applies(state):
+            return decision
+    disease = _settled(state, diseases)
+    if disease:
+        return Decision("advise", disease=disease)
+    question = _pick_question(state, bank, diseases)
+    if question:  # also after "I don't know": the other question may still settle it
+        return Decision("ask", question_id=question)
+    if state.not_sure_count + 1 >= NOT_SURE_LIMIT:
+        return Decision("escalate", reason="not_sure_twice")
+    return Decision("not_sure")

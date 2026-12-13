@@ -41,7 +41,9 @@ class StubLlm:
             raise self.vision_answer
         return LlmReply(self.vision_answer, "stub-model", 5)
 
-    async def advice(self, disease_bn: str, sources: list[tuple[str, str]]) -> LlmReply:
+    async def advice(
+        self, disease_bn: str, sources: list[tuple[str, str]], question: str | None = None
+    ) -> LlmReply:
         if self.advice_answer is None:
             raise LlmUnavailableError("stub")
         return LlmReply(self.advice_answer(sources), "stub-model", 5)

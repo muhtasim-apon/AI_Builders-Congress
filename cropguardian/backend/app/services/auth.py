@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import secrets
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -215,7 +215,7 @@ class AuthService:
     ) -> None:
         now = self.now()
         granted = {"service": True, **{k: bool(v) for k, v in optional.items()}}
-        for purpose in consent_texts.PURPOSES:
+        for purpose in consent_texts.SIGNUP_PURPOSES:  # voice is asked later, in the voice screen
             is_granted = granted.get(purpose, False)
             await db.execute(
                 text(
@@ -408,7 +408,9 @@ class AuthService:
             user = await self._by(db, column, value)
         ok = security.verify_password(user.password_hash if user else None, password)
         if user is not None and ok and user.status == "PENDING":
-            raise AppError(403, "verification_required")
+            if user.role != "FARMER" or not self.s.phone_verification_skipped(self.now()):
+                raise AppError(403, "verification_required")
+            user = await self._activate_unverified(ctx, user)
         if not ok or user is None or user.status != "ACTIVE":
             count = await self._register_failure(ident)
             if user is not None:
@@ -418,6 +420,25 @@ class AuthService:
             raise _invalid_credentials()
         await self._clear_failures(ident)
         return await self._start_session(ctx, user, password, keep_signed_in)
+
+    async def _activate_unverified(self, ctx: RequestCtx, user: UserRow) -> UserRow:
+        """Temporary skip (DECISIONS D-043): a PENDING farmer who proved the password becomes
+        ACTIVE without a confirmed phone. phone_verified_at stays NULL, so every account let in
+        this way can be listed and asked to confirm its number once SMS works."""
+        async with system_scope(self.engine) as db:
+            await db.execute(
+                text(
+                    "UPDATE users SET status = 'ACTIVE' "
+                    "WHERE id = CAST(:i AS uuid) AND status = 'PENDING'"
+                ),
+                {"i": user.id},
+            )
+            await events.record(
+                db, action="auth.phone_verification_skipped", actor_id=user.id,
+                actor_role="FARMER", object_type="user", object_id=user.id,
+                request_id=ctx.request_id, ip_hash=ctx.ip_hash,
+            )  # fmt: skip
+        return replace(user, status="ACTIVE")
 
     async def _record_failure(self, user_id: str, ctx: RequestCtx) -> None:
         async with system_scope(self.engine) as db:

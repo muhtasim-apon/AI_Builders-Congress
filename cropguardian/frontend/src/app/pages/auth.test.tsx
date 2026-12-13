@@ -240,6 +240,42 @@ describe('registration and OTP', () => {
     expect(where()).not.toContain('01712345678') // the phone number never goes into the URL
   })
 
+  it('while phone confirmation is skipped (D-043) goes to sign-in with the number filled and a notice', async () => {
+    statefulAuth()
+    server.use(
+      http.post('*/api/v1/auth/register/farmer', () =>
+        HttpResponse.json({ status: 'verification_skipped' }, { status: 202 }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderApp('/register')
+    await screen.findByText(bnText('auth.register.title'))
+    await screen.findAllByText('সেবার জন্য প্রয়োজনীয় তথ্য')
+    await user.type(screen.getByLabelText(bnText('auth.register.name')), 'রহিমা বেগম')
+    await user.type(screen.getByLabelText(bnText('auth.register.phone')), '01712345678')
+    await user.type(
+      screen.getByLabelText(bnText('auth.register.password')),
+      'river-lantern-orchard-47',
+    )
+    await user.click(screen.getAllByRole('checkbox')[0] as HTMLElement) // required consent
+    const submit = screen.getByRole('button', { name: bnText('auth.register.submit') })
+    await waitFor(() => expect(submit).toBeEnabled(), { timeout: 5000 })
+    await user.click(submit)
+    await waitFor(() => expect(where()).toBe('/login'))
+    expect(await screen.findByText(bnText('auth.register.createdSignIn'))).toBeInTheDocument()
+    expect(screen.getByLabelText(bnText('auth.login.identifier'))).toHaveValue('01712345678')
+    expect(screen.getByLabelText(bnText('auth.login.password'))).toHaveValue('') // never carried over
+    expect(where()).not.toContain('01712345678') // the phone number never goes into the URL
+  })
+
+  it('an ordinary visit to sign-in shows no "account created" notice and an empty form', async () => {
+    statefulAuth()
+    renderApp('/login')
+    const identifier = await screen.findByLabelText(bnText('auth.login.identifier'))
+    expect(identifier).toHaveValue('')
+    expect(screen.queryByText(bnText('auth.register.createdSignIn'))).not.toBeInTheDocument()
+  })
+
   it('hides the honeypot from people and assistive technology', async () => {
     statefulAuth()
     renderApp('/register')

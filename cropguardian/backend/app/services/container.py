@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from arq.connections import ArqRedis
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -36,18 +35,15 @@ class Container:
     users: UsersService
     llm: LlamaService | None = None
     scans: ScanService | None = None
-    stt: SttService | None = None
     voice: VoiceAgent | None = None
-    queue: ArqRedis | None = None  # arq needs raw bytes; `redis` above decodes to str
 
     async def close(self) -> None:
         await self.notifier.aclose()
-        if self.queue is not None:
-            await self.queue.aclose()
+        if self.voice is not None:
+            await self.voice.aclose()
+            await self.voice.stt.aclose()
         if self.llm is not None:
             await self.llm.aclose()
-        if self.stt is not None:
-            await self.stt.aclose()
         if self.redis is not None:
             await self.redis.aclose()
 
@@ -70,12 +66,11 @@ def build_container(settings: Settings, engine: AsyncEngine) -> Container:
     )  # fmt: skip
     llm = LlamaService(settings, redis)
     scans = ScanService(engine, llm, settings.max_upload_mb)
-    stt = SttService(settings, redis)
-    voice = VoiceAgent(engine, settings, llm, stt, scans)
-    queue = None
-    if settings.redis_url and settings.jobs_mode != "off":
-        queue = ArqRedis.from_url(settings.redis_url, socket_connect_timeout=2, socket_timeout=2)
+    # disease names bias speech-to-text towards the words farmers use for them (Sarvam keyterms)
+    keyterms = tuple(n for names in scans.kb.diseases.values() for n in names.values())
+    stt = SttService(settings, redis, keyterms=keyterms)
+    voice = VoiceAgent(settings, engine, llm, stt, scans)
     return Container(
         settings, engine, redis, sessions, limiter, captcha, notifier, auth, UsersService(engine),
-        llm, scans, stt, voice, queue,
+        llm, scans, voice,
     )  # fmt: skip

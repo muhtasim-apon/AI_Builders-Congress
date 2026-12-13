@@ -98,6 +98,11 @@ services:
       EMAIL_PROVIDER: console
       DEMO_ENABLED: "true"
       DEMO_SEED_ON_START: "true"
+      # Voice agent (D-044). Local default: on, with the offline fake speech-to-text (no key, no
+      # network). Override in .env, e.g. STT_PROVIDER=sarvam + STT_API_KEY, or VOICE_MODE=off.
+      VOICE_MODE: ${VOICE_MODE:-live}
+      STT_PROVIDER: ${STT_PROVIDER:-fake}
+      STT_API_KEY: ${STT_API_KEY:-}
     <<: *hardening
     tmpfs: ["/tmp"]
     networks: [app]

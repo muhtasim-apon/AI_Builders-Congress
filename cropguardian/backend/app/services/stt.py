@@ -1,76 +1,97 @@
-"""Speech-to-text for voice questions (plan.md P4, DECISIONS D-043).
+"""Speech-to-text for the voice agent (phase 13, DECISIONS D-044): Sarvam AI `saaras:v4`, Bangla.
 
-Provider: Meta Model API chat completions with an `input_audio` WAV part, model `muse-spark-1.2`
-(Meta documents audio on muse-spark-1.3 as "not fully supported").
+Why Sarvam: the lowest Bangla error rate in an independent 1,001-clip benchmark (6.9% CER, ~1 s),
+REST for clips under 30 s, and it accepts the formats phones record (WebM/Opus, MP4/AAC, OGG, WAV).
 
-Safety properties (same as `services/llm.py`):
-- the audio is validated as mono 16-bit PCM WAV within the length/size limits BEFORE any call;
+Safety properties (same pattern as `services/llm.py`):
 - every call goes through `AllowListedClient` (https, allow-listed host, no redirects, breaker);
-- timeout, ONE retry on timeout / 5xx / 429, then the caller falls back to the text path;
-- a per-day call cap in Redis; if Redis is unreachable the cap fails CLOSED;
-- the audio is held in memory only and never stored or logged; the transcript, the key and the audio
-  are never logged (only model, status, latency, duration).
+- a timeout, ONE retry on timeout / 429 / 5xx, then the caller shows "type your question instead";
+- a per-day call cap in Redis stops runaway spend, and fails CLOSED if Redis is unreachable;
+- the audio is held in memory only and never written anywhere; the API key, the audio and the
+  transcript are never logged (only provider, status, size and latency).
 """
 
 from __future__ import annotations
 
-import base64
-import re
+import json
 import time
 from dataclasses import dataclass
+from typing import Any
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from app.core.clock import utcnow
 from app.core.config import Settings
-from app.core.http import AllowListedClient, CircuitBreaker
+from app.core.http import (
+    AllowListedClient,
+    CircuitBreaker,
+    CircuitOpenError,
+    HTTPError,
+    OutboundBlockedError,
+)
 from app.core.logging import get_logger
-from app.domain.audio import AudioError, parse_wav
-from app.services.llm import LlmUnavailableError, clean_api_key, content_text, post_chat
 
 log = get_logger("cg.stt")
-MAX_TRANSCRIPT = 1000
-# STT_PROVIDER=fake (development/test only): "brown spots are showing on the leaves"
-FAKE_TRANSCRIPT = "পাতায় বাদামি দাগ দেখা যাচ্ছে"
-_BENGALI = re.compile(r"[ঀ-৿]")
-_LETTER = re.compile(r"[^\W\d_]")
-_FENCE = re.compile(r"^```[a-z]*\s*|\s*```$", re.IGNORECASE)
-PROMPT = (
-    "Transcribe this audio exactly as spoken. It is Bangla (Bengali) from a rice farmer in "
-    "Bangladesh and may use a regional dialect. Write it in Bengali script only. "
-    "If nothing is said or it is not speech, output nothing. Output only the transcript."
-)
+
+# What phones record (MediaRecorder: Chrome/Android = WebM/Opus, Safari/iOS = MP4/AAC) and what
+# Sarvam accepts. The upload check compares the file's magic bytes too, not just this label.
+AUDIO_TYPES: dict[str, str] = {
+    "audio/webm": "webm",
+    "audio/ogg": "ogg",
+    "audio/mp4": "m4a",
+    "audio/wav": "wav",
+}
+FAKE_TRANSCRIPT = "ধানের পাতায় বাদামি দাগ, চার পাঁচ দিনে বাড়ছে"
+MAX_KEYTERMS = 50
+_RETRY = (429, 500, 502, 503, 504)
+_BAD_AUDIO = (400, 413, 415, 422)
+HTTP_OK = 200
 
 
 class SttUnavailableError(Exception):
-    """No transcript: not configured, cap reached, bad audio, or the provider failed.
-    `reason` is a short code safe to store (never contains audio, text or the key)."""
+    """No transcript right now: not configured, cap reached, breaker open, network or bad status."""
 
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
 
 
+class SttUnclearError(Exception):
+    """The service answered, but there is no usable speech (silence, noise, unreadable audio)."""
+
+
 @dataclass(frozen=True)
-class Transcript:
+class SttResult:
     text: str
-    bangla_ratio: float  # share of letters in Bengali script (0..1); low = probably misheard
-    model: str
+    language: str | None
     latency_ms: int
-    seconds: float
+    provider: str
 
 
-def bangla_ratio(text: str) -> float:
-    letters = _LETTER.findall(text)
-    if not letters:
-        return 0.0
-    return sum(1 for c in letters if _BENGALI.match(c)) / len(letters)
+def sniff_audio(data: bytes) -> str | None:
+    """Content type from the file's first bytes; None when it is not a supported recording."""
+    if data[:4] == b"\x1a\x45\xdf\xa3":
+        return "audio/webm"  # EBML header (WebM/Matroska)
+    if data[:4] == b"OggS":
+        return "audio/ogg"
+    if data[4:8] == b"ftyp":
+        return "audio/mp4"
+    if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+        return "audio/wav"
+    return None
 
 
-def clean_transcript(raw: str) -> str:
-    text = _FENCE.sub("", raw.strip()).strip().strip("\"'“”").strip()
-    return " ".join(text.split())[:MAX_TRANSCRIPT]
+def transcript_from(payload: Any) -> tuple[str, str | None]:
+    """(transcript, language) from Sarvam's reply; an empty transcript means unclear audio."""
+    if not isinstance(payload, dict):
+        return "", None
+    text = payload.get("transcript")
+    language = payload.get("language_code")
+    return (
+        text.strip() if isinstance(text, str) else "",
+        language if isinstance(language, str) else None,
+    )
 
 
 class SttService:
@@ -79,9 +100,11 @@ class SttService:
         settings: Settings,
         redis: Redis | None,
         client: AllowListedClient | None = None,
+        keyterms: tuple[str, ...] = (),
     ) -> None:
         self.settings = settings
         self.redis = redis
+        self.keyterms = tuple(k for k in keyterms if k and len(k) <= 64)[:MAX_KEYTERMS]
         self.client = client or AllowListedClient(
             frozenset(settings.outbound_allowlist),
             connect_timeout=5.0,
@@ -90,17 +113,13 @@ class SttService:
         )
 
     @property
-    def api_key(self) -> str:
-        return clean_api_key(self.settings.stt_api_key or self.settings.llama_api_key)
+    def provider(self) -> str:
+        return self.settings.stt_provider
 
     @property
-    def configured(self) -> bool:
-        s = self.settings
-        if s.voice_mode != "live":
-            return False
-        if s.stt_provider == "fake":
-            return not s.is_production
-        return s.stt_provider == "meta" and bool(self.api_key)
+    def accepts_audio(self) -> bool:
+        """Whether the server transcribes uploads (browser STT sends text, never audio)."""
+        return self.settings.voice_mode == "live" and self.provider in ("sarvam", "fake")
 
     async def _within_cap(self) -> bool:
         cap = self.settings.stt_daily_call_cap
@@ -111,73 +130,77 @@ class SttService:
             count = int(await self.redis.incr(key))
             if count == 1:
                 await self.redis.expire(key, 2 * 86400)
-        except RedisError:
+        except (RedisError, OSError):
             return False  # fail closed: no budget check, no spend
         return count <= cap
 
-    async def transcribe(self, wav: bytes) -> Transcript:
-        if not self.configured:
+    async def transcribe(self, audio: bytes, content_type: str) -> SttResult:
+        if not self.accepts_audio:
+            raise SttUnavailableError("not_accepting_audio")
+        if content_type not in AUDIO_TYPES or sniff_audio(audio) != content_type:
+            raise SttUnclearError("unsupported audio")
+        if self.provider == "fake":
+            return SttResult(FAKE_TRANSCRIPT, "bn-IN", 0, "fake")
+        if not self.settings.stt_api_key.strip():
             raise SttUnavailableError("not_configured")
-        try:
-            info = parse_wav(
-                wav,
-                max_seconds=float(self.settings.voice_max_seconds),
-                max_bytes=self.settings.voice_max_audio_kb * 1024,
-            )
-        except AudioError as exc:
-            raise SttUnavailableError(f"audio_{exc.reason}") from exc
-        if self.settings.stt_provider == "fake":
-            log.info("stt_call", model="fake", latency_ms=0, seconds=round(info.seconds, 1))
-            return Transcript(FAKE_TRANSCRIPT, 1.0, "fake", 0, info.seconds)
         if not await self._within_cap():
             raise SttUnavailableError("daily_cap")
-        body = {
-            "model": self.settings.stt_model,
-            "temperature": 0,
-            "max_completion_tokens": 600,
-            "reasoning_effort": "minimal",
-            "messages": [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": PROMPT},
-                        {
-                            "type": "input_audio",
-                            "input_audio": {
-                                "data": base64.b64encode(wav).decode("ascii"),
-                                "format": "wav",
-                            },
-                        },
-                    ],
-                }
-            ],
-        }
         started = time.monotonic()
         try:
-            payload = await post_chat(self.client, self.settings.stt_base_url, self.api_key, body)
-        except LlmUnavailableError as exc:
-            log.warning("stt_call_failed", reason=exc.reason, seconds=round(info.seconds, 1))
-            raise SttUnavailableError(exc.reason) from exc
+            payload = await self._post(audio, content_type)
+        except SttUnavailableError as exc:
+            log.warning("stt_call_failed", provider=self.provider, reason=exc.reason)
+            raise
         latency_ms = int((time.monotonic() - started) * 1000)
-        text = clean_transcript(content_text(payload))
-        ratio = bangla_ratio(text)
+        text, language = transcript_from(payload)
         log.info(
             "stt_call",
-            model=self.settings.stt_model,
+            provider=self.provider,
+            bytes=len(audio),
             latency_ms=latency_ms,
-            seconds=round(info.seconds, 1),
             empty=not text,
-            bangla_ratio=round(ratio, 2),
         )
         if not text:
-            raise SttUnavailableError("empty_transcript")
-        return Transcript(
-            text=text,
-            bangla_ratio=ratio,
-            model=self.settings.stt_model,
-            latency_ms=latency_ms,
-            seconds=info.seconds,
-        )
+            raise SttUnclearError("empty transcript")
+        return SttResult(text, language, latency_ms, self.provider)
+
+    async def _post(self, audio: bytes, content_type: str) -> dict[str, Any]:
+        url = self.settings.stt_base_url.rstrip("/") + "/speech-to-text"
+        headers = {"api-subscription-key": self.settings.stt_api_key.strip()}
+        form = {
+            "model": self.settings.stt_model,
+            "language_code": self.settings.stt_language,
+            "mode": "transcribe",
+        }
+        if self.keyterms:
+            form["keyterms"] = json.dumps(list(self.keyterms), ensure_ascii=False)
+        files = {"file": (f"clip.{AUDIO_TYPES[content_type]}", audio, content_type)}
+        last = "unknown"
+        for _attempt in range(2):  # one retry
+            try:
+                response = await self.client.request(
+                    "POST", url, headers=headers, data=form, files=files
+                )
+            except (OutboundBlockedError, CircuitOpenError) as exc:
+                raise SttUnavailableError(type(exc).__name__) from exc
+            except HTTPError as exc:
+                last = type(exc).__name__
+                continue
+            if response.status_code in _RETRY:
+                last = f"http_{response.status_code}"
+                continue
+            if response.status_code in _BAD_AUDIO:
+                raise SttUnclearError(f"http_{response.status_code}")
+            if response.status_code != HTTP_OK:
+                raise SttUnavailableError(f"http_{response.status_code}")
+            try:
+                payload = response.json()
+            except ValueError as exc:
+                raise SttUnavailableError("non_json_body") from exc
+            if not isinstance(payload, dict):
+                raise SttUnavailableError("non_object_body")
+            return payload
+        raise SttUnavailableError(last)
 
     async def aclose(self) -> None:
         await self.client.aclose()

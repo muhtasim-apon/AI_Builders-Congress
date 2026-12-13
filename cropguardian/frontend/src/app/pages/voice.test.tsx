@@ -5,10 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { axe } from 'vitest-axe'
 import { problem, server, signedIn } from '../../../tests/msw'
 import { bnText, renderApp } from '../../../tests/render'
-import { voiceApi, type VoiceTurn } from '../../features/voice/api'
+import { voiceApi, type ApiTurn } from '../../features/voice/api'
 import { ApiError } from '../../lib/api'
 
-// The microphone is controlled per test: recording itself needs Web Audio, which jsdom lacks.
+// The microphone is controlled per test: jsdom has no MediaRecorder.
 const mic = vi.hoisted(() => ({
   supported: true,
   next: null as null | (() => Promise<Blob>),
@@ -19,37 +19,45 @@ vi.mock('../../features/voice/recorder', async (orig) => {
     ...real,
     micSupported: () => mic.supported,
     startRecording: vi.fn(async () => {
-      const wav = new Blob(['RIFF'], { type: 'audio/wav' })
-      const done = mic.next ? mic.next() : Promise.resolve(wav)
+      const webm = new Blob(['opus'], { type: 'audio/webm' })
+      const done = mic.next ? mic.next() : Promise.resolve(webm)
       return { done, stop: () => undefined, cancel: () => undefined }
     }),
   }
 })
+// jsdom cannot decode images: the photo is passed through as picked
+vi.mock('../../features/scans/api', async (orig) => {
+  const real = await orig<typeof import('../../features/scans/api')>()
+  return { ...real, compressPhoto: vi.fn(async (file: File) => file) }
+})
 
 const CONV = '11111111-1111-4111-8111-111111111111'
-const CONFIG = {
+const STATUS = {
   mode: 'live',
-  enabled: true,
-  server_stt: true,
+  stt: 'sarvam',
   max_seconds: 30,
-  max_audio_kb: 1024,
-  retention_days: 30,
+  max_audio_bytes: 1_048_576,
+  audio_types: ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/wav'],
   consent_granted: true,
+  retention_days: 30,
 }
 const CONSENT = {
   purpose: 'voice_processing',
-  version: 'voice-v1',
+  required: false,
+  version: 'consent-v2',
   title: { bn: 'কথা বলে প্রশ্ন করা', en: 'Asking by voice' },
   body: { bn: 'আপনার কথা লেখায় বদলাতে বাইরের সেবায় যাবে।', en: 'Your voice goes out.' },
   granted: false,
+  granted_version: null,
 }
 const QUESTION = {
   id: 'spot_shape',
-  text: { bn: 'দাগগুলো কেমন?', en: 'What do the spots look like?' },
+  text_bn: 'দাগগুলো কেমন?',
+  text_en: 'What do the spots look like?',
   options: [
-    { id: 'small_round', text: { bn: 'ছোট গোল দাগ', en: 'Small round spots' } },
-    { id: 'eye_shaped_grey', text: { bn: 'চোখের মতো লম্বাটে', en: 'Eye-shaped' } },
-    { id: 'dont_know', text: { bn: 'জানি না', en: "I don't know" } },
+    { id: 'spot_shape.round_brown', text_bn: 'ছোট গোল দাগ', text_en: 'Small round spots' },
+    { id: 'spot_shape.eye_grey', text_bn: 'চোখের মতো লম্বাটে', text_en: 'Eye-shaped' },
+    { id: 'spot_shape.unknown', text_bn: 'জানি না', text_en: "I don't know" },
   ],
 }
 const ADVICE = {
@@ -59,91 +67,101 @@ const ADVICE = {
   safety_bn: 'কৃষি অফিসের সাথে কথা বলুন।',
   citations: ['bs-1'],
 }
+const NO_HELP = {
+  region: 'BD-C',
+  call_centre: null,
+  office_guidance_bn: 'উপজেলা কৃষি অফিসে যান।',
+  office_guidance_en: 'Visit the Upazila office.',
+}
 
-function turn(over: Partial<VoiceTurn> = {}): VoiceTurn {
+function turn(over: Partial<ApiTurn> = {}): ApiTurn {
   return {
     id: crypto.randomUUID(),
     conversation_id: CONV,
+    seq: 1,
     status: 'done',
-    input_kind: 'text',
-    answer_option_id: null,
+    input: 'text',
     transcript: 'পাতায় দাগ পড়েছে',
     action: 'ask',
-    reply: { action: 'ask', reason: 'words_only', question: QUESTION },
+    question: QUESTION,
+    diagnosis: null,
+    advice: null,
+    advice_source: null,
     citations: [],
+    escalation: null,
     error_code: null,
-    created_at: '2026-12-13T10:00:00Z',
     reviewed_by_agronomist: false,
+    created_at: '2026-12-13T10:00:00Z',
     synthetic: false,
     ...over,
   }
 }
 
-/** A tiny in-memory voice server: POST /voice/turns answers with the next scripted turn. */
-function voiceServer(opts: { config?: object; script?: VoiceTurn[]; turns?: VoiceTurn[] } = {}) {
-  const turns: VoiceTurn[] = [...(opts.turns ?? [])]
+const escalation = (reason: string, bn: string) => ({
+  reason,
+  message_bn: bn,
+  message_en: 'Talk to an officer.',
+})
+
+interface Sent {
+  form: Record<string, string>
+  files: Record<string, string>
+  key: string | null
+}
+
+/** A tiny in-memory voice server: each POST .../turns answers with the next scripted turn. */
+function voiceServer(opts: { status?: object; script?: ApiTurn[]; turns?: ApiTurn[] } = {}) {
+  const turns: ApiTurn[] = [...(opts.turns ?? [])]
   const script = [...(opts.script ?? [])]
-  const sent: { form: Record<string, string>; key: string | null }[] = []
+  const sent: Sent[] = []
   let consentGranted = false
+  const conversation = () => ({
+    id: CONV,
+    status: turns.some((x) => x.action === 'escalate') ? 'escalated' : 'open',
+    region_code: 'BD-C',
+    scan_id: null,
+    clarify_count: 0,
+    created_at: '2026-12-13T10:00:00Z',
+    expires_at: '2027-01-12T10:00:00Z',
+    synthetic: false,
+  })
   server.use(
     http.get('*/api/v1/auth/state', () => HttpResponse.json(signedIn('FARMER', 'app'))),
-    http.get('*/api/v1/voice/config', () =>
-      HttpResponse.json({ ...CONFIG, consent_granted: consentGranted, ...opts.config }),
+    http.get('*/api/v1/voice/status', () =>
+      HttpResponse.json({ ...STATUS, consent_granted: consentGranted, ...opts.status }),
     ),
-    http.get('*/api/v1/voice/consent', () => HttpResponse.json(CONSENT)),
-    http.put('*/api/v1/voice/consent', async ({ request }) => {
-      consentGranted = ((await request.json()) as { granted: boolean }).granted
-      return HttpResponse.json({ ...CONSENT, granted: consentGranted })
+    http.get('*/api/v1/me/consents', () =>
+      HttpResponse.json({ consents: [{ ...CONSENT, granted: consentGranted }] }),
+    ),
+    http.put('*/api/v1/me/consents', async ({ request }) => {
+      const body = (await request.json()) as { purpose: string; granted: boolean }
+      if (body.purpose !== 'voice_processing') return problem(422, 'validation_error')
+      consentGranted = body.granted
+      return HttpResponse.json({ consents: [{ ...CONSENT, granted: consentGranted }] })
     }),
     http.post('*/api/v1/voice/conversations', () =>
-      HttpResponse.json(
-        {
-          id: CONV,
-          status: 'open',
-          region_code: 'BD-C',
-          scan_id: null,
-          clarify_count: 0,
-          created_at: '2026-12-13T10:00:00Z',
-          expires_at: '2027-01-12T10:00:00Z',
-          synthetic: false,
-        },
-        { status: 201 },
-      ),
+      HttpResponse.json(conversation(), { status: 201 }),
     ),
     http.get('*/api/v1/voice/conversations/:id', () =>
-      HttpResponse.json({
-        id: CONV,
-        status: turns.some((x) => x.action === 'escalate') ? 'escalated' : 'open',
-        region_code: 'BD-C',
-        scan_id: null,
-        clarify_count: 0,
-        created_at: '2026-12-13T10:00:00Z',
-        expires_at: '2027-01-12T10:00:00Z',
-        synthetic: false,
-        turns,
-      }),
+      HttpResponse.json({ ...conversation(), turns }),
     ),
-    http.post('*/api/v1/voice/turns', async ({ request }) => {
-      const form = Object.fromEntries(
-        [...(await request.formData()).entries()].map(([k, v]) => [k, String(v)]),
-      )
-      sent.push({ form, key: request.headers.get('Idempotency-Key') })
+    http.post('*/api/v1/voice/conversations/:id/turns', async ({ request }) => {
+      const form: Record<string, string> = {}
+      const files: Record<string, string> = {}
+      for (const [k, v] of (await request.formData()).entries()) {
+        if (typeof v === 'string') form[k] = v
+        else files[k] = v.name
+      }
+      sent.push({ form, files, key: request.headers.get('Idempotency-Key') })
       const next = script.shift()
       if (!next) return problem(500, 'no_script')
-      if (next.error_code && next.status !== 'failed') return problem(503, next.error_code)
       turns.push(next)
-      return HttpResponse.json(next, { status: 202 })
+      return HttpResponse.json({ turn_id: next.id, status: 'queued' }, { status: 202 })
     }),
     http.get('*/api/v1/voice/turns/:id', ({ params }) =>
       HttpResponse.json(turns.find((x) => x.id === params.id) ?? turns.at(-1)),
     ),
-    http.get('*/api/v1/help/contacts', () =>
-      HttpResponse.json({
-        region_code: 'BD-C',
-        contacts: [],
-        guidance: { bn: 'উপজেলা কৃষি অফিসে যান।', en: 'Visit the Upazila office.' },
-      }),
-    ),
+    http.get('*/api/v1/help/contacts', () => HttpResponse.json(NO_HELP)),
     http.delete('*/api/v1/voice/conversations/:id', () => new HttpResponse(null, { status: 204 })),
   )
   return {
@@ -172,20 +190,14 @@ afterEach(() => {
 describe('voice page', { timeout: 20_000 }, () => {
   it('typed question -> "you typed" -> bank question as buttons -> answer -> cited advice', async () => {
     const answered = turn({
-      input_kind: 'answer',
-      transcript: null,
-      answer_option_id: 'small_round',
+      seq: 2,
+      input: 'answer',
+      transcript: 'ছোট গোল দাগ', // the server echoes the tapped option's Bangla text
       action: 'advise',
-      reply: {
-        action: 'advise',
-        reason: 'answer',
-        disease: 'brown_spot',
-        disease_bn: 'বাদামি দাগ রোগ',
-        disease_en: 'Brown spot',
-        basis: 'answer',
-        advice: ADVICE,
-        advice_source: 'static_card',
-      },
+      question: null,
+      disease: { code: 'brown_spot', bn: 'বাদামি দাগ রোগ', en: 'Brown spot' },
+      advice: ADVICE,
+      advice_source: 'static_card',
       citations: [
         {
           id: 'bs-1',
@@ -211,25 +223,30 @@ describe('voice page', { timeout: 20_000 }, () => {
     await user.click(screen.getByRole('button', { name: 'ছোট গোল দাগ' }))
     expect(await screen.findByText(ADVICE.summary_bn)).toBeInTheDocument()
     expect(screen.getByText(bnText('voice.turn.answered'))).toBeInTheDocument()
+    expect(
+      screen.getByText(bnText('voice.advice.answer').replace('{{name}}', 'বাদামি দাগ রোগ')),
+    ).toBeInTheDocument()
     expect(screen.getByText(bnText('cg.result.fromSource'))).toBeInTheDocument()
     expect(screen.getByText('BRRI')).toBeInTheDocument()
     expect(api.sent.map((s) => s.form.answer_option_id ?? s.form.text)).toEqual([
       'পাতায় দাগ পড়েছে',
-      'small_round',
+      'spot_shape.round_brown',
     ])
     expect(new Set(api.sent.map((s) => s.key)).size).toBe(2) // one Idempotency-Key per turn
     expect(await axe(container)).toHaveNoViolations()
   })
 
-  it('polls a queued turn until it is done', async () => {
+  it('polls a queued turn through "transcribed" until it is done', async () => {
     const id = '22222222-2222-4222-8222-222222222222'
     let polls = 0
-    voiceServer({ script: [turn({ id, status: 'queued', action: null, reply: null })] })
+    voiceServer({ script: [turn({ id, status: 'queued', action: null, question: null })] })
     server.use(
       http.get('*/api/v1/voice/turns/:id', () => {
         polls += 1
         return HttpResponse.json(
-          polls < 2 ? turn({ id, status: 'processing', action: null, reply: null }) : turn({ id }),
+          polls < 2
+            ? turn({ id, status: 'transcribed', action: null, question: null })
+            : turn({ id }),
         )
       }),
     )
@@ -255,12 +272,14 @@ describe('voice page', { timeout: 20_000 }, () => {
     await waitFor(() => expect(screen.getByLabelText(bnText('voice.text.label'))).toHaveFocus())
   })
 
-  it('records after consent and shows "you said" with the retry hint', async () => {
+  it('records after consent and uploads the phone recording as it is', async () => {
     // multipart with a Blob cannot round-trip through jsdom + MSW; the upload itself is covered by
     // the backend API tests, so the page talks to a stubbed sendTurn here
-    const heard = turn({ input_kind: 'audio', transcript: 'ধানের পাতায় দাগ' })
+    const heard = turn({ input: 'audio', transcript: 'ধানের পাতায় দাগ' })
     voiceServer({ turns: [heard] })
-    const send = vi.spyOn(voiceApi, 'sendTurn').mockResolvedValue(heard)
+    const send = vi
+      .spyOn(voiceApi, 'sendTurn')
+      .mockResolvedValue({ turn_id: heard.id, status: 'queued' })
     const user = userEvent.setup()
     renderApp('/app/ask')
     await user.click(await micButton())
@@ -271,8 +290,40 @@ describe('voice page', { timeout: 20_000 }, () => {
     expect(screen.getByText(bnText('voice.turn.heardWrong'))).toBeInTheDocument()
     expect(send).toHaveBeenCalledTimes(1)
     const input = send.mock.calls[0]?.[0]
-    expect(input?.audio).toBeInstanceOf(Blob)
+    expect(input?.audio?.type).toBe('audio/webm') // no WAV conversion on the phone
     expect(input?.key).toMatch(/^[a-f0-9]{32}$/)
+  })
+
+  it('a leaf photo goes with the next question, then is cleared', async () => {
+    const unclear = turn({
+      action: 'not_sure',
+      question: null,
+      diagnosis: {
+        scan_id: null,
+        status: 'not_sure',
+        disease: null,
+        disease_bn: null,
+        disease_en: null,
+        confidence_band: null,
+        reason: 'poor_image',
+      },
+    })
+    voiceServer({ turns: [unclear] })
+    // a Blob in multipart cannot round-trip through jsdom + MSW (see the recording test)
+    const send = vi
+      .spyOn(voiceApi, 'sendTurn')
+      .mockResolvedValue({ turn_id: unclear.id, status: 'queued' })
+    const user = userEvent.setup()
+    renderApp('/app/ask')
+    await textBox()
+    const file = new File(['jpeg'], 'leaf.jpg', { type: 'image/jpeg' })
+    await user.upload(screen.getByLabelText(bnText('voice.photo.add')), file)
+    expect(await screen.findByText(bnText('voice.photo.added'))).toBeInTheDocument()
+    await user.type(await textBox(), 'পাতায় দাগ')
+    await user.click(screen.getByRole('button', { name: bnText('voice.text.send') }))
+    expect(await screen.findByText(bnText('voice.notSure.poor_image'))).toBeInTheDocument()
+    expect(send.mock.calls[0]?.[0]).toMatchObject({ text: 'পাতায় দাগ', image: file })
+    expect(screen.queryByText(bnText('voice.photo.added'))).toBeNull()
   })
 
   it('microphone denied: explains, and the text box takes over', async () => {
@@ -298,23 +349,25 @@ describe('voice page', { timeout: 20_000 }, () => {
     expect(await screen.findByText(bnText('voice.mic.unsupported'))).toBeInTheDocument()
   })
 
-  it('STT unavailable: a clear message, never a crash', async () => {
+  it('an upload refused by the server: a clear message, never a crash', async () => {
     voiceServer({ script: [] }).grant()
-    vi.spyOn(voiceApi, 'sendTurn').mockRejectedValue(new ApiError(503, 'stt_unavailable'))
+    vi.spyOn(voiceApi, 'sendTurn').mockRejectedValue(new ApiError(413, 'audio_too_large'))
     const user = userEvent.setup()
     renderApp('/app/ask')
     await user.click(await micButton())
-    expect(await screen.findByText(bnText('voice.error.stt_unavailable'))).toBeInTheDocument()
+    expect(await screen.findByText(bnText('voice.error.audio_too_large'))).toBeInTheDocument()
     expect(screen.getByLabelText(bnText('voice.text.label'))).toBeEnabled()
   })
 
-  it('escalation shows the reason, office guidance, no unverified number, and a share preview', async () => {
+  it('escalation shows the server wording, office guidance, no unverified number, and a share preview', async () => {
+    const message = 'আপনি যা বলছেন তা ঝুঁকির। এখনই কৃষি অফিসে যোগাযোগ করুন।'
     voiceServer({
       script: [
         turn({
           transcript: 'আমার ছেলে বিষ খেয়ে ফেলেছে',
           action: 'escalate',
-          reply: { action: 'escalate', reason: 'health_emergency' },
+          question: null,
+          escalation: escalation('risk_words', message),
         }),
       ],
     })
@@ -322,8 +375,8 @@ describe('voice page', { timeout: 20_000 }, () => {
     const { container } = renderApp('/app/ask')
     await user.type(await textBox(), 'বিষ খেয়ে ফেলেছে')
     await user.click(screen.getByRole('button', { name: bnText('voice.text.send') }))
-    expect(await screen.findByText(bnText('voice.escalate.health_emergency'))).toBeInTheDocument()
-    expect(await screen.findByText('উপজেলা কৃষি অফিসে যান।')).toBeInTheDocument()
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(await screen.findByText(NO_HELP.office_guidance_bn)).toBeInTheDocument()
     expect(screen.getByText(bnText('voice.help.noNumber'))).toBeInTheDocument()
     expect(container.querySelector('a[href^="tel:"]')).toBeNull()
     expect(
@@ -337,26 +390,26 @@ describe('voice page', { timeout: 20_000 }, () => {
     expect(await axe(container)).toHaveNoViolations()
   })
 
-  it('a verified help number becomes a call button', async () => {
+  it('a verified call-centre number becomes a call button', async () => {
     voiceServer({
       script: [
-        turn({ action: 'escalate', reply: { action: 'escalate', reason: 'human_requested' } }),
+        turn({
+          action: 'escalate',
+          question: null,
+          escalation: escalation('asks_for_human', 'কৃষি কর্মকর্তার সাথে কথা বলুন।'),
+        }),
       ],
     })
     server.use(
       http.get('*/api/v1/help/contacts', () =>
         HttpResponse.json({
-          region_code: 'BD-C',
-          contacts: [
-            {
-              id: 'krishi_call_centre',
-              kind: 'call_centre',
-              phone: '16123',
-              name: { bn: 'কৃষি কল সেন্টার', en: 'Krishi Call Centre' },
-              hours: { bn: 'সকাল ৯টা', en: '9 am' },
-            },
-          ],
-          guidance: { bn: 'উপজেলা কৃষি অফিসে যান।', en: 'Visit the office.' },
+          ...NO_HELP,
+          call_centre: {
+            number: '16123',
+            hours_bn: 'সকাল ৯টা থেকে',
+            hours_en: 'From 9 am',
+            source_url: 'https://dae.gov.bd',
+          },
         }),
       ),
     )
@@ -366,6 +419,7 @@ describe('voice page', { timeout: 20_000 }, () => {
     await user.click(screen.getByRole('button', { name: bnText('voice.text.send') }))
     const call = await screen.findByRole('link', { name: /কৃষি কল সেন্টার/ })
     expect(call).toHaveAttribute('href', 'tel:16123')
+    expect(screen.getByText('সকাল ৯টা থেকে')).toBeInTheDocument()
   })
 
   it('offline: the question waits in the outbox instead of failing', async () => {
@@ -382,7 +436,7 @@ describe('voice page', { timeout: 20_000 }, () => {
   })
 
   it('voice switched off: says so and offers nothing to press', async () => {
-    voiceServer({ config: { enabled: false, mode: 'off' } })
+    voiceServer({ status: { mode: 'off' } })
     renderApp('/app/ask')
     expect(await screen.findByText(bnText('voice.off'))).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: bnText('voice.mic.start') })).toBeNull()
@@ -407,11 +461,17 @@ describe('voice page', { timeout: 20_000 }, () => {
     expect(deleted).toBe(true)
   })
 
-  it('a failed turn says so plainly', async () => {
+  it.each([
+    ['timeout', 'voice.error.timeout', false],
+    ['llm_unavailable', 'voice.error.llm_unavailable', true],
+    ['something_new', 'voice.error.failed', false],
+  ])('a failed turn (%s) says so plainly', async (code, key, officer) => {
     voiceServer({
-      turns: [turn({ status: 'failed', action: null, reply: null, error_code: 'internal' })],
+      turns: [turn({ status: 'failed', action: null, question: null, error_code: code })],
     })
     renderApp(`/app/ask/${CONV}`)
-    expect(await screen.findByText(bnText('voice.error.failed'))).toBeInTheDocument()
+    expect(await screen.findByText(bnText(key), {}, READY)).toBeInTheDocument()
+    if (officer) expect(await screen.findByText(bnText('voice.help.title'))).toBeInTheDocument()
+    else expect(screen.queryByText(bnText('voice.help.title'))).toBeNull()
   })
 })

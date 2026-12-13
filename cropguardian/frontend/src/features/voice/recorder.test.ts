@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RecorderError, micSupported, startRecording } from './recorder'
+import { RecorderError, micSupported, pickType, startRecording } from './recorder'
 
 class FakeRecorder {
   static isTypeSupported = (t: string) => t === 'audio/webm'
@@ -13,6 +13,7 @@ class FakeRecorder {
   }
   stop() {
     this.state = 'inactive'
+    this.ondataavailable?.({ data: new Blob(['opus-bytes'], { type: 'audio/webm' }) })
     this.onstop?.()
   }
 }
@@ -25,7 +26,10 @@ function install(getUserMedia: () => Promise<MediaStream>) {
   })
 }
 
+const WEBM = ['audio/webm']
+
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   Object.defineProperty(navigator, 'mediaDevices', { value: undefined, configurable: true })
 })
@@ -33,7 +37,7 @@ afterEach(() => {
 describe('startRecording', () => {
   it('says unsupported when the phone has no MediaRecorder', async () => {
     expect(micSupported()).toBe(false)
-    await expect(startRecording(30)).rejects.toMatchObject({ reason: 'unsupported' })
+    await expect(startRecording(30, WEBM)).rejects.toMatchObject({ reason: 'unsupported' })
   })
 
   it.each([
@@ -43,7 +47,7 @@ describe('startRecording', () => {
     ['AbortError', 'unsupported'],
   ])('maps %s from the browser to %s', async (name, reason) => {
     install(() => Promise.reject(new DOMException('x', name)))
-    const err = await startRecording(30).catch((e: unknown) => e)
+    const err = await startRecording(30, WEBM).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(RecorderError)
     expect((err as RecorderError).reason).toBe(reason)
   })
@@ -53,16 +57,44 @@ describe('startRecording', () => {
     install(() =>
       Promise.resolve({ getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream),
     )
-    const rec = await startRecording(30)
+    const rec = await startRecording(30, WEBM)
     rec.cancel()
     await expect(rec.done).rejects.toMatchObject({ reason: 'too_short' })
     expect(stopTrack).toHaveBeenCalled()
   })
 
-  it('cannot decode without Web Audio (jsdom) and reports it instead of hanging', async () => {
+  it('uploads what the phone recorded, labelled with the base type, without conversion', async () => {
     install(() => Promise.resolve({ getTracks: () => [] } as unknown as MediaStream))
-    const rec = await startRecording(30)
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1_000)
+    const rec = await startRecording(30, WEBM)
+    now.mockReturnValue(2_500)
     rec.stop()
-    await expect(rec.done).rejects.toMatchObject({ reason: 'unsupported' })
+    const blob = await rec.done
+    expect(blob.type).toBe('audio/webm')
+    expect(await blob.text()).toBe('opus-bytes')
+  })
+
+  it('a tap shorter than half a second is "too short", not an upload', async () => {
+    install(() => Promise.resolve({ getTracks: () => [] } as unknown as MediaStream))
+    vi.spyOn(performance, 'now').mockReturnValue(1_000)
+    const rec = await startRecording(30, WEBM)
+    rec.stop()
+    await expect(rec.done).rejects.toMatchObject({ reason: 'too_short' })
+  })
+
+  it('says unsupported when the phone records no format the server accepts', async () => {
+    install(() => Promise.resolve({ getTracks: () => [] } as unknown as MediaStream))
+    await expect(startRecording(30, ['audio/mp4'])).rejects.toMatchObject({
+      reason: 'unsupported',
+    })
+    await expect(startRecording(30, [])).rejects.toMatchObject({ reason: 'unsupported' })
+  })
+})
+
+describe('pickType', () => {
+  it('matches on the base type and keeps the preferred codec hint', () => {
+    vi.stubGlobal('MediaRecorder', FakeRecorder)
+    expect(pickType(['audio/WEBM', 'audio/wav'])).toBe('audio/webm')
+    expect(pickType(['audio/wav'])).toBeUndefined()
   })
 })

@@ -1,29 +1,39 @@
-"""Unit tests for the speech-to-text service (plan.md P4, DECISIONS D-043). No network: MockTransport."""
+"""Speech-to-text service (DECISIONS D-044): request shape, every failure mode, log hygiene."""
 
 from __future__ import annotations
 
-import base64
-import json
 from typing import Any
 
 import httpx
 import pytest
 from redis.exceptions import RedisError
+from structlog.testing import capture_logs
 
 from app.core.config import Settings
 from app.core.http import AllowListedClient
-from app.services import stt as stt_module
-from app.services.stt import SttService, SttUnavailableError, bangla_ratio, clean_transcript
-from tests.unit.test_audio import wav
+from app.services.stt import (
+    FAKE_TRANSCRIPT,
+    MAX_KEYTERMS,
+    SttService,
+    SttUnavailableError,
+    SttUnclearError,
+    sniff_audio,
+    transcript_from,
+)
 
-AUDIO = wav(2.0)
+KEY = "not-a-real-key-stt"  # distinctive, so the "never logged" checks mean something
+WEBM = b"\x1a\x45\xdf\xa3" + b"\x00" * 200
+OGG = b"OggS" + b"\x00" * 200
+MP4 = b"\x00\x00\x00\x20ftypM4A " + b"\x00" * 200
+WAV = b"RIFF\x24\x00\x00\x00WAVEfmt " + b"\x00" * 200
 
 
 def settings(**kw: Any) -> Settings:
-    base = {
+    base: dict[str, Any] = {
         "cg_env": "test",
         "voice_mode": "live",
-        "llama_api_key": "llama-key-0123456789",
+        "stt_provider": "sarvam",
+        "stt_api_key": KEY,
         "stt_daily_call_cap": 5,
     }
     base.update(kw)
@@ -34,12 +44,10 @@ class FakeRedis:
     def __init__(self, fail: bool = False) -> None:
         self.n = 0
         self.fail = fail
-        self.keys: list[str] = []
 
     async def incr(self, key: str) -> int:
         if self.fail:
             raise RedisError("down")
-        self.keys.append(key)
         self.n += 1
         return self.n
 
@@ -47,234 +55,266 @@ class FakeRedis:
         return None
 
 
-def service(handler: Any, redis: Any = None, **kw: Any) -> SttService:
+def service(handler: Any, redis: Any = None, keyterms: tuple[str, ...] = (), **kw: Any):
     s = settings(**kw)
     client = AllowListedClient(
         frozenset(s.outbound_allowlist), transport=httpx.MockTransport(handler)
     )
-    return SttService(s, FakeRedis() if redis is None else redis, client)
+    return SttService(s, redis if redis is not None else FakeRedis(), client, keyterms)
 
 
-def reply(text: str) -> httpx.Response:
-    return httpx.Response(200, json={"choices": [{"message": {"content": text}}]})
+def ok(text: str = "ধানের পাতায় দাগ") -> httpx.Response:
+    return httpx.Response(
+        200, json={"request_id": "r1", "transcript": text, "language_code": "bn-IN"}
+    )
 
 
-def never(req: httpx.Request) -> httpx.Response:  # pragma: no cover - must not be called
-    raise AssertionError("the provider must not be called")
+# --- pure helpers -------------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("data", "kind"),
+    [(WEBM, "audio/webm"), (OGG, "audio/ogg"), (MP4, "audio/mp4"), (WAV, "audio/wav")],
+)
+def test_sniff_known_recordings(data: bytes, kind: str) -> None:
+    assert sniff_audio(data) == kind
 
 
-async def test_happy_path_sends_wav_to_muse_spark_1_2_and_returns_bangla_text() -> None:
+@pytest.mark.parametrize(
+    "data", [b"", b"ID3\x03mp3", b"%PDF-1.7", b"\xff\xd8\xff\xe0jpeg", b"RIFF1234AVI "]
+)
+def test_sniff_rejects_everything_else(data: bytes) -> None:
+    assert sniff_audio(data) is None
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        ({"transcript": "  দাগ  ", "language_code": "bn-IN"}, ("দাগ", "bn-IN")),
+        ({"transcript": "", "language_code": None}, ("", None)),
+        ({"transcript": 12}, ("", None)),
+        ([], ("", None)),
+        (None, ("", None)),
+    ],
+)
+def test_transcript_from(payload: Any, expected: tuple[str, str | None]) -> None:
+    assert transcript_from(payload) == expected
+
+
+# --- happy path and request shape ---------------------------------------------------------------
+async def test_transcribe_sends_key_in_header_and_audio_as_multipart() -> None:
     seen: dict[str, Any] = {}
 
     def handler(req: httpx.Request) -> httpx.Response:
         seen["url"] = str(req.url)
-        seen["auth"] = req.headers["authorization"]
-        seen["body"] = json.loads(req.content)
-        return reply("ধানের পাতায় বাদামি দাগ")
+        seen["key"] = req.headers.get("api-subscription-key")
+        seen["body"] = req.content
+        seen["type"] = req.headers.get("content-type", "")
+        return ok()
 
-    t = await service(handler).transcribe(AUDIO)
-    assert t.text == "ধানের পাতায় বাদামি দাগ" and t.bangla_ratio == 1.0
-    assert t.model == "muse-spark-1.2" and t.seconds == pytest.approx(2.0)
-    assert seen["url"] == "https://api.meta.ai/v1/chat/completions"
-    assert seen["auth"] == "Bearer llama-key-0123456789"
+    svc = service(handler, keyterms=("বাদামি দাগ", "ব্লাস্ট"))
+    result = await svc.transcribe(WEBM, "audio/webm")
+    assert result.text == "ধানের পাতায় দাগ" and result.language == "bn-IN"
+    assert result.provider == "sarvam"
+    assert seen["url"] == "https://api.sarvam.ai/speech-to-text"
+    assert KEY not in seen["url"]  # never in the URL
+    assert seen["key"] == KEY
+    assert seen["type"].startswith("multipart/form-data")
     body = seen["body"]
-    assert body["model"] == "muse-spark-1.2"
-    assert "response_format" not in body  # a transcript is plain text, not JSON
-    part = body["messages"][0]["content"][1]
-    assert part["type"] == "input_audio" and part["input_audio"]["format"] == "wav"
-    assert base64.b64decode(part["input_audio"]["data"]) == AUDIO
+    assert b'name="model"' in body and b"saaras:v4" in body
+    assert b'name="language_code"' in body and b"bn-IN" in body
+    assert b'filename="clip.webm"' in body and WEBM in body
+    assert "ব্লাস্ট".encode() in body  # key terms bias the model towards disease names
 
 
-async def test_a_dedicated_stt_key_wins_over_the_llm_key() -> None:
-    seen: dict[str, str] = {}
+async def test_keyterms_are_capped_and_cleaned() -> None:
+    terms = ("", "x" * 65, *(f"term{i}" for i in range(80)))  # bad ones first
+    svc = service(lambda req: ok(), keyterms=terms)
+    assert len(svc.keyterms) == MAX_KEYTERMS
+    assert svc.keyterms[0] == "term0"  # empty and over-long terms dropped
 
+
+async def test_fake_provider_needs_no_key_and_no_network() -> None:
     def handler(req: httpx.Request) -> httpx.Response:
-        seen["auth"] = req.headers["authorization"]
-        return reply("দাগ")
+        raise AssertionError("no network call expected")
 
-    await service(handler, stt_api_key=' "Bearer stt-key" ').transcribe(AUDIO)
-    assert seen["auth"] == "Bearer stt-key"
+    svc = service(handler, stt_provider="fake", stt_api_key="")
+    result = await svc.transcribe(OGG, "audio/ogg")
+    assert result.text == FAKE_TRANSCRIPT and result.provider == "fake"
 
 
+# --- refusals before any call -------------------------------------------------------------------
 @pytest.mark.parametrize(
     "kw",
-    [
-        {"voice_mode": "off"},
-        {"voice_mode": "text_only"},
-        {"stt_provider": "disabled"},
-        {"llama_api_key": "", "stt_api_key": ""},
-    ],
+    [{"voice_mode": "off"}, {"voice_mode": "text_only"}, {"stt_provider": "browser"}],
 )
-async def test_not_configured_never_calls_out(kw: dict[str, Any]) -> None:
-    with pytest.raises(SttUnavailableError) as exc:
-        await service(never, **kw).transcribe(AUDIO)
-    assert exc.value.reason == "not_configured"
+async def test_no_audio_accepted_unless_live_server_stt(kw: dict[str, Any]) -> None:
+    svc = service(lambda req: ok(), **kw)
+    assert svc.accepts_audio is False
+    with pytest.raises(SttUnavailableError, match="not_accepting_audio"):
+        await svc.transcribe(WEBM, "audio/webm")
 
 
 @pytest.mark.parametrize(
-    ("audio", "reason"),
-    [
-        (b"ID3 not a wav at all, just an mp3 header and junk", "audio_not_wav"),
-        (wav(40.0), "audio_too_large"),  # 40 s of 16 kHz WAV is over the 1 MB default
-        (wav(0.1), "audio_too_short"),
-        (wav(2.0, channels=2), "audio_unsupported_format"),
-    ],
-    ids=lambda v: v if isinstance(v, str) else "",
+    ("data", "kind"),
+    [(WEBM, "audio/ogg"), (b"%PDF-1.7", "audio/webm"), (WEBM, "video/webm"), (b"", "audio/wav")],
 )
-async def test_bad_audio_is_refused_before_any_call(audio: bytes, reason: str) -> None:
+async def test_label_must_match_the_file_bytes(data: bytes, kind: str) -> None:
+    calls = []
+    svc = service(lambda req: calls.append(req) or ok())
+    with pytest.raises(SttUnclearError):
+        await svc.transcribe(data, kind)
+    assert calls == []
+
+
+async def test_missing_key_is_unavailable_without_a_call() -> None:
+    calls = []
+    svc = service(lambda req: calls.append(req) or ok(), stt_api_key="   ")
+    with pytest.raises(SttUnavailableError, match="not_configured"):
+        await svc.transcribe(WEBM, "audio/webm")
+    assert calls == []
+
+
+async def test_daily_cap_stops_calls() -> None:
+    calls = []
     redis = FakeRedis()
-    with pytest.raises(SttUnavailableError) as exc:
-        await service(never, redis=redis).transcribe(audio)
-    assert exc.value.reason == reason
-    assert redis.n == 0  # bad audio does not even spend the daily budget
+    svc = service(lambda req: calls.append(req) or ok(), redis=redis, stt_daily_call_cap=2)
+    await svc.transcribe(WEBM, "audio/webm")
+    await svc.transcribe(WEBM, "audio/webm")
+    with pytest.raises(SttUnavailableError, match="daily_cap"):
+        await svc.transcribe(WEBM, "audio/webm")
+    assert len(calls) == 2
 
 
-async def test_too_long_is_reported_when_size_allows() -> None:
-    with pytest.raises(SttUnavailableError) as exc:
-        await service(never, voice_max_audio_kb=2048).transcribe(wav(31.0))
-    assert exc.value.reason == "audio_too_long"
+@pytest.mark.parametrize("redis", [FakeRedis(fail=True), "none"])
+async def test_cap_fails_closed_without_redis(redis: Any) -> None:
+    calls = []
+    svc = service(lambda req: calls.append(req) or ok(), redis=FakeRedis())
+    svc.redis = None if redis == "none" else redis
+    with pytest.raises(SttUnavailableError, match="daily_cap"):
+        await svc.transcribe(WEBM, "audio/webm")
+    assert calls == []
 
 
-async def test_daily_cap_fails_closed() -> None:
-    svc = service(lambda r: reply("দাগ"), stt_daily_call_cap=1)
-    await svc.transcribe(AUDIO)
-    with pytest.raises(SttUnavailableError) as exc:
-        await svc.transcribe(AUDIO)
-    assert exc.value.reason == "daily_cap"
+async def test_zero_cap_means_no_calls() -> None:
+    svc = service(lambda req: ok(), stt_daily_call_cap=0)
+    with pytest.raises(SttUnavailableError, match="daily_cap"):
+        await svc.transcribe(WEBM, "audio/webm")
 
 
-@pytest.mark.parametrize(("redis", "cap"), [(FakeRedis(fail=True), 5), (FakeRedis(), 0)])
-async def test_cap_fails_closed_when_redis_is_down_or_cap_is_zero(redis: Any, cap: int) -> None:
-    with pytest.raises(SttUnavailableError) as exc:
-        await service(never, redis=redis, stt_daily_call_cap=cap).transcribe(AUDIO)
-    assert exc.value.reason == "daily_cap"
+# --- provider failures --------------------------------------------------------------------------
+@pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
+async def test_one_retry_on_busy_or_server_error_then_success(status: int) -> None:
+    replies = [httpx.Response(status), ok("দ্বিতীয়বার")]
+    svc = service(lambda req: replies.pop(0))
+    assert (await svc.transcribe(WEBM, "audio/webm")).text == "দ্বিতীয়বার"
 
 
-async def test_no_redis_at_all_fails_closed() -> None:
-    s = settings()
-    client = AllowListedClient(
-        frozenset(s.outbound_allowlist), transport=httpx.MockTransport(never)
-    )
-    with pytest.raises(SttUnavailableError) as exc:
-        await SttService(s, None, client).transcribe(AUDIO)
-    assert exc.value.reason == "daily_cap"
+@pytest.mark.parametrize("status", [429, 503])
+async def test_two_failures_give_up(status: int) -> None:
+    calls = []
+    svc = service(lambda req: calls.append(req) or httpx.Response(status))
+    with pytest.raises(SttUnavailableError, match=f"http_{status}"):
+        await svc.transcribe(WEBM, "audio/webm")
+    assert len(calls) == 2  # exactly one retry
 
 
-async def test_retries_once_on_503_then_gives_up() -> None:
-    calls = {"n": 0}
-
-    def handler(req: httpx.Request) -> httpx.Response:
-        calls["n"] += 1
-        return httpx.Response(503)
-
-    with pytest.raises(SttUnavailableError) as exc:
-        await service(handler).transcribe(AUDIO)
-    assert calls["n"] == 2 and exc.value.reason == "http_503"
-
-
-async def test_recovers_after_one_timeout() -> None:
-    calls = {"n": 0}
+async def test_timeout_retries_once_then_gives_up() -> None:
+    calls = []
 
     def handler(req: httpx.Request) -> httpx.Response:
-        calls["n"] += 1
-        if calls["n"] == 1:
-            raise httpx.ReadTimeout("slow", request=req)
-        return reply("দাগ")
+        calls.append(req)
+        raise httpx.ReadTimeout("slow", request=req)
 
-    assert (await service(handler).transcribe(AUDIO)).text == "দাগ"
-    assert calls["n"] == 2
-
-
-async def test_auth_error_is_not_retried() -> None:
-    calls = {"n": 0}
-
-    def handler(req: httpx.Request) -> httpx.Response:
-        calls["n"] += 1
-        return httpx.Response(401)
-
-    with pytest.raises(SttUnavailableError) as exc:
-        await service(handler).transcribe(AUDIO)
-    assert calls["n"] == 1 and exc.value.reason == "http_401"
+    svc = service(handler)
+    with pytest.raises(SttUnavailableError, match="ReadTimeout"):
+        await svc.transcribe(WEBM, "audio/webm")
+    assert len(calls) == 2
 
 
-async def test_base_url_outside_allowlist_is_blocked() -> None:
-    with pytest.raises(SttUnavailableError):
-        await service(never, stt_base_url="https://evil.example/v1").transcribe(AUDIO)
+@pytest.mark.parametrize("status", [400, 413, 415, 422])
+async def test_rejected_audio_is_unclear_not_retried(status: int) -> None:
+    calls = []
+    svc = service(lambda req: calls.append(req) or httpx.Response(status))
+    with pytest.raises(SttUnclearError):
+        await svc.transcribe(WEBM, "audio/webm")
+    assert len(calls) == 1
 
 
-@pytest.mark.parametrize("content", ["", "   ", "```\n```", '""'])
-async def test_empty_transcript_is_an_error_not_an_empty_question(content: str) -> None:
-    with pytest.raises(SttUnavailableError) as exc:
-        await service(lambda r: reply(content)).transcribe(AUDIO)
-    assert exc.value.reason == "empty_transcript"
-
-
-async def test_transcript_and_audio_are_never_logged(monkeypatch: pytest.MonkeyPatch) -> None:
-    logged: list[dict[str, Any]] = []
-    monkeypatch.setattr(stt_module.log, "info", lambda event, **kw: logged.append(kw))
-    monkeypatch.setattr(stt_module.log, "warning", lambda event, **kw: logged.append(kw))
-    await service(lambda r: reply("আমার নম্বর ০১৭১২৩৪৫৬৭৮")).transcribe(AUDIO)
-    with pytest.raises(SttUnavailableError):
-        await service(lambda r: httpx.Response(500)).transcribe(AUDIO)
-    dumped = json.dumps(logged, ensure_ascii=False)
-    assert "০১৭১২৩৪৫৬৭৮" not in dumped and "llama-key" not in dumped
-    assert all(set(kw) <= {"model", "latency_ms", "seconds", "empty", "bangla_ratio", "reason"}
-               for kw in logged)  # fmt: skip
+@pytest.mark.parametrize("status", [401, 403, 404])
+async def test_auth_and_other_errors_are_unavailable(status: int) -> None:
+    svc = service(lambda req: httpx.Response(status))
+    with pytest.raises(SttUnavailableError, match=f"http_{status}"):
+        await svc.transcribe(WEBM, "audio/webm")
 
 
 @pytest.mark.parametrize(
-    ("raw", "clean"),
+    ("response", "reason"),
     [
-        ("  ধানের   পাতা \n হলুদ  ", "ধানের পাতা হলুদ"),
-        ("```text\nধানের পাতা\n```", "ধানের পাতা"),
-        ("“ধানের পাতা”", "ধানের পাতা"),
-        ("ক" * 1500, "ক" * 1000),
+        (httpx.Response(200, content=b"<html>"), "non_json_body"),
+        (httpx.Response(200, json=["x"]), "non_object_body"),
     ],
 )
-def test_clean_transcript(raw: str, clean: str) -> None:
-    assert clean_transcript(raw) == clean
+async def test_unreadable_replies_are_unavailable(response: httpx.Response, reason: str) -> None:
+    svc = service(lambda req: response)
+    with pytest.raises(SttUnavailableError, match=reason):
+        await svc.transcribe(WEBM, "audio/webm")
 
 
-@pytest.mark.parametrize(
-    ("text", "ratio"),
-    [
-        ("ধানের পাতা", 1.0),
-        ("rice leaf", 0.0),
-        ("", 0.0),
-        ("123 ৫৬", 0.0),
-        ("ধান rice", 2 / 6),
-    ],  # vowel signs are marks, not letters,
-)
-def test_bangla_ratio(text: str, ratio: float) -> None:
-    assert bangla_ratio(text) == pytest.approx(ratio, abs=0.01)
+async def test_empty_transcript_is_unclear() -> None:
+    svc = service(lambda req: ok("   "))
+    with pytest.raises(SttUnclearError):
+        await svc.transcribe(WEBM, "audio/webm")
+
+
+async def test_host_outside_the_allow_list_is_blocked() -> None:
+    calls = []
+    svc = service(
+        lambda req: calls.append(req) or ok(),
+        stt_base_url="https://evil.example.com",
+    )
+    with pytest.raises(SttUnavailableError, match="OutboundBlockedError"):
+        await svc.transcribe(WEBM, "audio/webm")
+    assert calls == []
+
+
+async def test_open_breaker_stops_calls() -> None:
+    calls = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append(req)
+        return httpx.Response(500)
+
+    svc = service(handler, redis=FakeRedis(), stt_daily_call_cap=100)
+    reasons = []
+    for _ in range(4):  # repeated 500s open the breaker
+        with pytest.raises(SttUnavailableError) as exc:
+            await svc.transcribe(WEBM, "audio/webm")
+        reasons.append(exc.value.reason)
+    assert "CircuitOpenError" in reasons
+    made = len(calls)
+    with pytest.raises(SttUnavailableError, match="CircuitOpenError"):
+        await svc.transcribe(WEBM, "audio/webm")
+    assert len(calls) == made  # once open, nothing goes out
+
+
+# --- logs ---------------------------------------------------------------------------------------
+async def test_logs_never_contain_key_audio_or_transcript() -> None:
+    secret_words = "আমার গোপন কথা"
+    with capture_logs() as logs:
+        svc = service(lambda req: ok(secret_words))
+        await svc.transcribe(WEBM, "audio/webm")
+        failing = service(lambda req: httpx.Response(503))
+        with pytest.raises(SttUnavailableError):
+            await failing.transcribe(WEBM, "audio/webm")
+    text = repr(logs)
+    assert KEY not in text and secret_words not in text and "\\x1a" not in text
+    events = {e["event"] for e in logs}
+    assert {"stt_call", "stt_call_failed"} <= events
+    call = next(e for e in logs if e["event"] == "stt_call")
+    assert set(call) >= {"provider", "bytes", "latency_ms", "empty"}
 
 
 async def test_aclose_closes_the_client() -> None:
-    svc = service(never)
+    svc = service(lambda req: ok())
     await svc.aclose()
-
-
-# --- STT_PROVIDER=fake (plan.md P8 E2E; development/test only) ------------------------------------
-async def test_fake_provider_returns_the_fixed_transcript_without_any_call() -> None:
-    redis = FakeRedis()
-    svc = service(never, redis=redis, stt_provider="fake", llama_api_key="")
-    assert svc.configured
-    out = await svc.transcribe(AUDIO)
-    assert out.text == stt_module.FAKE_TRANSCRIPT and out.model == "fake"
-    assert out.seconds == pytest.approx(2.0)
-    assert redis.n == 0  # no spend, so no cap use
-
-
-async def test_fake_provider_still_refuses_bad_audio() -> None:
-    svc = service(never, stt_provider="fake")
-    with pytest.raises(SttUnavailableError) as exc:
-        await svc.transcribe(b"RIFF....not a wav")
-    assert exc.value.reason.startswith("audio_")
-
-
-@pytest.mark.parametrize("mode", ["off", "text_only"])
-async def test_fake_provider_is_off_unless_voice_is_live(mode: str) -> None:
-    svc = service(never, stt_provider="fake", voice_mode=mode)
-    assert not svc.configured
-    with pytest.raises(SttUnavailableError):
-        await svc.transcribe(AUDIO)
+    with pytest.raises(RuntimeError):
+        await svc.client._client.get("https://api.sarvam.ai/")

@@ -1,7 +1,3 @@
-import json
-import re
-from pathlib import Path
-
 import pytest
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
@@ -143,23 +139,29 @@ def test_validation_error_does_not_echo_values(settings):
 
 
 @pytest.mark.security
-def test_microphone_is_allowed_for_our_own_origin_only(client):
+def test_permissions_policy_allows_the_microphone_only_for_our_own_origin(client):
+    """Voice agent (D-044): the phone's microphone works on our pages and nowhere else (no
+    embedded third party); payment and USB stay off. Nginx and Vercel send the same header."""
     policy = client.get("/health").headers["permissions-policy"]
-    directives = dict(d.strip().split("=", 1) for d in policy.split(","))
-    assert directives["microphone"] == "(self)"  # the voice recorder; never "*" or other origins
+    directives = dict(part.strip().split("=", 1) for part in policy.split(","))
+    assert directives["microphone"] == "(self)"
+    assert directives["camera"] == "(self)"
     assert directives["payment"] == "()" and directives["usb"] == "()"
+    assert "*" not in policy
 
 
-@pytest.mark.security
-def test_every_deployment_header_source_allows_the_microphone_the_same_way():
+def test_every_hosting_layer_sends_the_same_microphone_rule():
+    import json
+    from pathlib import Path
+
     root = Path(__file__).resolve().parents[3]
     nginx = (root / "infra" / "nginx" / "security-headers.conf").read_text(encoding="utf-8")
     vercel = json.loads((root / "frontend" / "vercel.json").read_text(encoding="utf-8"))
-    vercel_policy = next(
+    values = [
         h["value"]
-        for rule in vercel["headers"]
-        for h in rule["headers"]
+        for block in vercel["headers"]
+        for h in block["headers"]
         if h["key"].lower() == "permissions-policy"
-    )
-    for source in (nginx, vercel_policy):
-        assert re.search(r"microphone=\(self\)", source), source[:120]
+    ]
+    assert values and all("microphone=(self)" in v for v in values)
+    assert 'Permissions-Policy "camera=(self), microphone=(self)' in nginx

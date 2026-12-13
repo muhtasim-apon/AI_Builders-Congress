@@ -109,13 +109,18 @@ class ProcessedImage:
     quality_issue: str | None
 
 
+def looks_like_image(raw: bytes) -> bool:
+    """JPEG, PNG or WebP by the file's first bytes (the client's label is not trusted)."""
+    is_webp = raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
+    return is_webp or any(raw.startswith(m) for m in _MAGIC)
+
+
 def process_image(raw: bytes, max_bytes: int) -> ProcessedImage:
     if not raw:
         raise AppError(422, "image_missing")
     if len(raw) > max_bytes:
         raise AppError(413, "payload_too_large")
-    is_webp = raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
-    if not (is_webp or any(raw.startswith(m) for m in _MAGIC)):
+    if not looks_like_image(raw):
         raise AppError(415, "unsupported_image_type")
     Image.MAX_IMAGE_PIXELS = MAX_PIXELS
     try:
@@ -187,7 +192,7 @@ class ScanService:
         self.kb = load_kb()
 
     # -- views ---------------------------------------------------------------------------------
-    def citation_view(self, chunk_id: str) -> dict[str, Any] | None:
+    def _citation_view(self, chunk_id: str) -> dict[str, Any] | None:
         chunk = self.kb.by_id().get(chunk_id)
         if chunk is None:
             return None
@@ -205,7 +210,7 @@ class ScanService:
     def view(self, row: dict[str, Any]) -> dict[str, Any]:
         disease = row.get("disease")
         names = self.kb.diseases.get(disease or "", {})
-        cites = [c for c in (self.citation_view(i) for i in row.get("citations") or []) if c]
+        cites = [c for c in (self._citation_view(i) for i in row.get("citations") or []) if c]
         advice = {k: v for k, v in (row.get("advice") or {}).items() if k != "triage"}
         return {
             "id": str(row["id"]),
@@ -259,14 +264,16 @@ class ScanService:
             "citations": cites,
         }
 
+    def citations_view(self, chunk_ids: list[str]) -> list[dict[str, Any]]:
+        """Resolved citations for ids (unknown ids are dropped)."""
+        return [c for c in (self._citation_view(i) for i in chunk_ids) if c]
+
     async def make_advice(
         self, disease: str, question: str | None = None
     ) -> tuple[dict[str, Any], list[str], str]:
-        """`question` (scrubbed farmer words, voice agent only) re-ranks the chunks and is shown to
-        the model as data; the disease filter, validator and static-card fallback are unchanged."""
-        hits = kb_search.search(
-            self.kb.chunks, disease=disease, question=question or "", k=kb_search.MAX_K
-        )
+        """Validated advice for a disease. `question` (voice agent, already scrubbed) only lets the
+        farmer's words order the steps; scans call this without it (behaviour unchanged)."""
+        hits = kb_search.search(self.kb.chunks, disease=disease, k=kb_search.MAX_K)
         if not hits:
             return {}, [], "none"
         retrieved = {h.chunk.id: h.chunk.text for h in hits}
@@ -274,8 +281,9 @@ class ScanService:
         sources = [(h.chunk.id, h.chunk.indexed) for h in hits]
         for _attempt in range(2):  # first try + one retry
             try:
-                asked = {"question": question} if question else {}
-                reply = await self.llm.advice(self.kb.diseases[disease]["bn"], sources, **asked)
+                reply = await self.llm.advice(
+                    self.kb.diseases[disease]["bn"], sources, question=question
+                )
             except LlmUnavailableError:
                 break
             errors = advice_validator.validate(reply.data, retrieved)
@@ -286,23 +294,6 @@ class ScanService:
             log.info("advice_rejected", disease=disease, errors=errors)
         card = self.static_card(disease, hits)
         return card, card["citations"], "static_card"
-
-    # -- diagnosis -----------------------------------------------------------------------------
-    async def diagnose(
-        self, processed: ProcessedImage
-    ) -> tuple[decision.Decision, str | None, dict[str, Any] | None]:
-        """Photo -> (decision, model, triage). A poor photo abstains without calling the model;
-        a model failure is `not_sure / model_error`, never an exception."""
-        if processed.quality_issue is not None:
-            return decision.Decision(status="not_sure", reason="poor_image"), None, None
-        try:
-            reply = await self.llm.vision(processed.jpeg)
-        except LlmUnavailableError as exc:
-            # reason codes only (http_401, not_configured, daily_cap, ...): never a secret
-            model = f"unavailable:{exc.reason}"[:120]
-            return decision.Decision(status="not_sure", reason="model_error"), model, None
-        result = decision.decide(reply.data, self.kb.disease_codes)
-        return result, reply.model, triage_record(reply.data)
 
     # -- create --------------------------------------------------------------------------------
     async def create(
@@ -327,7 +318,21 @@ class ScanService:
 
         processed = process_image(image, self.max_bytes)
         started = utcnow()
-        result, model, triage = await self.diagnose(processed)
+        model: str | None = None
+        crop: str | None = None
+        triage: dict[str, Any] | None = None
+        if processed.quality_issue is not None:
+            result = decision.Decision(status="not_sure", reason="poor_image")
+        else:
+            try:
+                reply = await self.llm.vision(processed.jpeg)
+                model = reply.model
+                triage = triage_record(reply.data)
+                result = decision.decide(reply.data, self.kb.disease_codes)
+            except LlmUnavailableError as exc:
+                # reason codes only (http_401, not_configured, daily_cap, ...): never a secret
+                model = f"unavailable:{exc.reason}"[:120]
+                result = decision.Decision(status="not_sure", reason="model_error")
         crop = result.crop
 
         advice: dict[str, Any] = {}
