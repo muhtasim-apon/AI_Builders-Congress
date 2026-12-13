@@ -258,6 +258,12 @@ export function VoicePage() {
     void startMic(true)
   }
 
+  const withdrawConsent = async () => {
+    // the consent text promises withdrawal at any time: audio stops at once, typing keeps working
+    await voiceApi.setConsent(false)
+    client.setQueryData<VoiceConfig>(voiceKeys.config, (c) => c && { ...c, consent_granted: false })
+  }
+
   const deleteAll = async () => {
     if (!id) return
     setDeleting(true)
@@ -363,6 +369,14 @@ export function VoicePage() {
       <p className="text-sm text-muted">
         {t('voice.retention', { days: formatNumber(config.data.retention_days, locale) })}
       </p>
+      {config.data.consent_granted ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+          <span>{t('voice.consent.granted')}</span>
+          <Button variant="link" size="sm" onClick={() => void withdrawConsent()}>
+            {t('voice.consent.withdraw')}
+          </Button>
+        </div>
+      ) : null}
       {id ? (
         <Button variant="outline" onClick={() => setDeleteOpen(true)}>
           <Trash2 className="h-5 w-5" aria-hidden="true" />
@@ -640,7 +654,9 @@ function ReplyView({
             {reply.basis === 'words' ? (
               <p className="mt-1 text-muted">{t('voice.advice.wordsHint')}</p>
             ) : null}
-            <p className="mt-2 text-sm text-muted">{t('cg.result.aiNote')}</p>
+            <p className="mt-2 text-sm text-muted">
+              {t(reply.basis === 'photo' ? 'cg.result.aiNote' : 'voice.advice.aiNoteWords')}
+            </p>
           </Card>
           {advice ? (
             <AdviceCard
