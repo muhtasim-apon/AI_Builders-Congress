@@ -18,3 +18,6 @@
 74ff805b30289f4e7cf20a2e0a12898a95d10e71:cropguardian/backend/tests/unit/test_sms_gateway.py:generic-api-key:19
 6ac1a247f62b4743bfc5e145709977eb5f49d822:cropguardian/backend/tests/unit/test_config.py:generic-api-key:192
 6ac1a247f62b4743bfc5e145709977eb5f49d822:cropguardian/backend/tests/unit/test_stt_service.py:stripe-access-token:24
+# raisa/voice-agent history (merged in PR #59): fake test values, reviewed 2026-12-13
+177ef7f42ac25547664a92cb822b1f9a7936ef13:cropguardian/backend/tests/unit/test_stt_service.py:generic-api-key:26
+3500664c73b70b1a832658836d353a7421059bdd:cropguardian/backend/tests/integration/test_voice_jobs.py:generic-api-key:33
