@@ -226,6 +226,9 @@ describe('voice page', { timeout: 20_000 }, () => {
     expect(
       screen.getByText(bnText('voice.advice.answer').replace('{{name}}', 'বাদামি দাগ রোগ')),
     ).toBeInTheDocument()
+    // no photo in this conversation: never claim the AI looked at one
+    expect(screen.getByText(bnText('voice.advice.aiNoteWords'))).toBeInTheDocument()
+    expect(screen.queryByText(bnText('cg.result.aiNote'))).not.toBeInTheDocument()
     expect(screen.getByText(bnText('cg.result.fromSource'))).toBeInTheDocument()
     expect(screen.getByText('BRRI')).toBeInTheDocument()
     expect(api.sent.map((s) => s.form.answer_option_id ?? s.form.text)).toEqual([
@@ -270,6 +273,18 @@ describe('voice page', { timeout: 20_000 }, () => {
     expect(within(sheet).getByText(CONSENT.body.bn)).toBeInTheDocument()
     await user.click(within(sheet).getByRole('button', { name: bnText('voice.consent.later') }))
     await waitFor(() => expect(screen.getByLabelText(bnText('voice.text.label'))).toHaveFocus())
+  })
+
+  it('a granted voice consent can be withdrawn on the page; the next tap asks again', async () => {
+    voiceServer({ script: [], status: { consent_granted: true } })
+    const user = userEvent.setup()
+    renderApp('/app/ask')
+    expect(await screen.findByText(bnText('voice.consent.granted'))).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: bnText('voice.consent.withdraw') }))
+    await waitFor(() => expect(screen.queryByText(bnText('voice.consent.granted'))).toBeNull())
+    await user.click(await micButton())
+    const sheet = await screen.findByRole('dialog')
+    expect(within(sheet).getByText(CONSENT.body.bn)).toBeInTheDocument()
   })
 
   it('records after consent and uploads the phone recording as it is', async () => {

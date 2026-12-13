@@ -701,6 +701,7 @@
       "answer": "From your answer, this may be {{name}}.",
       "words": "From what you said, this may be {{name}}.",
       "wordsHint": "A leaf photo would make this more certain.",
+      "aiNoteWords": "The AI guessed this from your words. It is not a confirmed diagnosis.",
       "healthy": "The plant in the photo looks healthy."
     },
     "notSure": {
