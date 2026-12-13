@@ -466,7 +466,7 @@ export function VoicePage() {
       />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,12fr)_minmax(0,13fr)] xl:gap-8">
-        <div className={cn(GLASS, 'flex flex-col p-5 sm:p-8')}>
+        <div className={cn(GLASS, 'flex flex-col p-4 sm:p-8')}>
           <Sheen />
           <header className="relative space-y-2">
             <div className="flex items-start justify-between gap-3">
@@ -694,7 +694,7 @@ function ChoiceList({
             disabled={busy}
             onClick={() => onPick(item.id)}
             lang={lang}
-            className="group flex min-h-14 w-full items-center justify-between gap-3 px-5 py-3 text-start text-lg transition-[background-color,box-shadow] duration-base ease-standard hover:bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] hover:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_28%,transparent)] active:bg-[color-mix(in_srgb,var(--primary)_16%,transparent)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="group flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-start text-base sm:px-5 sm:text-lg transition-[background-color,box-shadow] duration-base ease-standard hover:bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] hover:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_28%,transparent)] active:bg-[color-mix(in_srgb,var(--primary)_16%,transparent)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {item.label}
             <ChevronRight
@@ -942,9 +942,9 @@ function Composer({
       ? t('voice.turn.understanding')
       : t('voice.card')
   return (
-    <div className={cn(GLASS, 'flex flex-col p-5 sm:p-8')}>
+    <div className={cn(GLASS, 'flex flex-col p-4 sm:p-8')}>
       <Sheen />
-      <div className="relative flex items-center gap-4 sm:gap-6">
+      <div className="relative flex flex-col items-center gap-3 text-center sm:flex-row sm:gap-6 sm:text-start">
         <MicControl
           recording={recording}
           processing={processing && !recording}
@@ -963,7 +963,7 @@ function Composer({
               <p className="text-lg">
                 {heard ? t('voice.mic.tapToStop') : t('voice.mic.speakNow')}
               </p>
-              <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted">
+              <p className="flex flex-wrap items-center justify-center gap-x-3 text-sm text-muted sm:justify-start">
                 <span className="tabular-nums" role="timer">
                   {clock(seconds, locale)} / {clock(maxSeconds, locale)}
                 </span>
@@ -984,7 +984,7 @@ function Composer({
       </div>
 
       <form
-        className="relative mt-6 space-y-3 border-t border-[color-mix(in_srgb,var(--text)_10%,transparent)] pt-6"
+        className="relative mt-5 space-y-3 border-t border-[color-mix(in_srgb,var(--text)_10%,transparent)] pt-6"
         onSubmit={(e) => {
           e.preventDefault()
           const value = text.trim()

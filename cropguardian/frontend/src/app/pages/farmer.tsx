@@ -102,7 +102,7 @@ export function FarmerLayout() {
   const [queued, setQueued] = useState(0)
   const { t } = useTranslation()
   return (
-    <div className="pb-24">
+    <div>
       <OfflineBanner />
       <OutboxSync onCount={setQueued} />
       {queued > 0 ? (

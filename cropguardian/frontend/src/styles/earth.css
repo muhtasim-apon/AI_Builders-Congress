@@ -819,16 +819,39 @@ a {
     transform: translateY(150px);
   }
 }
-@media (min-width: 1024px) {
-  .earth-farmer-bottom {
-    display: none;
-  }
+/* The left navigation stays on every screen size (a narrow rail below 1024 px), so the floating
+   bottom tab bar is not used. */
+.earth-farmer-bottom {
+  display: none;
 }
 @media (max-width: 1023px) {
   .earth-workspace {
-    display: block;
+    grid-template-columns: 72px minmax(0, 1fr);
   }
   .earth-sidebar {
+    padding: 16px 4px;
+  }
+  .earth-sidebar nav {
+    top: 96px;
+  }
+  .earth-sidebar a {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-height: 60px;
+    padding: 8px 2px;
+    margin-bottom: 4px;
+    font-size: 0.75rem;
+    line-height: 1.3;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .earth-sidebar svg {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+  }
+  .earth-sidebar .earth-motion {
     display: none;
   }
   .earth-public-links {
@@ -863,7 +886,7 @@ a {
     display: none;
   }
   .earth-main {
-    padding: 24px 16px 110px;
+    padding: 16px 12px 32px;
   }
   .earth-main-public {
     padding: 0;
