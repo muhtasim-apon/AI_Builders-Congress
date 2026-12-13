@@ -23,11 +23,14 @@ import {
   Square,
   Trash2,
   UserRound,
+  Volume2,
+  VolumeX,
   X,
   type LucideIcon,
 } from 'lucide-react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { SimulatedBadge } from '../../components/ui/badge'
 import { useMotionPolicy } from '../../design/useMotion'
@@ -35,7 +38,12 @@ import { Button } from '../../components/ui/button'
 import { Textarea } from '../../components/ui/input'
 import { ConfirmDialog, Sheet } from '../../components/ui/modal'
 import { EmptyState, ErrorState, SkeletonCard } from '../../components/ui/states'
-import { AdviceCard, CitationsCard, ListenButton } from '../../features/scans/AdviceViews'
+import {
+  AdviceCard,
+  CitationsCard,
+  ListenButton,
+  useSpeech,
+} from '../../features/scans/AdviceViews'
 import { compressPhoto, newIdempotencyKey } from '../../features/scans/api'
 import { savedRegion } from '../../features/scans/region'
 import {
@@ -84,6 +92,78 @@ function pick(text: { bn: string; en: string }, locale: 'bn' | 'en'): string {
   return locale === 'bn' ? text.bn : text.en
 }
 
+/** What is read aloud when a reply arrives: always the Bangla wording, the farmer's language,
+ * so people who cannot read well hear the whole answer, including a question's options. */
+export function spokenReply(turn: VoiceTurn, t: TFunction): string {
+  if (turn.status === 'failed') {
+    return t(`voice.error.${turn.error_code ?? 'failed'}`, {
+      defaultValue: t('voice.error.failed'),
+    })
+  }
+  const reply = turn.reply
+  if (turn.status !== 'done' || !reply) return ''
+  const parts: string[] = []
+  switch (reply.action) {
+    case 'ask':
+      if (reply.question) {
+        parts.push(t('voice.question.title'), reply.question.text.bn)
+        reply.question.options.forEach((o, i) =>
+          parts.push(`${formatNumber(i + 1, 'bn')}. ${o.text.bn}`),
+        )
+        parts.push(t('voice.question.orSpeak'))
+      }
+      break
+    case 'advise':
+      if (reply.disease === 'healthy') parts.push(t('voice.advice.healthy'))
+      else {
+        const name = reply.disease_bn ?? ''
+        parts.push(t(`voice.advice.${reply.basis ?? 'words'}`, { name }))
+        if (reply.advice) {
+          parts.push(reply.advice.summary_bn, ...reply.advice.steps_bn, reply.advice.safety_bn)
+        }
+      }
+      break
+    case 'not_sure':
+      parts.push(
+        t(`voice.notSure.${reply.reason}`, { defaultValue: t('voice.notSure.need_more_info') }),
+      )
+      break
+    case 'escalate':
+      parts.push(reply.message?.bn ?? t('voice.escalate.human_requested'))
+      break
+    case 'out_of_scope':
+      parts.push(reply.message?.bn ?? t('voice.outOfScope.not_rice'))
+      break
+  }
+  return parts.filter(Boolean).join(' ')
+}
+
+/** Whether this phone has a Bangla text-to-speech voice: undefined while the list loads. */
+function useBanglaVoice(): boolean | undefined {
+  const [has, setHas] = useState<boolean>()
+  useEffect(() => {
+    const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined
+    if (!synth?.getVoices) return
+    const check = () => {
+      const voices = synth.getVoices()
+      if (voices.length > 0) setHas(voices.some((v) => v.lang.toLowerCase().startsWith('bn')))
+    }
+    check()
+    synth.addEventListener?.('voiceschanged', check)
+    return () => synth.removeEventListener?.('voiceschanged', check)
+  }, [])
+  return has
+}
+
+const AUTO_READ_KEY = 'cg.voice.autoRead'
+function readAutoPref(): boolean {
+  try {
+    return window.localStorage.getItem(AUTO_READ_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
 function isNetworkError(err: unknown): boolean {
   return err instanceof ApiError && err.status === 0
 }
@@ -99,7 +179,7 @@ const toInput = (item: VoiceOutboxItem): TurnInput => ({
 
 // ------------------------------------------------------------------------------------- page
 export function VoicePage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { id } = useParams()
   const [search] = useSearchParams()
   const scanId = search.get('scan') ?? undefined
@@ -134,15 +214,31 @@ export function VoicePage() {
   )
 
   // a polled turn finished: show it in the thread
-  const chimed = useRef<string>()
+  const speech = useSpeech()
+  const bangla = useBanglaVoice()
+  const canRead = speech.supported && bangla !== false
+  const [autoRead, setAutoRead] = useState(readAutoPref)
+  const toggleAutoRead = () => {
+    const next = !autoRead
+    setAutoRead(next)
+    if (!next) speech.stop()
+    try {
+      window.localStorage.setItem(AUTO_READ_KEY, next ? 'on' : 'off')
+    } catch {
+      // private mode: the choice lasts until the page closes
+    }
+  }
+  const announced = useRef<string>()
+  const { speak } = speech
   useEffect(() => {
     if (!(pendingId && poll.data && isFinished(poll.data))) return
     void refresh(poll.data.conversation_id)
-    if (poll.data.input_kind === 'audio' && chimed.current !== poll.data.id) {
-      chimed.current = poll.data.id
-      chime('done')
-    }
-  }, [pendingId, poll.data, refresh])
+    if (announced.current === poll.data.id) return
+    announced.current = poll.data.id // only a reply that just arrived, never old turns on reload
+    if (poll.data.input_kind === 'audio') chime('done')
+    const words = autoRead && canRead ? spokenReply(poll.data, i18n.getFixedT('bn')) : ''
+    if (words) speak(words, 'bn-BD')
+  }, [pendingId, poll.data, refresh, autoRead, canRead, speak, i18n])
   const waiting = !!pendingId && !isFinished(poll.data) && !poll.gaveUp
 
   // back online: send what waited, with the same keys (the server dedupes)
@@ -176,6 +272,7 @@ export function VoicePage() {
   }
 
   const send = async (input: Omit<TurnInput, 'key' | 'conversationId' | 'image'>) => {
+    speech.stop()
     setNotice(undefined)
     setMic('sending')
     try {
@@ -247,6 +344,7 @@ export function VoicePage() {
     setNotice(undefined)
     setSeconds(0)
     cancelled.current = false
+    speech.stop() // never record our own read-aloud voice
     primeChime() // inside the tap, so the browser lets the chime play
     if (cfg.server_stt && micSupported()) {
       try {
@@ -445,6 +543,9 @@ export function VoicePage() {
             onCancel={cancelMic}
             onText={(text) => void send({ text })}
             getLevel={micLevel}
+            autoRead={canRead ? autoRead : undefined}
+            noVoice={speech.supported && bangla === false}
+            onAutoRead={toggleAutoRead}
           />
         )}
       </div>
@@ -471,6 +572,17 @@ export function VoicePage() {
             <AgentBlock>
               <p className="text-muted">
                 {poll.gaveUp ? t('voice.turn.slow') : t('voice.turn.thinking')}
+              </p>
+            </AgentBlock>
+          ) : null}
+          {speech.speaking ? (
+            <AgentBlock>
+              <p className="flex flex-wrap items-center gap-x-3 text-muted">
+                <Volume2 className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>{t('voice.read.speaking')}</span>
+                <Button variant="link" size="sm" onClick={speech.stop}>
+                  {t('voice.read.stop')}
+                </Button>
               </p>
             </AgentBlock>
           ) : null}
@@ -791,6 +903,9 @@ function Composer({
   onCancel,
   onText,
   getLevel,
+  autoRead,
+  onAutoRead,
+  noVoice,
 }: {
   mic: MicState
   processing: boolean
@@ -805,6 +920,11 @@ function Composer({
   onCancel: () => void
   onText: (text: string) => void
   getLevel: () => number
+  /** undefined: this phone cannot speak, so no switch is shown */
+  autoRead: boolean | undefined
+  onAutoRead: () => void
+  /** the phone speaks, but has no Bangla voice: say how to add one */
+  noVoice: boolean
 }) {
   const { t } = useTranslation()
   const locale = useLocale()
@@ -943,6 +1063,44 @@ function Composer({
           </Button>
         </div>
       </form>
+      {noVoice ? (
+        <p className="relative mt-4 flex items-start gap-2 text-sm text-muted">
+          <VolumeX className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+          {t('voice.read.noVoice')}
+        </p>
+      ) : null}
+      {autoRead === undefined ? null : (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={autoRead}
+          onClick={onAutoRead}
+          className="relative mt-4 flex min-h-11 items-center gap-3 self-start rounded-md px-2 text-sm text-muted transition-colors duration-base ease-standard hover:text-text"
+        >
+          {autoRead ? (
+            <Volume2 className="h-5 w-5 text-primary" strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <VolumeX className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+          )}
+          {t('voice.read.auto')}
+          <span
+            aria-hidden="true"
+            className={cn(
+              'relative h-6 w-10 rounded-full border transition-colors duration-base ease-standard',
+              autoRead
+                ? 'border-primary bg-primary'
+                : 'border-[color-mix(in_srgb,var(--text)_20%,transparent)] bg-[color-mix(in_srgb,var(--bg)_45%,transparent)]',
+            )}
+          >
+            <span
+              className={cn(
+                'absolute start-0 top-0.5 h-4 w-4 rounded-full bg-surface shadow-xs transition-transform duration-base ease-standard',
+                autoRead ? 'translate-x-5' : 'translate-x-0.5',
+              )}
+            />
+          </span>
+        </button>
+      )}
     </div>
   )
 }

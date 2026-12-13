@@ -20,6 +20,11 @@ export function useSpeech() {
     window.speechSynthesis.cancel()
     const u = new SpeechSynthesisUtterance(text)
     u.lang = lang
+    const base = lang.slice(0, 2).toLowerCase()
+    const voice = window.speechSynthesis
+      .getVoices?.()
+      ?.find((v) => v.lang.toLowerCase().startsWith(base))
+    if (voice) u.voice = voice
     u.rate = 0.9
     u.onend = () => setSpeaking(false)
     u.onerror = () => setSpeaking(false)

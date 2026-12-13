@@ -649,6 +649,12 @@
     "noPhoto": "For privacy, this photo was not retained on the server."
   },
   "voice": {
+    "read": {
+      "auto": "Read answers aloud",
+      "speaking": "Reading the answer aloud…",
+      "noVoice": "To hear answers, turn on a Bangla text-to-speech voice in the phone settings.",
+      "stop": "Stop reading"
+    },
     "title": "Ask a question",
     "intro": "Say or type your rice problem.",
     "entry": "Ask by voice",

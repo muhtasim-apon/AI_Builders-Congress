@@ -407,6 +407,76 @@ describe('voice page', { timeout: 20_000 }, () => {
     expect(await axe(container)).toHaveNoViolations()
   })
 
+  describe('reading answers aloud', () => {
+    let spoken: string[]
+    beforeEach(() => {
+      spoken = []
+      window.localStorage.removeItem('cg.voice.autoRead')
+      class Utterance {
+        text: string
+        lang = ''
+        rate = 1
+        onend: (() => void) | null = null
+        onerror: (() => void) | null = null
+        constructor(text: string) {
+          this.text = text
+        }
+      }
+      vi.stubGlobal('SpeechSynthesisUtterance', Utterance)
+      vi.stubGlobal('speechSynthesis', {
+        speak: (u: Utterance) => spoken.push(u.text),
+        cancel: vi.fn(),
+      })
+    })
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('reads a new reply aloud in Bangla, a question with its numbered options', async () => {
+      voiceServer({ script: [turn()] })
+      const user = userEvent.setup()
+      renderApp('/app/ask')
+      expect(await screen.findByRole('switch', { name: bnText('voice.read.auto') })).toBeChecked()
+      await user.type(await textBox(), 'পাতায় দাগ পড়েছে')
+      await user.click(screen.getByRole('button', { name: bnText('voice.text.send') }))
+      await waitFor(() => expect(spoken).toHaveLength(1))
+      expect(spoken[0]).toContain('দাগগুলো কেমন?')
+      expect(spoken[0]).toContain('১. ছোট গোল দাগ')
+      expect(spoken[0]).toContain('৩. জানি না')
+    })
+
+    it('a phone with no Bangla voice says how to add one instead of reading in English', async () => {
+      vi.stubGlobal('speechSynthesis', {
+        speak: (u: { text: string }) => spoken.push(u.text),
+        cancel: vi.fn(),
+        getVoices: () => [{ lang: 'en-US', name: 'English' }],
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })
+      voiceServer({ script: [turn()] })
+      const user = userEvent.setup()
+      renderApp('/app/ask')
+      expect(await screen.findByText(bnText('voice.read.noVoice'))).toBeInTheDocument()
+      expect(screen.queryByRole('switch')).toBeNull()
+      await user.type(await textBox(), 'পাতায় দাগ পড়েছে')
+      await user.click(screen.getByRole('button', { name: bnText('voice.text.send') }))
+      expect(await screen.findByText('দাগগুলো কেমন?')).toBeInTheDocument()
+      expect(spoken).toHaveLength(0)
+    })
+
+    it('the switch turns it off and the phone remembers', async () => {
+      voiceServer({ script: [turn()] })
+      const user = userEvent.setup()
+      renderApp('/app/ask')
+      const toggle = await screen.findByRole('switch', { name: bnText('voice.read.auto') })
+      await user.click(toggle)
+      expect(toggle).not.toBeChecked()
+      expect(window.localStorage.getItem('cg.voice.autoRead')).toBe('off')
+      await user.type(await textBox(), 'পাতায় দাগ পড়েছে')
+      await user.click(screen.getByRole('button', { name: bnText('voice.text.send') }))
+      expect(await screen.findByText('দাগগুলো কেমন?')).toBeInTheDocument()
+      expect(spoken).toHaveLength(0)
+    })
+  })
+
   it('an open conversation can be left for a new question at any time', async () => {
     voiceServer({ turns: [turn()] })
     const user = userEvent.setup()
