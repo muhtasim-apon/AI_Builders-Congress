@@ -9,6 +9,7 @@ over to a person on risk words, dose questions, a request for a human, non-rice 
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal, get_args
@@ -172,11 +173,41 @@ _NAME = re.compile(
 _SPACES = re.compile(r"\s+")
 
 
+# Speech-to-text often writes a dictated number as words ("শূন্য এক সাত ..."). Seven or more digit
+# words in a row are treated as a phone number; shorter runs ("দুই তিন দিন") are kept.
+_DIGIT_WORDS = frozenset(
+    unicodedata.normalize("NFC", w)
+    for w in (
+        "শূন্য", "শুন্য", "এক", "দুই", "তিন", "চার", "পাঁচ", "ছয়", "সাত", "আট", "নয়",
+        "জিরো", "ওয়ান", "টু", "থ্রি", "ফোর", "ফাইভ", "সিক্স", "সেভেন", "এইট", "নাইন",
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "oh",
+    )
+)  # fmt: skip
+MIN_PHONE_WORDS = 7
+
+
+def _mask_digit_words(text: str) -> str:
+    out: list[str] = []
+    run: list[str] = []
+    for word in [*text.split(" "), ""]:  # the empty sentinel flushes the last run
+        if word and word.lower().strip(",.।") in _DIGIT_WORDS:
+            run.append(word)
+            continue
+        out.extend(["[ফোন]"] if len(run) >= MIN_PHONE_WORDS else run)
+        run = []
+        if word:
+            out.append(word)
+    return " ".join(out)
+
+
 def scrub(text: str) -> str:
-    """Remove phone numbers (Bangla or Latin digits), e-mail addresses and self-introduced names,
-    collapse whitespace and cap the length. The result is what the language model may see."""
-    cleaned = _EMAIL.sub("[ইমেইল]", text)
+    """Remove phone numbers (Bangla or Latin digits, or 7+ spoken digit words), e-mail addresses
+    and self-introduced names, collapse whitespace and cap the length. The result is what the
+    language model may see. Text is NFC-normalised first so the same letters always match."""
+    cleaned = _SPACES.sub(" ", unicodedata.normalize("NFC", text)).strip()
+    cleaned = _EMAIL.sub("[ইমেইল]", cleaned)
     cleaned = _PHONE.sub("[ফোন]", cleaned)
+    cleaned = _mask_digit_words(cleaned)
     cleaned = _NAME.sub(lambda m: f"{m.group(1)} [নাম]", cleaned)
     return _SPACES.sub(" ", cleaned).strip()[:MAX_TEXT_CHARS]
 
@@ -203,7 +234,7 @@ _RISK: dict[str, tuple[str, ...]] = {
 
 def risk_flags(text: str) -> frozenset[str]:
     """Which risk groups the farmer's words touch: health, severe, dose, human."""
-    lowered = text.lower().translate(_BN_DIGITS)
+    lowered = unicodedata.normalize("NFC", text).lower().translate(_BN_DIGITS)
     return frozenset(group for group, words in _RISK.items() if any(w in lowered for w in words))
 
 

@@ -647,5 +647,130 @@
     "approved": "Approved alerts",
     "account": "Account and security",
     "noPhoto": "For privacy, this photo was not retained on the server."
+  },
+  "voice": {
+    "title": "Ask a question",
+    "intro": "Say or type your rice problem.",
+    "entry": "Ask by voice",
+    "entryHint": "Speak, and we will answer.",
+    "askAboutScan": "Ask about this result",
+    "withPhoto": "A question about this photo result.",
+    "off": "Asking by voice is switched off right now.",
+    "retention": "Your words are deleted automatically after {{days}} days.",
+    "newQuestion": "New question",
+    "mic": {
+      "start": "Tap to speak",
+      "stop": "Stop and send",
+      "cancel": "Cancel",
+      "recording": "Listening… {{seconds}} s",
+      "limit": "You can speak for up to {{seconds}} seconds.",
+      "denied": "The microphone is off. Type your question below.",
+      "deniedHint": "Turn the microphone on in your phone settings to speak again.",
+      "unsupported": "This phone cannot record speech. Type your question.",
+      "tooShort": "Nothing was heard. Please speak a little longer."
+    },
+    "text": {
+      "label": "Type your question",
+      "placeholder": "For example: brown spots on the leaves",
+      "send": "Send"
+    },
+    "consent": {
+      "agree": "I agree",
+      "later": "Not now, I will type",
+      "withdraw": "Withdraw permission",
+      "granted": "You have allowed asking by voice."
+    },
+    "turn": {
+      "said": "You said:",
+      "typed": "You typed:",
+      "answered": "Your answer:",
+      "photo": "You sent a photo.",
+      "heardWrong": "Heard wrong? Say it again",
+      "thinking": "Preparing the answer…",
+      "sending": "Sending…",
+      "queuedOffline": "No internet. Your question will go when the network is back.",
+      "queueFull": "The waiting list is full. Try again when you are online.",
+      "slow": "The answer is taking long. It will appear here when the network is back."
+    },
+    "question": {
+      "title": "One more question",
+      "orSpeak": "Or say your answer."
+    },
+    "advice": {
+      "photo": "From the photo, this may be {{name}}.",
+      "answer": "From your answer, this may be {{name}}.",
+      "words": "From what you said, this may be {{name}}.",
+      "wordsHint": "A leaf photo would make this more certain.",
+      "healthy": "The plant in the photo looks healthy."
+    },
+    "notSure": {
+      "need_more_info": "Tell us a little more: leaf colour, spots, which part.",
+      "ambiguous": "This looks like several diseases. Please send a leaf photo.",
+      "invalid_answer": "That answer did not match. Please say or type it again.",
+      "unresolved": "We cannot be sure. Please send a leaf photo.",
+      "photo_words_conflict": "The photo looks healthy, but you describe a problem. Send another photo.",
+      "photo_unclear": "The photo is not clear. Take another one in good light.",
+      "poor_image": "The photo is not clear. Take another one in good light.",
+      "low_confidence": "We cannot be sure from the photo. Take a closer one.",
+      "unknown_disease": "This disease is not in our list. Show it at the agriculture office.",
+      "model_error": "We cannot check photos right now. Please try again later."
+    },
+    "escalate": {
+      "title": "Get help from a person",
+      "health_emergency": "If someone swallowed poison or feels ill, go to the nearest hospital now.",
+      "chemical_question": "We do not name chemicals or doses. Ask the agriculture office.",
+      "whole_field": "If the whole field is affected, contact the agriculture office without delay.",
+      "human_requested": "To talk to an agriculture officer, see the details below.",
+      "repeated_not_sure": "We cannot be sure. An agriculture officer can tell you better."
+    },
+    "outOfScope": {
+      "not_rice": "We can only help with rice diseases.",
+      "not_a_plant": "No plant is visible in the photo. Please send a rice leaf photo."
+    },
+    "help": {
+      "title": "Help from an agriculture officer",
+      "call": "Call {{name}}",
+      "noNumber": "No verified phone number has been added yet.",
+      "share": "Share summary",
+      "previewTitle": "What will be shared",
+      "previewNote": "It does not include your name or phone number.",
+      "confirmShare": "Share",
+      "copied": "Summary copied. Paste it anywhere.",
+      "summaryHeading": "Rice problem summary from Kaktarua",
+      "summaryNone": "No disease identified yet.",
+      "callCentre": "the agriculture call centre"
+    },
+    "error": {
+      "stt_unavailable": "We cannot turn speech into text right now. Please type your question.",
+      "not_understood": "We did not understand. Please say it again or type it.",
+      "payload_too_large": "That was too long. Please say it again, shorter.",
+      "consent_required": "Please give permission before asking by voice.",
+      "conversation_closed": "This conversation has ended. Start a new question.",
+      "rate_limited": "Many questions were sent. Please try again a little later.",
+      "failed": "The answer could not be prepared. Please try again.",
+      "generic": "Something did not work. Please try again.",
+      "unclear_audio": "We did not understand. Please say it again or type it.",
+      "llm_unavailable": "We cannot answer right now. Try again later or contact the agriculture office.",
+      "cap_reached": "We cannot answer more today. Try again tomorrow or contact the agriculture office.",
+      "timeout": "The answer is taking too long. Please send it again.",
+      "audio_too_large": "That was too long. Please say it again, shorter.",
+      "audio_type": "The recording could not be read. Please say it again.",
+      "audio_not_accepted": "Right now you can only type your question.",
+      "answer_invalid": "That answer did not match. Please say or type it again.",
+      "text_invalid": "That is too long. Please keep it under 500 characters.",
+      "unsupported_image_type": "The photo could not be opened. Please try another one."
+    },
+    "delete": {
+      "button": "Delete all",
+      "title": "Delete this conversation?",
+      "body": "Your questions and answers will be deleted now. This cannot be undone.",
+      "confirm": "Delete"
+    },
+    "thread": "Conversation",
+    "photo": {
+      "add": "Add a leaf photo",
+      "added": "Photo added. It goes with your next question.",
+      "remove": "Remove photo"
+    }
   }
 }
