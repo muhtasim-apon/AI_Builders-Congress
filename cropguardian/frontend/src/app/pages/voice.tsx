@@ -26,10 +26,11 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { SimulatedBadge } from '../../components/ui/badge'
+import { useMotionPolicy } from '../../design/useMotion'
 import { Button } from '../../components/ui/button'
 import { Textarea } from '../../components/ui/input'
 import { ConfirmDialog, Sheet } from '../../components/ui/modal'
@@ -52,6 +53,7 @@ import {
   type VoiceTurn,
 } from '../../features/voice/api'
 import { browserSttSupported, listenOnce } from '../../features/voice/browserStt'
+import { chime, primeChime } from '../../features/voice/chime'
 import {
   RecorderError,
   micSupported,
@@ -132,8 +134,14 @@ export function VoicePage() {
   )
 
   // a polled turn finished: show it in the thread
+  const chimed = useRef<string>()
   useEffect(() => {
-    if (pendingId && poll.data && isFinished(poll.data)) void refresh(poll.data.conversation_id)
+    if (!(pendingId && poll.data && isFinished(poll.data))) return
+    void refresh(poll.data.conversation_id)
+    if (poll.data.input_kind === 'audio' && chimed.current !== poll.data.id) {
+      chimed.current = poll.data.id
+      chime('done')
+    }
   }, [pendingId, poll.data, refresh])
   const waiting = !!pendingId && !isFinished(poll.data) && !poll.gaveUp
 
@@ -239,6 +247,7 @@ export function VoicePage() {
     setNotice(undefined)
     setSeconds(0)
     cancelled.current = false
+    primeChime() // inside the tap, so the browser lets the chime play
     if (cfg.server_stt && micSupported()) {
       try {
         recording.current = await startRecording(
@@ -247,6 +256,7 @@ export function VoicePage() {
           cfg.segment_seconds,
         )
         setMic('recording')
+        chime('ready') // the microphone is open and recording
         const audio = await recording.current.done
         recording.current = undefined
         await send({ audio })
@@ -259,6 +269,7 @@ export function VoicePage() {
     if (browserSttSupported()) {
       try {
         setMic('recording')
+        chime('ready')
         const listening = listenOnce('bn-BD')
         stopListening.current = listening.stop
         const heard = await listening.done
@@ -276,6 +287,7 @@ export function VoicePage() {
     micFailed(new RecorderError('unsupported'))
   }
 
+  const micLevel = useCallback(() => recording.current?.level?.() ?? 0, [])
   const stopMic = () => (recording.current ? recording.current.stop() : stopListening.current?.())
   const cancelMic = () => {
     cancelled.current = true
@@ -349,102 +361,43 @@ export function VoicePage() {
       : undefined
 
   return (
-    <section className="mx-auto max-w-6xl">
-      <header className="mb-8 flex items-start justify-between gap-4">
-        <div className="space-y-2">
-          <h1>{t('voice.title')}</h1>
-          <p className="text-muted">{t('voice.intro')}</p>
-          {scanId || conv?.scan_id ? (
-            <p className="flex items-center gap-2 text-sm text-muted">
-              <ImageIcon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              {t('voice.withPhoto')}
-            </p>
-          ) : null}
-        </div>
-        {conv?.synthetic ? <SimulatedBadge /> : null}
-      </header>
+    <section className="relative isolate">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 -top-10 -z-10 xl:-inset-x-6 h-[36rem] [mask-image:radial-gradient(ellipse_at_center,black_45%,transparent_78%)] bg-[radial-gradient(ellipse_at_18%_28%,color-mix(in_srgb,var(--primary)_14%,transparent),transparent_62%),radial-gradient(ellipse_at_86%_18%,color-mix(in_srgb,var(--accent)_9%,transparent),transparent_58%)]"
+      />
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-12">
-        <div className="min-w-0 space-y-8">
-          {id && conversation.isPending ? <SkeletonCard /> : null}
-          {!id && turns.length === 0 ? (
-            <StartPrompts busy={busy} onPick={(text) => void send({ text })} />
-          ) : null}
-          <h2 className="sr-only">{t('voice.thread')}</h2>
-          {turns.length > 0 ? (
-            <ol className="space-y-8" aria-label={t('voice.thread')}>
-              {turns.map((turn, i) => (
-                <li key={turn.id}>
-                  <TurnView
-                    turn={turn.id === pendingId && poll.data ? poll.data : turn}
-                    previous={turns.slice(0, i)}
-                    conversation={conv}
-                  />
-                </li>
-              ))}
-            </ol>
-          ) : null}
-
-          <div aria-live="polite" role="status" className="space-y-3 empty:hidden">
-            {waiting || mic === 'sending' || poll.gaveUp ? (
-              <AgentBlock>
-                <p className="text-muted">
-                  {poll.gaveUp
-                    ? t('voice.turn.slow')
-                    : mic === 'sending'
-                      ? t('voice.turn.sending')
-                      : t('voice.turn.thinking')}
-                </p>
-              </AgentBlock>
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,12fr)_minmax(0,13fr)] xl:gap-8">
+        <div className={cn(GLASS, 'flex flex-col p-5 sm:p-8')}>
+          <Sheen />
+          <header className="relative space-y-2">
+            <div className="flex items-start justify-between gap-3">
+              <h1>{t('voice.title')}</h1>
+              {conv?.synthetic ? <SimulatedBadge /> : null}
+            </div>
+            <p className="text-muted">{t('voice.intro')}</p>
+            {scanId || conv?.scan_id ? (
+              <p className="flex items-center gap-2 text-sm text-muted">
+                <ImageIcon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                {t('voice.withPhoto')}
+              </p>
             ) : null}
-            {notice ? <NoticeView notice={notice} /> : null}
-          </div>
+          </header>
 
-          {openQuestion ? (
-            <QuestionBlock
-              question={openQuestion}
-              busy={busy}
-              onAnswer={(option) => void send({ answerOptionId: option })}
-            />
+          {!id && turns.length === 0 ? (
+            <div className="relative mt-6">
+              <StartPrompts busy={busy} onPick={(text) => void send({ text })} />
+            </div>
           ) : null}
 
-          {closed ? (
-            <Button asChild size="xl-farmer" className={INK}>
-              <Link to="/app/ask">{t('voice.newQuestion')}</Link>
-            </Button>
-          ) : null}
-        </div>
-
-        <aside className="space-y-6 lg:sticky lg:top-28">
-          {closed ? null : (
-            <Composer
-              mic={mic}
-              seconds={seconds}
-              maxSeconds={config.data.max_seconds}
-              busy={busy}
-              textRef={textRef}
-              photo={!!photo}
-              onPhoto={setPhoto}
-              onMic={() => void startMic()}
-              onStop={stopMic}
-              onCancel={cancelMic}
-              onText={(text) => void send({ text })}
-            />
-          )}
-
-          <footer className="space-y-2 px-1 text-sm text-muted">
+          <footer className="relative mt-auto space-y-2 pt-6 text-sm text-muted">
             <p>
               {t('voice.retention', { days: formatNumber(config.data.retention_days, locale) })}
             </p>
             {config.data.consent_granted ? (
               <p className="flex flex-wrap items-center gap-x-2">
                 <span>{t('voice.consent.granted')}</span>
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="text-accent hover:text-text"
-                  onClick={() => void withdrawConsent()}
-                >
+                <Button variant="link" size="sm" onClick={() => void withdrawConsent()}>
                   {t('voice.consent.withdraw')}
                 </Button>
               </p>
@@ -452,7 +405,7 @@ export function VoicePage() {
             {id ? (
               <div className="flex flex-wrap gap-2 pt-2">
                 {closed ? null : (
-                  <Button asChild variant="outline" size="sm">
+                  <Button asChild variant="outline" size="sm" className={GLASS_CONTROL}>
                     <Link to="/app/ask">{t('voice.newQuestion')}</Link>
                   </Button>
                 )}
@@ -468,7 +421,69 @@ export function VoicePage() {
               </div>
             ) : null}
           </footer>
-        </aside>
+        </div>
+
+        {closed ? (
+          <div className={cn(GLASS, 'flex flex-col justify-center gap-4 p-6 sm:p-8')}>
+            <Sheen />
+            <Button asChild size="xl-farmer" className="relative">
+              <Link to="/app/ask">{t('voice.newQuestion')}</Link>
+            </Button>
+          </div>
+        ) : (
+          <Composer
+            mic={mic}
+            processing={mic === 'sending' || waiting}
+            seconds={seconds}
+            maxSeconds={config.data.max_seconds}
+            busy={busy}
+            textRef={textRef}
+            photo={photo}
+            onPhoto={setPhoto}
+            onMic={() => void startMic()}
+            onStop={stopMic}
+            onCancel={cancelMic}
+            onText={(text) => void send({ text })}
+            getLevel={micLevel}
+          />
+        )}
+      </div>
+
+      <div className="mx-auto mt-10 max-w-4xl space-y-8">
+        {id && conversation.isPending ? <SkeletonCard /> : null}
+        <h2 className="sr-only">{t('voice.thread')}</h2>
+        {turns.length > 0 ? (
+          <ol className="space-y-8" aria-label={t('voice.thread')}>
+            {turns.map((turn, i) => (
+              <li key={turn.id}>
+                <TurnView
+                  turn={turn.id === pendingId && poll.data ? poll.data : turn}
+                  previous={turns.slice(0, i)}
+                  conversation={conv}
+                />
+              </li>
+            ))}
+          </ol>
+        ) : null}
+
+        <div aria-live="polite" role="status" className="space-y-3 empty:hidden">
+          {waiting || poll.gaveUp ? (
+            <AgentBlock>
+              <p className="text-muted">
+                {poll.gaveUp ? t('voice.turn.slow') : t('voice.turn.thinking')}
+              </p>
+            </AgentBlock>
+          ) : null}
+          {notice ? <NoticeView notice={notice} /> : null}
+        </div>
+
+        {openQuestion ? (
+          <QuestionBlock
+            question={openQuestion}
+            busy={busy}
+            onAnswer={(option) => void send({ answerOptionId: option })}
+          />
+        ) : null}
       </div>
 
       <ConsentSheet
@@ -493,17 +508,37 @@ export function VoicePage() {
   )
 }
 
-// ------------------------------------------------------------------------------------- palette
-// Ink and rice straw instead of the app's paddy green: the speak button and main actions are ink,
-// the agent's margin rule, the recording ring and soft actions are straw (the `accent` token).
-const INK = 'bg-text text-surface hover:bg-muted'
+// ------------------------------------------------------------------------------------- surfaces
+// Frosted glass built only from the theme's own tokens (no new colours): a translucent surface,
+// a hairline of the text colour, an inner top highlight and a soft ambient shadow.
+const GLASS =
+  'relative overflow-hidden rounded-xl border border-[color-mix(in_srgb,var(--text)_12%,transparent)] bg-[color-mix(in_srgb,var(--surface)_60%,transparent)] shadow-[inset_0_1px_0_color-mix(in_srgb,var(--text)_10%,transparent),0_28px_56px_-32px_color-mix(in_srgb,var(--bg)_55%,black)] backdrop-blur-xl'
+const GLASS_CONTROL =
+  'border-[color-mix(in_srgb,var(--text)_14%,transparent)] bg-[color-mix(in_srgb,var(--bg)_40%,transparent)] hover:bg-[color-mix(in_srgb,var(--primary)_12%,transparent)]'
 const STRAW = 'bg-accent-bg text-accent hover:bg-accent-bg hover:text-text'
+const GOLD =
+  'bg-[color-mix(in_srgb,var(--accent)_88%,var(--surface))] text-surface hover:bg-accent motion-ok:hover:-translate-y-px hover:shadow-md'
+
+/** A faint reflection across the top of a glass card. */
+function Sheen() {
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 bg-[linear-gradient(155deg,color-mix(in_srgb,var(--primary)_10%,transparent),transparent_48%)]"
+    />
+  )
+}
 
 // ------------------------------------------------------------------------------------- layout
-/** The agent's side of the talk hangs off one straw-coloured margin rule, like a khata's margin. */
+/** The agent's side of the talk hangs off one muted-gold margin rule, like a khata's margin. */
 function AgentBlock({ children, urgent = false }: { children: ReactNode; urgent?: boolean }) {
   return (
-    <div className={cn('border-s-2 ps-5', urgent ? 'border-danger' : 'border-accent')}>
+    <div
+      className={cn(
+        'border-s-2 ps-5',
+        urgent ? 'border-danger' : 'border-[color-mix(in_srgb,var(--accent)_70%,transparent)]',
+      )}
+    >
       {children}
     </div>
   )
@@ -539,7 +574,7 @@ function ChoiceList({
   lang: string
 }) {
   return (
-    <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface shadow-xs">
+    <ul className="divide-y divide-[color-mix(in_srgb,var(--text)_9%,transparent)] overflow-hidden rounded-lg border border-[color-mix(in_srgb,var(--text)_12%,transparent)] bg-[color-mix(in_srgb,var(--bg)_35%,transparent)]">
       {items.map((item) => (
         <li key={item.id}>
           <button
@@ -547,11 +582,11 @@ function ChoiceList({
             disabled={busy}
             onClick={() => onPick(item.id)}
             lang={lang}
-            className="group flex min-h-14 w-full items-center justify-between gap-3 px-5 py-3 text-start text-lg transition-colors duration-fast ease-standard hover:bg-accent-bg disabled:cursor-not-allowed disabled:opacity-50"
+            className="group flex min-h-14 w-full items-center justify-between gap-3 px-5 py-3 text-start text-lg transition-[background-color,box-shadow] duration-base ease-standard hover:bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] hover:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_28%,transparent)] active:bg-[color-mix(in_srgb,var(--primary)_16%,transparent)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {item.label}
             <ChevronRight
-              className="h-5 w-5 shrink-0 text-muted transition-colors duration-fast ease-standard group-hover:text-accent rtl:rotate-180"
+              className="h-5 w-5 shrink-0 text-muted transition-[transform,color] duration-base ease-standard group-hover:text-text motion-ok:group-hover:translate-x-1 rtl:rotate-180"
               strokeWidth={1.75}
               aria-hidden="true"
             />
@@ -570,9 +605,9 @@ function StartPrompts({ busy, onPick }: { busy: boolean; onPick: (text: string) 
     label: t(`voice.examples.${k}`),
   }))
   return (
-    <AgentBlock>
+    <div>
       <AgentLabel icon={MessageCircle}>{t('voice.examples.title')}</AgentLabel>
-      <div className="mt-4">
+      <div className="mt-3">
         <ChoiceList
           items={items}
           busy={busy}
@@ -580,7 +615,7 @@ function StartPrompts({ busy, onPick }: { busy: boolean; onPick: (text: string) 
           onPick={(id) => onPick(items.find((i) => i.id === id)?.label ?? '')}
         />
       </div>
-    </AgentBlock>
+    </div>
   )
 }
 
@@ -615,10 +650,136 @@ function QuestionBlock({
 }
 
 // ------------------------------------------------------------------------------------- composer
-const RING = 2 * Math.PI * 46
+const WAVES = 3
+
+function clock(total: number, locale: 'bn' | 'en'): string {
+  const m = Math.floor(total / 60)
+  const s = total % 60
+  return `${formatNumber(m, locale)}:${s < 10 ? formatNumber(0, locale) : ''}${formatNumber(s, locale)}`
+}
+
+/** The mic: breathes softly when idle, its rings follow the real voice level while listening. */
+function MicControl({
+  recording,
+  processing,
+  disabled,
+  label,
+  onPress,
+  getLevel,
+  onHeard,
+}: {
+  recording: boolean
+  processing: boolean
+  disabled: boolean
+  label: string
+  onPress: () => void
+  getLevel: () => number
+  onHeard: (heard: boolean) => void
+}) {
+  const { reduced, loopsAllowed } = useMotionPolicy()
+  const rings = useRef<(HTMLSpanElement | null)[]>([])
+
+  useEffect(() => {
+    if (!recording) return
+    let frame = 0
+    let smooth = 0
+    let heard: boolean | undefined
+    const tick = () => {
+      smooth = smooth * 0.8 + getLevel() * 0.2
+      rings.current.forEach((ring, i) => {
+        if (!ring) return
+        ring.style.opacity = String(Math.min(0.6, 0.06 + smooth * (0.7 - i * 0.18)))
+        ring.style.transform = reduced ? '' : `scale(${1 + smooth * (0.22 + i * 0.18)})`
+      })
+      const now = heard === true || smooth > 0.1 // once the farmer speaks, say how to stop
+      if (now !== heard) {
+        heard = now
+        onHeard(now)
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    const ringEls = rings.current
+    return () => {
+      cancelAnimationFrame(frame)
+      ringEls.forEach((ring) => {
+        if (!ring) return
+        ring.style.opacity = ''
+        ring.style.transform = ''
+      })
+    }
+  }, [recording, reduced, getLevel, onHeard])
+
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onPress}
+      className="group relative grid h-24 w-24 shrink-0 place-items-center rounded-full disabled:cursor-not-allowed sm:h-28 sm:w-28"
+    >
+      {Array.from({ length: WAVES }, (_, i) => (
+        <span
+          key={i}
+          ref={(el) => {
+            rings.current.splice(i, 1, el)
+          }}
+          aria-hidden="true"
+          className={cn(
+            'absolute inset-2 rounded-full border border-[color-mix(in_srgb,var(--primary)_55%,transparent)] bg-[color-mix(in_srgb,var(--primary)_6%,transparent)] opacity-0',
+            !recording && 'hidden',
+          )}
+        />
+      ))}
+      {!recording && !processing ? (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'absolute inset-1 rounded-full border border-[color-mix(in_srgb,var(--primary)_35%,transparent)] transition-transform duration-slow ease-standard motion-ok:group-hover:scale-110',
+            loopsAllowed && 'motion-ok:animate-breathe',
+          )}
+        />
+      ) : null}
+      {processing ? (
+        <svg
+          viewBox="0 0 100 100"
+          aria-hidden="true"
+          className="absolute inset-0 motion-ok:animate-spin motion-ok:[animation-duration:1.6s]"
+        >
+          <circle
+            cx="50"
+            cy="50"
+            r="46"
+            fill="none"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeDasharray="72 217"
+            className="stroke-primary"
+          />
+        </svg>
+      ) : null}
+      <span
+        aria-hidden="true"
+        className={cn(
+          'relative grid h-20 w-20 place-items-center rounded-full text-primary-on shadow-[0_10px_24px_-10px_color-mix(in_srgb,var(--primary)_60%,transparent),inset_0_1px_0_color-mix(in_srgb,var(--surface)_45%,transparent)] transition-[transform,box-shadow] duration-base ease-standard',
+          'bg-[radial-gradient(circle_at_32%_26%,color-mix(in_srgb,var(--primary-hover)_72%,var(--text)),color-mix(in_srgb,var(--primary)_62%,var(--text)))]',
+          !disabled && 'motion-ok:group-hover:scale-[1.04] motion-ok:group-active:scale-95',
+          disabled && !recording && 'opacity-60',
+        )}
+      >
+        {recording ? (
+          <Square className="h-7 w-7 fill-current" strokeWidth={1.75} aria-hidden="true" />
+        ) : (
+          <Mic className="h-8 w-8" strokeWidth={1.75} aria-hidden="true" />
+        )}
+      </span>
+    </button>
+  )
+}
 
 function Composer({
   mic,
+  processing,
   seconds,
   maxSeconds,
   busy,
@@ -629,95 +790,81 @@ function Composer({
   onStop,
   onCancel,
   onText,
+  getLevel,
 }: {
   mic: MicState
+  processing: boolean
   seconds: number
   maxSeconds: number
   busy: boolean
   textRef: React.RefObject<HTMLTextAreaElement>
-  photo: boolean
+  photo: Blob | undefined
   onPhoto: (photo: Blob | undefined) => void
   onMic: () => void
   onStop: () => void
   onCancel: () => void
   onText: (text: string) => void
+  getLevel: () => number
 }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const [text, setText] = useState('')
+  const [heard, setHeard] = useState(false)
   const textId = useId()
   const photoId = useId()
   const recording = mic === 'recording'
-  // the ring shows real recording time against the limit, never a fake level
-  const used = Math.min(seconds / Math.max(maxSeconds, 1), 1)
+  const preview = useMemo(() => (photo ? URL.createObjectURL(photo) : undefined), [photo])
+  useEffect(() => () => (preview ? URL.revokeObjectURL(preview) : undefined), [preview])
+
+  const title = recording
+    ? t('voice.mic.listening')
+    : processing
+      ? t('voice.turn.understanding')
+      : t('voice.card')
   return (
-    <div className="rounded-xl border border-border bg-surface shadow-sm">
-      <div className="flex flex-col items-center gap-2 px-6 pb-6 pt-8">
-        <button
-          type="button"
+    <div className={cn(GLASS, 'flex flex-col p-5 sm:p-8')}>
+      <Sheen />
+      <div className="relative flex items-center gap-4 sm:gap-6">
+        <MicControl
+          recording={recording}
+          processing={processing && !recording}
           disabled={busy && !recording}
-          onClick={recording ? onStop : onMic}
-          className="group flex flex-col items-center gap-4 rounded-lg p-2 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <span className="relative grid h-32 w-32 place-items-center">
-            <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" aria-hidden="true">
-              <circle
-                cx="50"
-                cy="50"
-                r="46"
-                fill="none"
-                strokeWidth="2"
-                className="stroke-accent-bg"
-              />
-              {recording ? (
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="46"
-                  fill="none"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeDasharray={RING}
-                  strokeDashoffset={RING * (1 - used)}
-                  className="stroke-accent transition-[stroke-dashoffset] duration-slow ease-standard"
-                />
-              ) : null}
-            </svg>
-            <span
-              className={cn(
-                'grid h-24 w-24 place-items-center rounded-full shadow-md transition-[background-color,transform] duration-fast ease-standard motion-ok:group-active:scale-95',
-                recording ? 'bg-accent text-surface' : 'bg-text text-surface group-hover:bg-muted',
-              )}
-            >
-              {recording ? (
-                <Square className="h-8 w-8 fill-current" strokeWidth={1.75} aria-hidden="true" />
-              ) : (
-                <Mic className="h-10 w-10" strokeWidth={1.75} aria-hidden="true" />
-              )}
-            </span>
-          </span>
-          <span className="text-button-lg font-medium text-text">
-            {recording ? t('voice.mic.stop') : t('voice.mic.start')}
-          </span>
-        </button>
-        {recording ? (
-          <>
-            <p className="tabular-nums text-muted" role="timer">
-              {t('voice.mic.recording', { seconds: formatNumber(seconds, locale) })}
-            </p>
-            <Button variant="ghost" size="sm" onClick={onCancel}>
-              {t('voice.mic.cancel')}
-            </Button>
-          </>
-        ) : (
-          <p className="text-center text-sm text-muted">
-            {t('voice.mic.limit', { seconds: formatNumber(maxSeconds, locale) })}
-          </p>
-        )}
+          label={recording ? t('voice.mic.stop') : t('voice.mic.start')}
+          onPress={recording ? onStop : onMic}
+          getLevel={getLevel}
+          onHeard={setHeard}
+        />
+        <div className="min-w-0 space-y-1">
+          <h2 className="text-lg font-medium sm:text-xl" aria-live="polite">
+            {title}
+          </h2>
+          {recording ? (
+            <>
+              <p className="text-lg">
+                {heard ? t('voice.mic.tapToStop') : t('voice.mic.speakNow')}
+              </p>
+              <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted">
+                <span className="tabular-nums" role="timer">
+                  {clock(seconds, locale)} / {clock(maxSeconds, locale)}
+                </span>
+                <Button variant="link" size="sm" className="text-muted" onClick={onCancel}>
+                  {t('voice.mic.cancel')}
+                </Button>
+              </p>
+            </>
+          ) : processing ? null : (
+            <>
+              <p className="text-lg">{t('voice.mic.start')}</p>
+              <p className="text-sm text-muted">
+                {t('voice.mic.limit', { seconds: formatNumber(maxSeconds, locale) })}
+              </p>
+            </>
+          )}
+        </div>
       </div>
 
       <form
-        className="space-y-3 border-t border-border px-6 py-6"
+        className="relative mt-6 space-y-3 border-t border-[color-mix(in_srgb,var(--text)_10%,transparent)] pt-6"
         onSubmit={(e) => {
           e.preventDefault()
           const value = text.trim()
@@ -726,41 +873,46 @@ function Composer({
           setText('')
         }}
       >
-        <label htmlFor={textId} className="block font-medium">
+        <label htmlFor={textId} className="block text-sm font-medium text-muted">
           {t('voice.text.label')}
         </label>
         <Textarea
           id={textId}
           ref={textRef}
           value={text}
+          rows={2}
           maxLength={1000}
           placeholder={t('voice.text.placeholder')}
           onChange={(e) => setText(e.target.value)}
           lang="bn"
+          className="min-h-20 resize-none border-[color-mix(in_srgb,var(--text)_14%,transparent)] bg-[color-mix(in_srgb,var(--bg)_45%,transparent)] transition-[border-color,box-shadow,background-color] duration-base ease-standard placeholder:text-muted focus-visible:border-primary"
         />
-        {photo ? (
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <ImageIcon
-              className="h-4 w-4 shrink-0 text-accent"
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            <span>{t('voice.photo.added')}</span>
-            <Button variant="ghost" size="sm" onClick={() => onPhoto(undefined)}>
-              <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              {t('voice.photo.remove')}
-            </Button>
-          </div>
-        ) : null}
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           {photo ? (
-            <span />
+            <div className="flex min-w-0 items-center gap-3">
+              {preview ? (
+                <img
+                  src={preview}
+                  alt={t('voice.photo.alt')}
+                  className="h-12 w-12 shrink-0 rounded-md border border-[color-mix(in_srgb,var(--text)_14%,transparent)] object-cover"
+                />
+              ) : null}
+              <span className="text-sm">{t('voice.photo.added')}</span>
+              <Button variant="ghost" size="sm" onClick={() => onPhoto(undefined)}>
+                <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                {t('voice.photo.remove')}
+              </Button>
+            </div>
           ) : (
             <label
               htmlFor={photoId}
-              className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 font-medium text-muted transition-colors duration-fast ease-standard focus-within:ring-2 focus-within:ring-accent hover:bg-accent-bg hover:text-text"
+              className="group inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-3 font-medium text-muted transition-colors duration-base ease-standard focus-within:ring-2 focus-within:ring-primary hover:bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] hover:text-text"
             >
-              <ImagePlus className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+              <ImagePlus
+                className="h-5 w-5 transition-transform duration-base ease-standard motion-ok:group-hover:-rotate-6"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
               {t('voice.photo.add')}
             </label>
           )}
@@ -777,8 +929,16 @@ function Composer({
               if (file) void compressPhoto(file).then(onPhoto, () => onPhoto(undefined))
             }}
           />
-          <Button type="submit" className={STRAW} disabled={busy || !text.trim()}>
-            <Send className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+          <Button
+            type="submit"
+            className={cn('group ms-auto', GOLD)}
+            disabled={busy || !text.trim()}
+          >
+            <Send
+              className="h-5 w-5 transition-transform duration-base ease-standard motion-ok:group-hover:-translate-y-0.5 motion-ok:group-hover:translate-x-0.5"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
             {t('voice.text.send')}
           </Button>
         </div>
@@ -1007,7 +1167,7 @@ function OfficerHelpCard({
       </AgentLabel>
       {help.data?.callCentre ? (
         <div className="mt-3 grid gap-2">
-          <Button asChild size="lg" className={INK}>
+          <Button asChild size="lg">
             <a href={`tel:${help.data.callCentre.number}`}>
               <Phone className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
               {t('voice.help.call', { name: t('voice.help.callCentre') })}
@@ -1037,7 +1197,7 @@ function OfficerHelpCard({
         <pre className="whitespace-pre-wrap rounded-md bg-surface-2 p-4 font-sans" lang="bn">
           {summary}
         </pre>
-        <Button className={cn('mt-4', INK)} size="xl-farmer" onClick={() => void share()}>
+        <Button className="mt-4" size="xl-farmer" onClick={() => void share()}>
           <Share2 className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
           {t('voice.help.confirmShare')}
         </Button>
@@ -1081,7 +1241,7 @@ function ConsentSheet({
       <div className="mt-4 grid gap-2">
         <Button
           size="xl-farmer"
-          className={INK}
+
           loading={saving}
           disabled={!consent}
           onClick={() => {

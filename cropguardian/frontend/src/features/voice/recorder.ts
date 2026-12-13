@@ -54,6 +54,8 @@ export interface Recording {
   done: Promise<Blob[]>
   stop: () => void
   cancel: () => void
+  /** How loud the microphone is right now, 0 (silence) to 1, from the live audio; 0 if unknown. */
+  level?: () => number
 }
 
 /**
@@ -82,7 +84,11 @@ export async function startRecording(
   let cancelled = false
   let startedAt = 0
   let segmentTimer: ReturnType<typeof setTimeout> | undefined
-  const release = () => stream.getTracks().forEach((track) => track.stop())
+  const meter = loudness(stream)
+  const release = () => {
+    stream.getTracks().forEach((track) => track.stop())
+    meter.close()
+  }
   let settle!: { resolve: (b: Blob[]) => void; reject: (e: RecorderError) => void }
   const done = new Promise<Blob[]>((resolve, reject) => {
     settle = { resolve, reject }
@@ -136,5 +142,30 @@ export async function startRecording(
     done,
     stop: () => end(false),
     cancel: () => end(true),
+    level: meter.level,
+  }
+}
+
+/** Live loudness (RMS of the waveform) of the microphone, read on demand; nothing is recorded by it. */
+function loudness(stream: MediaStream): { level: () => number; close: () => void } {
+  const Ctx = typeof window !== 'undefined' ? window.AudioContext : undefined
+  if (!Ctx) return { level: () => 0, close: () => undefined }
+  try {
+    const ctx = new Ctx()
+    const analyser = ctx.createAnalyser()
+    analyser.fftSize = 512
+    ctx.createMediaStreamSource(stream).connect(analyser)
+    const wave = new Uint8Array(analyser.fftSize)
+    return {
+      level: () => {
+        analyser.getByteTimeDomainData(wave)
+        let sum = 0
+        for (const v of wave) sum += ((v - 128) / 128) ** 2
+        return Math.min(1, Math.sqrt(sum / wave.length) * 5)
+      },
+      close: () => void ctx.close().catch(() => undefined),
+    }
+  } catch {
+    return { level: () => 0, close: () => undefined }
   }
 }
