@@ -1040,7 +1040,6 @@ function Composer({
             id={photoId}
             type="file"
             accept="image/*"
-            capture="environment"
             className="sr-only"
             disabled={busy}
             onChange={(e) => {
