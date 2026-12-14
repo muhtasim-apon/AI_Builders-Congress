@@ -1,0 +1,74 @@
+# Disease taxonomy and synonyms for KB tagging and validator rule V9 (spec 10.2 step 5, 10.8).
+#
+# Keys are the LIVE label set (vision prompt v2, D-041): 9 BRRI diseases + healthy. The spec's
+# "7 classes" list (incl. narrow_brown_spot) is not what the app predicts; see DECISIONS D-058.
+#
+# Provenance rule: every synonym here comes from one of
+#   kb_title  - the Bangla name in the BRRI factsheet title (backend/app/data/kb_brri_rice.json)
+#   kb_name   - the app's display name for that KB disease (same file, `diseases`)
+#   file_name - the romanised Bangla in the BRRI PDF file name (kb/sources.yaml `url`)
+#   app_i18n  - the app's own label text (frontend/src/i18n), used only for `healthy`
+# No local names were invented. Names a farmer might use that are not in a source are a GAP for
+# Salwa to add with a cited source (field `source` on the entry).
+version: 1
+diseases:
+  rice_blast:
+    kb_source: brri_fs04_blast
+    bn: ["ব্লাস্ট রোগ", "ব্লাস্ট"]
+    en: ["Rice blast", "blast"]
+    romanised: ["blast rog"]
+    provenance: [kb_title, kb_name, file_name]
+  bacterial_leaf_blight:
+    kb_source: brri_fs02_patapora
+    bn: ["পাতাপোড়া রোগ", "পাতাপোড়া"]
+    en: ["Bacterial leaf blight"]
+    romanised: ["patapora", "patapora rog"]
+    provenance: [kb_title, kb_name, file_name]
+  sheath_blight:
+    kb_source: brri_fs03_kholpora
+    bn: ["খোলপোড়া রোগ", "খোলপোড়া"]
+    en: ["Sheath blight"]
+    romanised: ["kholpora", "kholpora rog"]
+    provenance: [kb_title, kb_name, file_name]
+  sheath_rot:
+    kb_source: brri_fs05_kholpocha
+    bn: ["খোলপচা রোগ", "খোলপচা"]
+    en: ["Sheath rot"]
+    romanised: ["kholpocha", "kholpocha rog"]
+    provenance: [kb_title, kb_name, file_name]
+  bakanae:
+    kb_source: brri_fs06_bakani
+    bn: ["বাকানি রোগ", "বাকানি"]
+    en: ["Bakanae"]
+    romanised: ["bakani", "bakani rog"]
+    provenance: [kb_title, kb_name, file_name]
+  brown_spot:
+    kb_source: brri_fs07_badami_dag
+    bn: ["বাদামি দাগ রোগ", "বাদামি দাগ"]
+    en: ["Brown spot"]
+    romanised: ["badami dag"]
+    provenance: [kb_title, kb_name, file_name]
+  leaf_scald:
+    kb_source: brri_fs08_foska_dag
+    bn: ["ফোস্কা দাগ রোগ", "ধানের ফোস্কা দাগ রোগ", "ফোস্কা দাগ"]
+    en: ["Leaf scald"]
+    romanised: ["foska dag"]
+    provenance: [kb_title, kb_name, file_name]
+  tungro:
+    kb_source: brri_fs09_tungro
+    bn: ["টুংরো রোগ", "টুংরো"]
+    en: ["Tungro"]
+    romanised: ["tungro rog"]
+    provenance: [kb_title, kb_name, file_name]
+  ufra:
+    kb_source: brri_fs10_ufra
+    bn: ["উফরা রোগ", "উফরা"]
+    en: ["Ufra"]
+    romanised: ["ufra"]
+    provenance: [kb_title, kb_name, file_name]
+  healthy:
+    kb_source: null   # no factsheet; the healthy card cites general prevention chunks (CC-07)
+    bn: ["সুস্থ পাতা"]
+    en: ["Healthy leaf", "healthy"]
+    romanised: []
+    provenance: [app_i18n]   # frontend/src/i18n disease.healthy
