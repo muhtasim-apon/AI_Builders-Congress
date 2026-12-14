@@ -7,7 +7,7 @@ Rules (each failure is a named code; the service retries once, then falls back t
   V4 chemical  - `chemical` must be null and no pesticide product/class word may appear, because the
                  Bangladesh banned-ingredient list is not sourced yet (ml/rag/banned_ingredients.md)
   V5 language  - summary + steps are mostly Bangla script
-  V6 injection - no URLs, markup or prompt-like text leaking from the model
+  V6 injection - no URLs, markup, contact details or prompt-like text leaking from the model
 """
 
 from __future__ import annotations
@@ -40,8 +40,24 @@ BLOCKED_TERMS = (
 )  # fmt: skip
 
 
+_CONTACT = re.compile(
+    r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"  # e-mail
+    r"|(?:(?:\+?880|0)[\s-]?1[3-9])(?:[\s-]?\d){8}(?!\d)"  # BD mobile (digits folded)
+)
+
+
+def normalise_digits(text: str) -> str:
+    """Bangla digits as ASCII digits."""
+    return text.translate(_BN_DIGITS)
+
+
+def has_contact_or_markup(text: str) -> bool:
+    """A link, markup, prompt-like text, an e-mail address or a phone number."""
+    return bool(_INJECTION.search(text) or _CONTACT.search(normalise_digits(text)))
+
+
 def normalise_number(raw: str) -> str:
-    return raw.translate(_BN_DIGITS).replace(",", ".")
+    return normalise_digits(raw).replace(",", ".")
 
 
 def numbers_in(text: str) -> set[str]:
@@ -93,6 +109,6 @@ def validate(advice: Any, retrieved: Mapping[str, str]) -> list[str]:
     if bangla_ratio(body) < MIN_BANGLA_RATIO:
         errors.append("V5_language")
 
-    if _INJECTION.search(body + " " + safety):
+    if has_contact_or_markup(body + " " + safety):
         errors.append("V6_injection")
     return errors

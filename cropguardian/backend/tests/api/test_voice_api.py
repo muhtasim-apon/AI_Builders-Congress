@@ -53,6 +53,8 @@ def cited(sources: list[tuple[str, str]]) -> dict[str, Any]:
 
 
 class StubLlm:
+    models = ("stub-model",)
+
     def __init__(self, intent: Any = None, advice: Any = cited, vision: Any = None) -> None:
         self.intent_answer = intent if intent is not None else TWO
         self.advice_answer = advice
@@ -67,7 +69,7 @@ class StubLlm:
         return LlmReply(self.intent_answer, "stub-model", 3)
 
     async def advice(
-        self, disease_bn: str, sources: list[tuple[str, str]], question: str | None = None
+        self, disease_bn: str, sources: list[tuple[str, str]], question: str | None = None, **_: Any
     ) -> LlmReply:
         self.advice_questions.append(question)
         if isinstance(self.advice_answer, Exception):

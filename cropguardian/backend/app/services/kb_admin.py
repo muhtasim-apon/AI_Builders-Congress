@@ -20,6 +20,7 @@ from app.core.authz import Principal, authorize
 from app.core.errors import AppError
 from app.core.tenancy import db_context_for
 from app.db.session import session_scope
+from app.domain import validator_rules
 from app.rag import kb_store
 from app.services import events
 
@@ -139,7 +140,7 @@ class KbAdminService:
         return {**result, "used_for_advice": self.live}
 
     async def gaps(self, p: Principal) -> dict[str, Any]:
-        """Diseases whose retrieval gate failed in the last 30 days: counts only."""
+        """Failed retrieval gates per disease and refused model answers per rule: counts only."""
         authorize(p, "kb:read")
         async with self._session(p) as db:
             rows = await db.execute(
@@ -152,4 +153,18 @@ class KbAdminService:
                 {"d": GAP_DAYS},
             )
             found = [{**r, "last_at": r["last_at"].isoformat()} for r in rows.mappings().all()]
-        return {"days": GAP_DAYS, "gaps": found}
+            rejected = await db.execute(
+                text(
+                    "SELECT rule, count(*) AS times FROM audit_log, "
+                    "jsonb_array_elements_text(after->'rules') AS rule "
+                    "WHERE action = 'advice.rejected' "
+                    "AND at > now() - make_interval(days => :d) "
+                    "GROUP BY rule ORDER BY times DESC, rule LIMIT 50"
+                ),
+                {"d": GAP_DAYS},
+            )
+            rules = [
+                {**r, "blocking": r["rule"] in validator_rules.BLOCKING}
+                for r in rejected.mappings().all()
+            ]
+        return {"days": GAP_DAYS, "gaps": found, "rejected_advice": rules}

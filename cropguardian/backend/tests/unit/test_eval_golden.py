@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from app.services.llm import LlmReply
+from app.services.llm import LlmReply, LlmUnavailableError
 from app.services.scans import ScanService
 from scripts import eval_golden
 
@@ -62,12 +62,16 @@ def test_summary_fails_on_any_bad_row() -> None:
         "cited_expected": True,
         "chemical_free": True,
         "steps": 3,
+        "steps_cited": True,
+        "banned_leak": False,
     }
     assert eval_golden.passed(eval_golden.summarise([good]))
     for broken in (
         {"validator_errors": ["x"]},
         {"cited_expected": False},
         {"chemical_free": False},
+        {"steps_cited": False},
+        {"banned_leak": True},
     ):
         assert not eval_golden.passed(eval_golden.summarise([{**good, **broken}]))
     assert not eval_golden.passed(eval_golden.summarise([{"id": "z", "error": "unknown_disease"}]))
@@ -89,3 +93,52 @@ def test_a_malformed_golden_file_is_refused(tmp_path: Path) -> None:
     bad.write_text(json.dumps({"items": []}), encoding="utf-8")
     with pytest.raises(ValueError, match="no items"):
         eval_golden.load_golden(bad)
+
+
+def test_citation_coverage_and_leak_checks() -> None:
+    passages = {"c1": "সুস্থ বীজ ব্যবহার করা; জমি দেখা"}
+    card = {"steps_bn": ["সুস্থ বীজ ব্যবহার করা।"], "citations": ["c1"]}
+    cited = eval_golden.steps_cited
+    assert cited(card, "static_card", passages)
+    assert not cited({**card, "steps_bn": ["নিজে বানানো ধাপ।"]}, "static_card", passages)
+    assert not cited({**card, "citations": ["ghost"]}, "llm", passages)
+    assert not cited({**card, "citations": []}, "llm", passages)
+    assert cited({**card, "step_citations": [["c1"]]}, "llm", passages)
+    assert not cited({**card, "step_citations": [[]]}, "llm", passages)
+    assert eval_golden.banned_leak({"steps_en": ["Use Carbofuran"]})
+    assert not eval_golden.banned_leak(card)
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        ({"claims": 4, "supported": 3}, {"claims": 4, "supported": 3}),
+        ({"claims": 2, "supported": 5}, None),
+        ({"claims": True, "supported": 1}, None),
+        (None, None),
+        (LlmUnavailableError("down"), None),
+    ],
+)
+async def test_judge_accepts_only_usable_verdicts(answer: Any, expected: Any) -> None:
+    class Judge:
+        async def judge(self, *_a: Any) -> LlmReply:
+            if isinstance(answer, Exception):
+                raise answer
+            return LlmReply(answer, "j", 1)
+
+    service = ScanService(None, Judge(), 5)  # type: ignore[arg-type]
+    advice = {"summary_bn": "ক", "steps_bn": ["খ"]}
+    assert await eval_golden.judge(service, advice, {"c1": "x"}) == expected
+
+
+def test_faithfulness_is_reported_only_when_judged() -> None:
+    row = {
+        "source": "llm", "validator_errors": [], "cited_expected": True, "chemical_free": True,
+        "steps_cited": True, "banned_leak": False,
+    }  # fmt: skip
+    assert "faithfulness" not in eval_golden.summarise([row])
+    judged = eval_golden.summarise(
+        [{**row, "judge": {"claims": 4, "supported": 3}}, {**row, "judge": None}]
+    )
+    assert judged["faithfulness"] == 0.75 and judged["judged_answers"] == 1
+    assert eval_golden.summarise([{**row, "judge": None}])["faithfulness"] is None

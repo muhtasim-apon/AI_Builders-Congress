@@ -150,9 +150,19 @@ zap: ## OWASP ZAP baseline + OpenAPI scan of the local stack -> runs/zap/ (infra
 
 .PHONY: seed-demo load chaos zap
 
+advice-warm: ## fill the advice cache (dry run; ARGS=--run calls the model and needs the key)
+	cd backend && PYTHONPATH=. ../$(PY) scripts/advice_warm.py $(ARGS)
+
+rag-eval: ## offline gates: retrieval (legacy), red-team, golden answers
+	cd backend && PYTHONPATH=. ../$(PY) -m app.rag.golden eval
+	cd backend && PYTHONPATH=. ../$(PY) -m app.rag.redteam
+	cd backend && PYTHONPATH=. ../$(PY) scripts/eval_golden.py
+
+.PHONY: advice-warm rag-eval
+
 # Targets from spec 19.7 that belong to later phases fail loudly instead of pretending to work.
 STUB_TARGETS := seed demo-reset create-admin fuzz \
-                readiness advice-warm kb-ingest rag-eval ml-prepare ml-train ml-eval \
+                readiness kb-ingest ml-prepare ml-train ml-eval \
                 ml-export ml-cards register-model geo backup restore-drill docs
 .PHONY: $(STUB_TARGETS)
 $(STUB_TARGETS):

@@ -163,9 +163,10 @@ def parse_intent(
 _BN_DIGITS = str.maketrans("".join(chr(0x09E6 + i) for i in range(10)), "0123456789")
 _DIGIT = r"[0-9\u09e6-\u09ef]"  # Latin or Bangla digits
 _PHONE = re.compile(
-    rf"(?<![\w\u09e6-\u09ef])\+?{_DIGIT}(?:[\s\-.]?{_DIGIT}){{6,14}}(?![\w\u09e6-\u09ef])"
+    rf"(?<![\w\u09e6-\u09ef])\+?{_DIGIT}(?:[\s\-.]?{_DIGIT}){{6,}}(?![\w\u09e6-\u09ef])"
 )
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_URL = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
+_EMAIL = re.compile(r"[\w.!#$%&'*+/=?^`{|}~-]+@[\w-]+(?:\.[\w-]+)+")
 _NAME = re.compile(
     r"(আমার নাম|আমি হলাম|my name is|i am called)\s+[^\s,।.!?]+(?:\s+[^\s,।.!?]+)?",
     re.IGNORECASE,
@@ -201,10 +202,11 @@ def _mask_digit_words(text: str) -> str:
 
 
 def scrub(text: str) -> str:
-    """Remove phone numbers (Bangla or Latin digits, or 7+ spoken digit words), e-mail addresses
-    and self-introduced names, collapse whitespace and cap the length. The result is what the
-    language model may see. Text is NFC-normalised first so the same letters always match."""
+    """Remove phone and ID numbers (7+ Bangla or Latin digits, or 7+ spoken digit words), links,
+    e-mail addresses and self-introduced names, collapse whitespace and cap the length. The result
+    is what the language model may see. Text is NFC-normalised first so letters always match."""
     cleaned = _SPACES.sub(" ", unicodedata.normalize("NFC", text)).strip()
+    cleaned = _URL.sub("[লিংক]", cleaned)
     cleaned = _EMAIL.sub("[ইমেইল]", cleaned)
     cleaned = _PHONE.sub("[ফোন]", cleaned)
     cleaned = _mask_digit_words(cleaned)

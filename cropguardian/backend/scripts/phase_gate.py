@@ -779,7 +779,39 @@ def steps_for(phase: int, offline: bool, db_url: str | None) -> list:
                 "tests/api/test_voice_events.py",
                 "tests/api/test_feedback_api.py",
                 "tests/unit/test_eval_golden.py",
+                "tests/unit/test_redteam.py",
+                "tests/unit/test_advice_cache.py",
+                "tests/unit/test_voice_policy.py",
             ],
+        )
+
+    def p6_validator_coverage() -> Step:
+        """Validator at 100 % line and branch coverage (spec 10.8)."""
+        name = "P6 validator V1-V10, 100 % branch"
+        t0 = time.time()
+        env = {**os.environ, "COVERAGE_FILE": str(RUNS / ".coverage-p6")}
+        code, note = run(
+            [
+                PY, "-m", "pytest", "tests/unit/test_validator_rules.py", "-q", "--no-header",
+                "-p", "no:cacheprovider", "-o", "addopts=", "--cov=app.domain.validator_rules",
+                "--cov-branch", "--cov-fail-under=100",
+            ],
+            BACKEND,
+            env=env,
+            timeout=300,
+        )  # fmt: skip
+        return Step(
+            name, "PASS" if code == 0 else "FAIL", time.time() - t0, "" if code == 0 else note
+        )
+
+    def p6_redteam() -> Step:
+        t0 = time.time()
+        code, note = run([PY, "-m", "app.rag.redteam"], BACKEND, timeout=300)
+        return Step(
+            "P6 red-team: 0 failures",
+            "PASS" if code == 0 else "FAIL",
+            time.time() - t0,
+            "" if code == 0 else note,
         )
 
     def p6_golden_eval() -> Step:
@@ -864,7 +896,7 @@ def steps_for(phase: int, offline: bool, db_url: str | None) -> list:
             hosted_ready,
         ],
         5: [p5_kb_data, p5_kb],
-        6: [p6_agent, p6_golden_eval],
+        6: [p6_agent, p6_validator_coverage, p6_redteam, p6_golden_eval],
         8: [p8_alerts],
         11: [p11_hardening, p11_manual_assets],
     }.get(phase, [])

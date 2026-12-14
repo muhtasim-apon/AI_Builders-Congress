@@ -114,6 +114,9 @@ class Settings(BaseSettings):
     # without the kb tables falls back to legacy; any other error gives no advice, so a retired
     # document can never come back through an outage (CC-44). Stays legacy until the cut-over.
     retriever: Literal["legacy", "hybrid"] = "legacy"
+    # Advice answer format (D-062). v1 = the measured live prompts. v3 = a citation for every step,
+    # English text and rules V1-V10; longer answers, so switch only after `eval_golden.py --live`.
+    advice_format: Literal["v1", "v3"] = "v1"
 
     # --- weather for outbreak drafts (Open-Meteo, no key; DECISIONS D-055) ----------------------
     weather_enabled: bool = True

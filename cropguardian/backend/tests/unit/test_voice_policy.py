@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from app.domain.voice_policy import (
     CLARIFY_BUDGET,
@@ -350,3 +352,37 @@ def test_scrub_and_risk_words_see_decomposed_bangla_as_the_same_letters():
     assert decomposed != unicodedata.normalize("NFC", decomposed)
     assert scrub(decomposed) == unicodedata.normalize("NFC", decomposed)
     assert "severe" in risk_flags(decomposed)
+
+
+# --- scrub properties (CC-21) ---------------------------------------------------------------
+_BN = str.maketrans("0123456789", "".join(chr(0x09E6 + i) for i in range(10)))
+
+
+@given(
+    st.from_regex(r"(\+?880|0)1[3-9][0-9]{8}", fullmatch=True),
+    st.booleans(),
+    st.sampled_from(["", "-", " "]),
+)
+def test_no_bangladeshi_phone_survives(phone: str, bangla: bool, sep: str) -> None:
+    written = phone[:5] + sep + phone[5:]
+    written = written.translate(_BN) if bangla else written
+    out = scrub(f"পাতায় দাগ {written} কী করব")
+    assert "[ফোন]" in out and written not in out and "কী করব" in out
+
+
+@given(st.sampled_from([8, 10, 13, 17]), st.integers(min_value=0), st.booleans())
+def test_no_long_id_number_survives(length: int, seed: int, bangla: bool) -> None:
+    number = str(seed % 10**length).zfill(length)
+    number = number.translate(_BN) if bangla else number
+    assert number not in scrub(f"আমার আইডি {number} দেখুন")
+
+
+@given(st.emails())
+def test_no_email_survives(email: str) -> None:
+    local, _, domain = email.partition("@")
+    assert f"{local}@{domain}" not in scrub(f"লিখুন {email} ঠিকানায়")
+
+
+@pytest.mark.parametrize("url", ["https://a.example/x?id=1", "http://b.example", "WWW.c.example/k"])
+def test_links_are_removed(url: str) -> None:
+    assert scrub(f"দেখুন {url} এখন") == "দেখুন [লিংক] এখন"

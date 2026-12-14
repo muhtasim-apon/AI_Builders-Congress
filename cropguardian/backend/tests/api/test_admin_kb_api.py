@@ -78,11 +78,18 @@ def test_bad_ids_and_gap_counts():
         "INSERT INTO audit_log (action, actor_role, tenant_id, object_type, object_id) "
         "VALUES ('kb.gap', 'system', 'real', 'disease', 'zz_gap_test')"
     )
+    sql(
+        "INSERT INTO audit_log (action, actor_role, tenant_id, object_type, object_id, after) "
+        "VALUES ('advice.rejected', 'system', 'real', 'disease', 'tungro', "
+        """'{"rules": ["V5_banned", "V1_shape"]}')"""
+    )
     with voice_app() as (api, _app):
         admin = staff_browser(api.spawn(), "ADMIN", step_up=True)
         for bad in ("UPPER", "a", "x;DROP", "zz_missing"):
             assert admin.post(f"{KB}/documents/{bad}/retire").status_code == 404
-        gaps = admin.get(f"{KB}/gaps").json()["gaps"]
+        body = admin.get(f"{KB}/gaps").json()
+    gaps, rules = body["gaps"], {r["rule"]: r for r in body["rejected_advice"]}
+    assert rules["V5_banned"]["blocking"] is True and rules["V1_shape"]["blocking"] is False
     assert any(g["disease"] == "zz_gap_test" and g["times"] >= 1 for g in gaps)
 
 
