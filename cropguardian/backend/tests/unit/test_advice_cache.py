@@ -21,6 +21,7 @@ class FakeRedis:
         self.data: dict[str, Any] = {}
         self.ttl: int | None = None
         self.down = False
+        self.counts: dict[str, int] = {}
 
     async def get(self, key: str) -> Any:
         if self.down:
@@ -31,6 +32,18 @@ class FakeRedis:
         if self.down:
             raise RedisError("down")
         self.data[key], self.ttl = value, ex
+
+    async def hincrby(self, key: str, name: str, by: int) -> None:
+        if self.down:
+            raise RedisError("down")
+        self.counts[name] = self.counts.get(name, 0) + by
+
+    async def expire(self, key: str, seconds: int) -> None: ...
+
+    async def hgetall(self, key: str) -> dict[bytes, bytes]:
+        if self.down:
+            raise RedisError("down")
+        return {k.encode(): str(v).encode() for k, v in self.counts.items()}
 
 
 class Service(ScanService):
@@ -130,3 +143,14 @@ async def test_retry_tells_the_model_which_rule_failed() -> None:
     svc.llm = Llm({"bad": 1})  # type: ignore[assignment]
     await svc.make_advice("tungro")
     assert seen == ["", "the JSON keys, types or lengths were wrong"]
+
+
+async def test_hit_ratio_counts_only_cacheable_requests() -> None:
+    svc, _, redis = make()
+    assert svc.cache is not None
+    assert await svc.cache.stats() == {"hits": 0, "misses": 0, "hit_ratio": None}
+    for question in (None, None, None, "পাতা হলুদ"):
+        await svc.make_advice("tungro", question)
+    assert await svc.cache.stats() == {"hits": 2, "misses": 1, "hit_ratio": 0.667}
+    redis.down = True
+    assert await svc.cache.stats() is None  # unknown, never zero

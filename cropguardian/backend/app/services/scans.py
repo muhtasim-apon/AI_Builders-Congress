@@ -43,7 +43,7 @@ from app.domain import (
 )
 from app.rag.retriever import Retrieval, Retriever
 from app.services import events
-from app.services.advice_cache import AdviceCache, cache_key
+from app.services.advice_cache import ADVICE_TOTAL, AdviceCache, cache_key
 from app.services.kb_admin import tables_missing
 from app.services.llm import (
     ADVICE_PROMPT_VERSION,
@@ -354,6 +354,7 @@ class ScanService:
         farmer's words order the steps; scans call this without it (behaviour unchanged)."""
         hits = await self.retrieve(disease, question)
         if not hits:
+            ADVICE_TOTAL.labels("none").inc()
             return {}, [], "none"
         retrieved = {h.chunk.id: h.chunk.text for h in hits}
         # the model sees the situating context first, then the verbatim passage (contextual RAG)
@@ -362,6 +363,7 @@ class ScanService:
         if written is not None:
             return written, list(written["citations"]), "llm"
         card = self._checked_card(disease, hits, retrieved, from_photo=from_photo)
+        ADVICE_TOTAL.labels("static_card").inc()
         return card, list(card["citations"]), "static_card"
 
     def prompt_version(self, question: str | None = None) -> str:
@@ -393,8 +395,10 @@ class ScanService:
         if self.cache is not None and not question:
             key = cache_key(disease, self.prompt_version(), self.llm.models, sources)
             cached, _ = self._accept(await self.cache.get(key), disease, retrieved)
+            await self.cache.count(hit=cached is not None)
             if cached is not None:
                 log.info("advice_cached", disease=disease)
+                ADVICE_TOTAL.labels("cached").inc()
                 return cached
         rejected: dict[str, str] = {}
         for _attempt in range(2):  # first try + one retry that says which rules failed
@@ -408,6 +412,7 @@ class ScanService:
             if advice is not None and reply.data is not None:
                 if key and self.cache is not None:
                     await self.cache.put(key, reply.data)
+                ADVICE_TOTAL.labels("llm").inc()
                 return advice
             log.info("advice_rejected", disease=disease, errors=errors)
             await self._record_rejection(disease, errors)

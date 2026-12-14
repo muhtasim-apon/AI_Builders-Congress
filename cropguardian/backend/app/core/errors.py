@@ -7,6 +7,8 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.logging import get_logger
@@ -63,6 +65,20 @@ def _rid(request: Request) -> str | None:
     return getattr(request.state, "request_id", None)
 
 
+def database_unavailable(exc: BaseException) -> bool:
+    """The database is down, restarting or out of connections (not a fault in our SQL)."""
+    if isinstance(exc, DBAPIError):
+        if exc.connection_invalidated:
+            return True
+        # the driver's SQLSTATE: 08 = connection, 57P = shutdown or starting up, 53300 = too many
+        state = str(getattr(exc.orig, "sqlstate", None) or "")
+        return state.startswith(("08", "57P")) or state == "53300"
+    if isinstance(exc, PoolTimeoutError | ConnectionError | TimeoutError):
+        return True
+    state = str(getattr(exc, "sqlstate", None) or "")  # raised by the driver while connecting
+    return state.startswith(("08", "57P")) or state == "53300"
+
+
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(request: Request, exc: AppError) -> JSONResponse:
@@ -87,5 +103,10 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
+        if database_unavailable(exc):  # CC-41: a fast, honest "try again", not a crash
+            _log.warning("database_unavailable", error_type=type(exc).__name__)
+            response = problem(503, "service_unavailable", request_id=_rid(request))
+            response.headers["Retry-After"] = "5"
+            return response
         _log.error("unhandled_exception", error_type=type(exc).__name__, request_id=_rid(request))
         return problem(500, "internal_error", request_id=_rid(request))

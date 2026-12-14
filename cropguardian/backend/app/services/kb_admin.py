@@ -23,6 +23,7 @@ from app.db.session import session_scope
 from app.domain import validator_rules
 from app.rag import kb_store
 from app.services import events
+from app.services.advice_cache import AdviceCache
 
 _SOURCE_ID = re.compile(r"^[a-z0-9_]{3,64}$")
 UNDEFINED_TABLE = "42P01"
@@ -37,8 +38,11 @@ def tables_missing(exc: BaseException) -> bool:
 
 
 class KbAdminService:
-    def __init__(self, engine: AsyncEngine, retriever_mode: str) -> None:
+    def __init__(
+        self, engine: AsyncEngine, retriever_mode: str, cache: AdviceCache | None = None
+    ) -> None:
         self.engine = engine
+        self.cache = cache
         # Retiring only changes advice when the app reads the database; say so in every answer.
         self.live = retriever_mode == "hybrid"
 
@@ -167,4 +171,9 @@ class KbAdminService:
                 {**r, "blocking": r["rule"] in validator_rules.BLOCKING}
                 for r in rejected.mappings().all()
             ]
-        return {"days": GAP_DAYS, "gaps": found, "rejected_advice": rules}
+        return {
+            "days": GAP_DAYS,
+            "gaps": found,
+            "rejected_advice": rules,
+            "advice_cache_today": await self.cache.stats() if self.cache is not None else None,
+        }

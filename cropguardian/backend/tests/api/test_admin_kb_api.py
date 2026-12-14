@@ -89,6 +89,7 @@ def test_bad_ids_and_gap_counts():
             assert admin.post(f"{KB}/documents/{bad}/retire").status_code == 404
         body = admin.get(f"{KB}/gaps").json()
     gaps, rules = body["gaps"], {r["rule"]: r for r in body["rejected_advice"]}
+    assert set(body["advice_cache_today"]) == {"hits", "misses", "hit_ratio"}
     assert rules["V5_banned"]["blocking"] is True and rules["V1_shape"]["blocking"] is False
     assert any(g["disease"] == "zz_gap_test" and g["times"] >= 1 for g in gaps)
 

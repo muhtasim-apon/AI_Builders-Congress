@@ -16,7 +16,7 @@ exploiting vulnerabilities and interfering with event infrastructure.
 | Control | Specified in |
 |---|---|
 | Threat model (STRIDE) | `docs/security/threat-model.md` |
-| OWASP Top 10 + OWASP LLM Top 10 mapping | `docs/security/owasp-mapping.md` |
+| OWASP Top 10 + OWASP LLM Top 10 (2026) mapping | `docs/security/owasp-mapping.md` |
 | Privacy (EXIF strip, coarse geo, consent, retention) | `docs/security/privacy.md` |
 | Data sovereignty | `docs/data/data-sovereignty.md` |
 | Audit readiness | `docs/security/audit-readiness.md` |
