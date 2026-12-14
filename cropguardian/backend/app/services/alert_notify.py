@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import json
 import re
@@ -157,12 +158,17 @@ class AlertNotifier:
                 .all()
             )
         for sub in subs:
-            ok = True
+            ok, gone = True, False
             try:
                 key = self.s.secret_key
                 endpoint = security.decrypt(key, PUSH_PURPOSE, sub["endpoint_enc"])
                 keys = json.loads(security.decrypt(key, PUSH_PURPOSE, sub["keys_enc"]))
-                webpush.webpush(
+                # checked again at send time: the allow-list may have changed since subscribe
+                if not push_endpoint_allowed(endpoint):
+                    raise ValueError("push host not allowed")
+                # pywebpush is blocking (requests); a thread keeps the event loop free
+                await asyncio.to_thread(
+                    webpush.webpush,
                     subscription_info={"endpoint": endpoint, "keys": keys},
                     data=body,
                     vapid_private_key=self.s.vapid_private_key,
@@ -171,10 +177,13 @@ class AlertNotifier:
                 )
             except Exception as exc:
                 ok = False
-                log.warning("push_failed", reason=type(exc).__name__)
-            await self._record_push(str(sub["id"]), ok)
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                # 404/410: the browser dropped the subscription, so retrying is pointless (spec 924)
+                gone = status in (404, 410)
+                log.warning("push_failed", reason=type(exc).__name__, status=status)
+            await self._record_push(str(sub["id"]), ok, gone=gone)
 
-    async def _record_push(self, sub_id: str, ok: bool) -> None:
+    async def _record_push(self, sub_id: str, ok: bool, *, gone: bool = False) -> None:
         async with system_scope(self.engine) as db:
             if ok:
                 await db.execute(
@@ -196,7 +205,7 @@ class AlertNotifier:
                 text(
                     "DELETE FROM push_subscriptions WHERE id = CAST(:i AS uuid) AND failures >= :n"
                 ),
-                {"i": sub_id, "n": MAX_PUSH_FAILURES},
+                {"i": sub_id, "n": 1 if gone else MAX_PUSH_FAILURES},
             )
 
     # --- in-app list ------------------------------------------------------------------------------

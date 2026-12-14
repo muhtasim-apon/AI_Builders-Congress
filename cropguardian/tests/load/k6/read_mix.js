@@ -4,7 +4,7 @@
 import http from 'k6/http'
 import { check, sleep } from 'k6'
 import { Rate } from 'k6/metrics'
-import { BASE_URL, demoSession, expectLimits, refuseHosted, useSession } from './lib.js'
+import { BASE_URL, demoSession, expectLimits, refuseHosted, sessionHeaders } from './lib.js'
 
 const VUS = Number(__ENV.VUS || 30)
 const SESSIONS = Math.min(Number(__ENV.SESSIONS || 3), 8)
@@ -35,15 +35,11 @@ const PATHS = [
   '/api/v1/kb/sources',
 ]
 
-let ready = false
 export default function (sessions) {
   expectLimits()
-  if (!ready) {
-    useSession(sessions[(__VU - 1) % sessions.length])
-    ready = true
-  }
+  const headers = sessionHeaders(sessions[(__VU - 1) % sessions.length])
   for (const path of PATHS) {
-    const r = http.get(`${BASE_URL}${path}`, { tags: { kind: 'read', name: path } })
+    const r = http.get(`${BASE_URL}${path}`, { headers, tags: { kind: 'read', name: path } })
     limited.add(r.status === 429)
     check(r, { [`${path} 200 or 429`]: (x) => x.status === 200 || x.status === 429 })
   }

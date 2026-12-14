@@ -134,6 +134,7 @@ load: ## k6 smoke + read mix + decision race (needs k6; refuses the hosted free 
 	k6 run -e BASE_URL=$(BASE_URL) --summary-export runs/load/smoke.json tests/load/k6/smoke.js
 	k6 run -e BASE_URL=$(BASE_URL) --summary-export runs/load/read_mix.json tests/load/k6/read_mix.js
 	k6 run -e BASE_URL=$(BASE_URL) --summary-export runs/load/decision_race.json tests/load/k6/decision_race.js
+	$(PY) tests/load/scrub_summary.py runs/load/*.json  # k6 copies setup() data (session cookies) into summaries
 
 chaos: ## kill one api replica of `make up-prod` during k6 read_mix; error rate must stay < 1%
 	BASE_URL=$(BASE_URL) bash infra/chaos/chaos.sh

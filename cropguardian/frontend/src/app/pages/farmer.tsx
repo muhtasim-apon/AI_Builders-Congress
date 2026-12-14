@@ -63,6 +63,7 @@ import {
 import { useOnline } from '../../lib/useOnline'
 import { isLocale } from '../../i18n'
 import { useAuth } from '../auth'
+import { AlertSettings } from '../../features/push/AlertSettings'
 import { rememberScanPhoto, scanPhoto } from '../../features/scans/preview'
 import { FormError, LanguageToggle } from '../ui'
 
@@ -739,6 +740,7 @@ export function AlertsPage() {
     <section>
       <h1>{t('cg.alerts.title')}</h1>
       <NewAlertsNotice />
+      <AlertSettings />
       {alerts.isPending ? <SkeletonCard className="mt-4" /> : null}
       {alerts.isError ? <FormError error={alerts.error} /> : null}
       {alerts.data && alerts.data.length === 0 ? (

@@ -35,6 +35,7 @@ set +e
 wait "$k6_pid"
 k6_status=$?
 set -e
+python3 tests/load/scrub_summary.py "$OUT/k6-summary.json" >/dev/null  # drop session cookies k6 copies in
 running=$("${COMPOSE[@]}" ps --status running -q api | wc -l)
 printf 'replicas_before=%s\nreplicas_after=%s\nk6_exit=%s\n' "$replicas" "$running" "$k6_status" \
   | tee "$OUT/result.txt"
