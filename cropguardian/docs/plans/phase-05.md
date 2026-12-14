@@ -84,3 +84,22 @@ path). `kb/raw/` is empty here, so `add` is exercised on fixtures only.
 - Noted for 19 Oct: the transcription chunks are 18-146 words, below the spec's 300-500 tokens. Keep them as-is
   (one factsheet section each, already contextualised, D-037) and measure Recall@8 before deciding to merge.
 - Not measured: real OCR quality (Tesseract not installed here).
+
+## 19 Oct section (implemented 14 Dec 2026): embeddings + kb tables + ingest
+Gantt: export multilingual-e5-small to ONNX int8 + parity; kb tables, RLS, indexes; ingest chunks; review Apon's P1
+PRs. Exit check: embedder parity test; chunks searchable. Skills: cropguardian-safety.
+1. `ml/cg_ml/export/embedder.py`: download the pinned fp32 ONNX + tokenizer (sha256 checked), quantise int8, write
+   `ml/registry/embedder-e5-small.json`. Parity script `backend/scripts/embedder_parity.py` (cos >= 0.99, 50 sentences).
+2. `backend/app/rag/embedder.py`: query:/passage: prefixes, mean pool + L2, 512 tokens, lazy shared instance,
+   `EMBEDDINGS_MODE` hybrid|keyword_only (default), failures degrade to keyword_only with a reason.
+3. Migration 0007 + `infra/supabase/0007_kb.sql`; RLS: read active, write system / real-tenant admin.
+4. `app/rag/kb_store.py` + `ingest load`: upsert documents/chunks, re-embed changed only, delete stale, record
+   `kb_version`.
+5. Tests: unit (embedder, kb_store), integration (RLS, retired hidden, demo admin refused, idempotent load, version
+   changes, CHECKs, keyword + vector search). Deviations: D-059.
+
+### 19 Oct result (14 Dec): DONE
+Parity per-channel int8: min 0.99485 / mean 0.99634 (per-tensor failed 0.978, recorded). 39 chunks loaded with
+embeddings; vector top-3 contains the asked disease (tungro, rice_blast, ufra); keyword search finds tungro chunks
+as a farmer. All suites green (see PROGRESS). P1 PR review: P1 shipped earlier with its security review on file.
+

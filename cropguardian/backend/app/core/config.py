@@ -102,6 +102,13 @@ class Settings(BaseSettings):
     vapid_private_key: str = ""
     vapid_subject: str = ""  # mailto: or https: contact the push services may use
 
+    # --- KB embeddings (spec 10.3; DECISIONS D-059). keyword_only until the cut-over: the API never
+    # downloads a model; EMBEDDER_DIR must hold model.int8.onnx + tokenizer.json with the pinned
+    # SHA-256s (app/rag/embedder.py). Any load failure -> keyword_only, logged and on /health.
+    embeddings_mode: Literal["hybrid", "keyword_only"] = "keyword_only"
+    embedder_dir: str = ""
+    embedder_threads: int = Field(default=1, ge=1, le=4)
+
     # --- weather for outbreak drafts (Open-Meteo, no key; DECISIONS D-055) ----------------------
     weather_enabled: bool = True
     weather_base_url: str = "https://api.open-meteo.com"

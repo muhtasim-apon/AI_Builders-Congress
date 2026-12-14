@@ -1,0 +1,13 @@
+# Hybrid retrieval runtime (spec 10.3; DECISIONS D-059). NOT in requirements.txt or -dev yet:
+# the live API runs EMBEDDINGS_MODE=keyword_only until the stage-6 cut-over, and imports none of these.
+# Install with --no-deps: tokenizers declares huggingface-hub, whose httpx2 breaks starlette's
+# TestClient; we only load a local, sha256-pinned tokenizer.json, so the hub is never needed.
+#   pip install --no-deps -r requirements-embed.txt
+numpy==2.5.5
+onnxruntime==1.32.0
+tokenizers==0.23.3
+# export only (ml/cg_ml/export/embedder.py): onnx + onnxruntime's quantiser
+onnx==1.23.2
+protobuf==7.37.0
+ml_dtypes==0.7.0
+flatbuffers==26.12.11

@@ -3,6 +3,7 @@
     python -m app.rag.ingest add <source_id> [--file PATH] [--no-ocr]
     python -m app.rag.ingest manual [--file PATH]     # the reviewed transcription (D-033)
     python -m app.rag.ingest status
+    python -m app.rag.ingest load [--no-embed]        # into Postgres (DATABASE_URL, system ctx)
 
 Operator-only CLI (no HTTP route yet; the admin KB API arrives on 22 Oct and wraps this module).
 Output: `kb/processed/<source_id>.chunks.json` + `kb/processed/manifest.json` (gitignored: the
@@ -342,6 +343,51 @@ def cmd_status(out_dir: Path = OUT_DIR) -> dict[str, Any]:
     return data
 
 
+def processed_chunks(out_dir: Path = OUT_DIR) -> list[dict[str, Any]]:
+    """Every chunk in kb/processed/*.chunks.json; refuses duplicate ids across files."""
+    chunks: list[dict[str, Any]] = []
+    for path in sorted(out_dir.glob("*.chunks.json")):
+        chunks.extend(json.loads(path.read_text(encoding="utf-8")))
+    if len({c["id"] for c in chunks}) != len(chunks):
+        raise IngestError("duplicate_chunk_id")
+    return chunks
+
+
+async def cmd_load(
+    *, embed: bool, kb_dir: Path = KB_DIR, out_dir: Path = OUT_DIR
+) -> dict[str, Any]:
+    """Upsert processed chunks (+ e5 embeddings when `embed`) into Postgres, system context."""
+    from app.core.config import get_settings
+    from app.db.session import make_engine, system_scope
+    from app.rag import embedder as rag_embedder
+    from app.rag import kb_store
+
+    chunks = processed_chunks(out_dir)
+    if not chunks:
+        raise IngestError("nothing_processed", "run `ingest manual` or `ingest add` first")
+    registry = kb_sources.load_validated(kb_dir / "sources.yaml")
+    by_id = {d["id"]: d for d in registry["documents"]}
+    missing = sorted({c["source_id"] for c in chunks} - set(by_id))
+    if missing:
+        raise IngestError("unregistered_source", ",".join(missing))
+    documents = [
+        kb_store.document_row(by_id[sid], doc_language(by_id[sid]))
+        for sid in sorted({c["source_id"] for c in chunks})
+    ]
+    settings = get_settings()
+    model = None
+    if embed:
+        model = rag_embedder.get_embedder(settings)
+        if model is None:  # asked for vectors: fail closed rather than load half a KB silently
+            raise IngestError("embedder_unavailable", rag_embedder.embedder_status())
+    engine = make_engine(settings)
+    try:
+        async with system_scope(engine) as session:
+            return await kb_store.load(session, documents, chunks, model)
+    finally:
+        await engine.dispose()
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.rag.ingest")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -352,12 +398,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     manual = sub.add_parser("manual", help="import the reviewed transcription (D-033)")
     manual.add_argument("--file", type=Path, default=MANUAL_FILE)
     sub.add_parser("status", help="show what has been processed")
+    load = sub.add_parser("load", help="upsert processed chunks into Postgres (system context)")
+    load.add_argument("--no-embed", action="store_true", help="keyword search only")
     args = parser.parse_args(argv)
     try:
         if args.cmd == "add":
             result = cmd_add(args.source_id, file=args.file, use_ocr=not args.no_ocr)
         elif args.cmd == "manual":
             result = cmd_manual(file=args.file)
+        elif args.cmd == "load":
+            import asyncio
+
+            result = asyncio.run(cmd_load(embed=not args.no_embed))
         else:
             result = cmd_status()
     except (IngestError, kb_sources.SourcesError) as exc:
