@@ -202,3 +202,14 @@ async def test_a_host_outside_the_allow_list_is_never_called() -> None:
 def test_cached_value_round_trips() -> None:
     w = Weather(90.0, 15.5, 20.4, 31.0)
     assert Weather(**json.loads(json.dumps(w.__dict__))) == w
+
+
+# --- map k-anonymity (D-055; found on the live site 2026-12-14: total 5 next to a cell of 6) ----
+@pytest.mark.parametrize(
+    ("count", "shown"),
+    [(0, 0), (1, "<5"), (4, "<5"), (5, 5), (6, 5), (9, 5), (10, 10), (14, 10), (101, 100)],
+)
+def test_map_cells_and_totals_use_the_same_rounding(count, shown):
+    from app.services.scans import _k_anon
+
+    assert _k_anon(count) == shown

@@ -303,10 +303,12 @@ class LlamaService:
                 kind=kind,
                 model=model,
                 fallback=fallback,
-                latency_ms=latency_ms,
+                # key names avoid the redactor's "token"/"lat" patterns (it matches substrings):
+                # these are plain counts, and the cost line is unverifiable without them
+                duration_ms=latency_ms,
                 parsed=data is not None,
-                tokens_in=tokens_in,
-                tokens_out=tokens_out,
+                usage_in=tokens_in,
+                usage_out=tokens_out,
                 cost_usd=cost,
             )
             last = LlmReply(

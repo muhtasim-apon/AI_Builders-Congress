@@ -210,3 +210,13 @@ async def test_unpriced_means_no_cost_figure_and_no_budget_check() -> None:
 )
 def test_usage_tokens_reads_only_sane_integers(payload: Any, expected: tuple[int, int]) -> None:
     assert usage_tokens(payload) == expected
+
+
+def test_llm_call_log_keys_survive_redaction():
+    """Found on the live logs 2026-12-14: `tokens_in` and `latency_ms` were masked by the
+    secret filter (substrings "token" and "lat"), which made the cost line unverifiable."""
+    from app.core.logging import REDACTED, redact
+
+    line = redact({"duration_ms": 812, "usage_in": 1200, "usage_out": 300, "cost_usd": 0.0028})
+    assert REDACTED not in line.values()
+    assert redact({"tokens_in": 1})["tokens_in"] == REDACTED  # why the keys were renamed
