@@ -501,7 +501,7 @@
         "medium": "medium",
         "high": "high"
       },
-      "newForYou": "{{n}} new alerts for your division.",
+      "newForYou": "New alerts for your division: {{n}}",
       "markRead": "Mark as read",
       "settings": {
         "consent": "Tell me about alerts for my division",
