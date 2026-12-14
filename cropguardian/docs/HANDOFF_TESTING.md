@@ -156,5 +156,29 @@ Legend:
 7. **Keep-warm before judging:** set `HOSTED_API_URL` and run the keep-warm workflow 15 minutes
    before (RUNBOOK → *Keep-warm*).
 
-## 7. Claude's live check after this merge
-_Filled in after the merge to `main` is deployed._
+## 7. Claude's live check after this merge (14 Dec 2026, 14:20-14:30 BST)
+Deployed: Render `85587d7` (PR #67) live 14:19; Vercel serves the new bundle.
+
+| Check | Result |
+|---|---|
+| `/health/ready` on Render | ✅ `{"db":"ok","redis":"ok"}` |
+| `/sw.js` on Vercel | ✅ 200, `application/javascript`, `Cache-Control: no-cache`, `Service-Worker-Allowed: /`, push handler present (not the SPA HTML) |
+| New code in the live bundle (push settings, `voiceAutoRead`) | ✅ |
+| Alerts settings card (farmer) | ✅ shows; consent switch saves on the server both ways (off → reload → off, on → reload → on) |
+| Without VAPID | ✅ `vapid-key enabled=false`, phone switch hidden, "alerts show inside the app" line shown |
+| Demo admin runs S1 | ✅ 201, 8 reports, 1 draft, `synthetic=true` |
+| Reviewer approves in the review screen (confirm dialog) | ✅ "Decision saved"; draft moved to *Approved* |
+| Fan-out (Render log) | ✅ `alert_fan_out in_app=1`, no push attempt, no `push_failed` |
+| Farmer sees it | ✅ new-alert notice + SIMULATED / "possible outbreak, unverified" card; *Mark as read* → unread 0 |
+| Voice agent on this deploy | ✅ example question → follow-up over the live stream (SSE) |
+| Refusals | ✅ farmer → admin simulations 404; anonymous → admin 404, map 401; `days=3` 422 |
+| Map rounding | ✅ every count a multiple of 5 (0, 10, ...) |
+| Read-aloud switch | ⚠️ hidden on this desktop Chrome (no Bangla voice), as designed; test it on your phone (4.B step 5) |
+| Phone push | ⚠️ not testable until VAPID keys are set (section 3) |
+
+Found and fixed locally (needs one more push): the English notice said "1 new alerts"; it now reads
+"New alerts for your division: 1". Bangla was already correct.
+
+Left on the live demo account: two approved SIMULATED Dhaka alerts, the farmer's alert consent on,
+and voice conversations, all labelled demo/SIMULATED. Clear the alerts with section 4.E if you want
+an empty start.
