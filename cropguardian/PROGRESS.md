@@ -10,7 +10,7 @@ Nothing in this repository has been committed or pushed by the assistant (owner'
 | P1 Identity, sessions, tenancy | Apon + team | **GATE PASS** 2026-10-21 (full run, not `--offline`); R12 closed by the owner (attested); one flaky failure seen earlier, see below; `/security-review` and CI run still pending | `make gate PHASE=1` → `PHASE 1 GATE: PASS` |
 | P2 Design system, shells, landing | Sara + Raisa (solo build) | **IN PROGRESS** — Block 1 of 4 DONE 2026-10-21 (primitives, tooling, gate scaffolding, 3 defects fixed); Blocks 2-3 (shells, landing, 3D) not started; target gate Fri 23 Oct (D-024) | `make gate PHASE=2` → FAIL only on not-yet-built items (see Phase 2 section) |
 | P3 ML data (17 Oct part) | Taeen | day-1 scope DONE | gate not run |
-| P5 KB (17 Oct part) | Salwa | day-1 scope DONE | gate not run |
+| P5 KB (17-18 Oct parts) | Salwa (done by Claude for Apon, 14 Dec) | 17 + 18 Oct scope DONE | gate not run (P5 steps arrive 22 Oct) |
 | P4, P6–P12 | — | not started | — |
 
 ## Daily log
@@ -114,3 +114,9 @@ NOT done or not verified: live golden run (key), real Web Push (no pywebpush/ser
 ## 14 Dec 2026 (later) - Web Push, load/backup rehearsals (D-057; handoff `docs/HANDOFF_TESTING.md`)
 Done: live check of the 0006 deploy (map rounding, cost-log keys fixed and verified on Render logs); `pywebpush` pinned + non-blocking send + 404/410 removal; production VAPID key-format check; `public/sw.js` (push only, no cache) + Alerts-page settings card (alert consent + phone notifications) + unsubscribe on logout; voice read-aloud preference moved into `uiPrefs` (fixes `check_forbidden`); k6 scripts fixed and run locally (smoke, read_mix 7,112 req 0 failures, decision_race exactly one winner); local restore drill (found `--no-privileges` drops app grants; RUNBOOK fixed). Tests: frontend 340/340, backend unit 782 + alerts/security API 445, real-pywebpush offline test, API image builds on Python 3.12.
 NOT done: ZAP (disk full; Docker Desktop stopped), chaos drill (3-replica stack), Supabase restore drill and rollback rehearsal (owner), VAPID keys on Render (owner), live golden eval (key), human fluency rating, full backend suite re-run after these changes (Docker down).
+
+## 14 Dec 2026 (evening) - Salwa P5, 18 Oct scope: extraction + chunking (D-058)
+- 18 Oct Salwa (done by Claude): **DONE** - ingestion CLI `python -m app.rag.ingest add|manual|status`, legacy-font
+  detection + OCR path (Tesseract `ben`, conf >= 70, else excluded), normalisation, heading-aware chunker, tagger
+  from `kb/taxonomy_synonyms.yaml`; PDF limits + 60 s isolated parser. Exit check (Unicode vs legacy-font fixtures)
+  green; 867 unit tests pass. Not measured: real OCR quality. Next: 19 Oct scope (e5-small ONNX + pgvector).

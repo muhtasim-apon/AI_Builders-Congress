@@ -14,3 +14,9 @@ truststore==0.10.5
 schemathesis==4.32.2
 factory-boy==3.3.3
 coverage==7.16.2
+# KB ingestion (operator CLI `python -m app.rag.ingest`, spec 10.2). Not in the API image: the API
+# never parses PDFs (DECISIONS D-058). Tesseract itself is a system package (tesseract-ocr-ben).
+pdfplumber==0.11.11
+pdfminer.six==20260107
+pypdfium2==5.15.2
+pytesseract==0.3.13

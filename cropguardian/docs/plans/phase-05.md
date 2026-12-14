@@ -14,3 +14,73 @@ banned-pesticide list found** (1985 Rules contain none; secondary sources disagr
 All licences recorded as "not stated / redistribution not obtained". Nothing is expert-reviewed.
 Exit check: every document has publisher/edition/licence note → **met** (some fields marked UNVERIFIED).
 Next (18 Oct): OCR path (Tesseract `ben`), extraction + chunking CLI, legacy-font detection tests.
+
+---
+
+## 14 Dec 2026 - completion plan for Salwa's rows (approved by Apon)
+Full master plan: six stages (corpus + ingestion, embeddings + pgvector, hybrid retriever + eval, validator V1-V10 +
+advice cache, red-team + admin KB API + hardening, gates + docs + live cut-over). Decisions taken by Apon on 14 Dec:
+full hybrid (e5-small int8 ONNX + Supabase pgvector + RRF, keyword-only fallback); OCR path built and tested but the
+reviewed transcription stays the live content; chemical advice stays off unless every banned-list entry has an
+official source and Salwa signs off. Live label set = 9 BRRI diseases + healthy (not the spec's 7 classes).
+
+### Stage 1 progress (14 Dec)
+- DONE `kb/taxonomy_synonyms.yaml` (live label set; every name traced to the factsheet title, the KB display name,
+  the PDF file name or the app's i18n; nothing invented).
+- DONE `kb/brand_terms.yaml` (superset of today's validator BLOCKED_TERMS; test enforces "extend, never shrink").
+- DONE `app/domain/kb_text.py` (pure): legacy-font/empty-page triage, OCR confidence rule, NFC normalisation and
+  digit matching form, header/footer removal, heading-aware chunker (cap always respected, overlap kept),
+  disease and topic tagging. `tests/unit/test_kb_text.py`: 42 tests, 100 % branch coverage.
+- TODO `kb/banned_pesticides.yaml` (official sourcing), ingestion service + CLI (`app/rag/ingest.py`: fetch via
+  the allow-list, pdfplumber, Tesseract in Docker), PDF fixtures, SSRF/PDF-limit tests.
+
+## 18 Oct section (implemented 14 Dec 2026): extraction + chunking
+**Skills loaded:** pdf, cropguardian-safety.
+**Scope (Gantt):** ingestion CLI: legacy-font detection, OCR path, normalisation, chunker, tagger
+(`kb/taxonomy_synonyms.yaml`). **Exit check:** extraction tests on Unicode vs legacy-font fixtures green.
+
+**Files**
+- new `app/rag/ingest.py`: PDF limits, extraction, OCR, chunk building, `python -m app.rag.ingest add|manual|status`.
+- new `tests/kb_pdf_factory.py`: makes fixture PDFs in memory (a Unicode Bangla text layer via a tiny Type 3
+  font with a ToUnicode map; a legacy-font page; an image-only page). No third-party file or font is committed.
+- new `tests/unit/test_ingest.py`; done earlier: `app/domain/kb_text.py` + tests (pure steps).
+- `requirements.txt`: `pdfplumber==0.11.11` (brings pdfminer.six, pypdfium2), `pytesseract==0.3.13`.
+- `Dockerfile`: `tesseract-ocr` + `tesseract-ocr-ben` so the OCR path can run in the image.
+
+**Order:** factory → limits + extraction → OCR path → chunk building → manual import → CLI → tests → checks.
+**Migrations / endpoints / screens:** none today (DB tables 19 Oct; admin KB API 22 Oct).
+**Output:** `kb/processed/<source_id>.chunks.json` (gitignored: attribution-only licences) + `manifest.json`.
+Input PDFs: `kb/raw/<source_id>.pdf`, SHA-256 must equal `sources.yaml`. Network fetch comes with the SSRF tests
+on 22 Oct.
+
+**§16.21 row 5 controls today:** PDF limits (20 MB, 50 pages, `%PDF-` magic, encrypted PDFs refused) and a parser
+timeout (extraction runs in a child process, killed after 60 s); SHA-256 pinning of inputs; nothing executes PDF
+content (text extraction only). Allow-list/SSRF, admin-only routes and retired-document filters: 20-22 Oct.
+
+**Corner cases:** CC-45 (legacy font → OCR → `needs_manual` excluded; never garbage chunks; OCR unavailable →
+`needs_manual`). CC-44 lands with the cache (Stage 4).
+
+**Tests by layer:** unit (pure `kb_text`, 100 % branch); service (`ingest`: Unicode vs legacy-font vs image-only
+fixtures, OCR stub high/low confidence, OCR missing, OCR returning legacy text, too large, not a PDF, too many pages,
+encrypted, SHA mismatch, parser timeout, chunk ids unique and stable, disease/topic tags, manual import of the
+39-chunk transcription keeps text byte-identical). No permission tests today: the CLI is operator-only and
+the API routes arrive on 22 Oct.
+
+**Tagging rule:** a chunk's disease comes from the synonyms in its text; a chunk naming no disease inside a
+single-disease factsheet (`disease_hint_verified: true`) takes that disease; otherwise `general`.
+Token counts use a whitespace count until the e5 tokenizer arrives on 19 Oct (then chunk sizes are re-checked).
+
+**Gate:** `make gate PHASE=5` still runs step 0 only; the P5 steps are added on 22 Oct.
+**Risks:** Tesseract is not installed on this laptop, so real OCR quality is not measured today (only the stubbed
+path). `kb/raw/` is empty here, so `add` is exercised on fixtures only.
+
+### 18 Oct result (14 Dec): DONE
+- Exit check green: Unicode Bangla fixture extracted as-is; legacy-font fixture never indexed (needs_manual without
+  OCR, kept only with confident Bangla OCR); image-only pages OCR'd or excluded. `tests/unit/test_ingest.py` (41) +
+  `test_kb_text.py` (43; `kb_text.py` 100 % branch). Full unit suite 867 passed, 1 skipped (fcntl on Windows).
+- `python -m app.rag.ingest manual` -> 39 chunks, text byte-identical, sha256 8a871ced…; `add` refuses
+  `raw_file_missing` here (kb/raw is empty on this laptop: re-download on 22 Oct with the allow-listed fetcher).
+- Deviation (D-058): ingestion is operator/CI-only; PDF libraries in requirements-dev, no Tesseract in the API image.
+- Noted for 19 Oct: the transcription chunks are 18-146 words, below the spec's 300-500 tokens. Keep them as-is
+  (one factsheet section each, already contextualised, D-037) and measure Recall@8 before deciding to merge.
+- Not measured: real OCR quality (Tesseract not installed here).
