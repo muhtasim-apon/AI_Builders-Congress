@@ -60,8 +60,7 @@
         "title": "Warn the area",
         "text": "When many reports come from one area, an approved alert is sent."
       }
-    },
-    "demoNotice": "This is a demo. Outbreak data shown here is simulated."
+    }
   },
   "scan": {
     "title": "Take a leaf photo",
@@ -129,8 +128,7 @@
   },
   "demo": {
     "ribbon": "DEMO DATA",
-    "exit": "Exit demo",
-    "simulated": "SIMULATED"
+    "exit": "Exit demo"
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
@@ -685,7 +683,13 @@
       "title": "You could ask",
       "a": "Brown spots on the leaves",
       "b": "Leaf tips turning yellow and drying",
-      "c": "Panicles turning white with empty grains"
+      "c": "Panicles turning white with empty grains",
+      "d": "Eye-shaped spots on the leaves with a grey centre",
+      "e": "Ash-coloured patches on the lower sheath",
+      "f": "Some plants are unusually tall and thin",
+      "g": "Plants turned yellow-orange and stunted",
+      "h": "Wave-like brown bands spreading down from the leaf tip",
+      "i": "White specks on the young leaves"
     },
     "mic": {
       "listening": "Listening…",

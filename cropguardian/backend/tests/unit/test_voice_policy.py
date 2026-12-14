@@ -21,6 +21,7 @@ from app.domain.voice_policy import (
     parse_intent,
     risk_flags,
     scrub,
+    symptom_candidates,
 )
 
 DATA = Path(__file__).resolve().parents[2] / "app" / "data"
@@ -38,8 +39,10 @@ def decide(**kw) -> Decision:
 # --- the shipped bank ---------------------------------------------------------------------------
 def test_shipped_bank_is_valid_and_labelled_unreviewed():
     assert RAW_BANK["label"] == "team-authored, not expert-reviewed"
-    assert BANK.version == "clarify-v1"
-    assert {"spot_shape", "leaf_tip", "where_on_plant", "plant_height", "white_patches"} == BANK.ids
+    assert BANK.version == "clarify-v2"
+    assert {
+        "spot_shape", "leaf_tip", "where_on_plant", "plant_height", "white_patches", "panicle"
+    } == BANK.ids  # fmt: skip
     for q in BANK.questions:
         assert any(o.points_to is None for o in q.options)  # always an "I don't know"
         assert all(o.id.startswith(q.id + ".") for o in q.options)
@@ -89,6 +92,15 @@ def broken(mutate) -> dict:
         (lambda r: r["questions"][0]["options"].pop(), "I don't know"),
         (lambda r: r.update(questions=[]), "no questions"),
         (lambda r: r.pop("version"), "version"),
+        (lambda r: r["questions"][0].update(also="not a list"), "'also'"),
+        (lambda r: r["questions"][0].update(also=[{"text_bn": "ক", "text_en": "a"}] * 5), "'also'"),
+        (lambda r: r["questions"][0].update(also=[{"text_bn": "", "text_en": "a"}]), "text_bn"),
+        (lambda r: r.update(cues=["rice_blast"]), "cues must map"),
+        (lambda r: r["cues"].update(corn_smut=["দাগ"]), "unknown disease"),
+        (lambda r: r["cues"].update(tungro=[]), "non-empty"),
+        (lambda r: r["cues"].update(tungro=["x"]), "2-40"),
+        (lambda r: r["cues"].update(tungro=["x" * 41]), "2-40"),
+        (lambda r: r["cues"].update(tungro=[7]), "2-40"),
     ],
 )
 def test_malformed_banks_are_refused(mutate, message):
@@ -386,3 +398,92 @@ def test_no_email_survives(email: str) -> None:
 @pytest.mark.parametrize("url", ["https://a.example/x?id=1", "http://b.example", "WWW.c.example/k"])
 def test_links_are_removed(url: str) -> None:
     assert scrub(f"দেখুন {url} এখন") == "দেখুন [লিংক] এখন"
+
+
+# --- variety: phrasings, option order, ties ----------------------------------------------------
+def test_every_question_has_reviewed_rephrasings():
+    for q in BANK.questions:
+        assert q.also, q.id
+        assert all(bn and en for bn, en in q.also)
+
+
+def test_seeded_view_varies_wording_and_order_but_keeps_i_dont_know_last():
+    q = BANK.get("panicle")
+    views = [q.view(seed) for seed in range(60)]
+    texts = {v["text_bn"] for v in views}
+    orders = {tuple(o["id"] for o in v["options"]) for v in views}
+    assert texts == {q.text_bn, *(bn for bn, _ in q.also)}
+    assert len(orders) > 1
+    for v in views:
+        assert v["options"][-1]["id"] == "panicle.unknown"
+        assert sorted(o["id"] for o in v["options"]) == sorted(o.id for o in q.options)
+        assert "points_to" not in json.dumps(v)
+        pair = (v["text_bn"], v["text_en"])
+        assert pair in {(q.text_bn, q.text_en), *q.also}  # bn and en stay the same phrasing
+
+
+def test_seeded_view_is_stable_for_a_replayed_turn():
+    q = BANK.get("spot_shape")
+    assert q.view(1234) == q.view(1234)
+    assert q.view() == q.view(None)
+    assert q.view()["text_bn"] == q.text_bn  # unseeded keeps the file order
+
+
+def test_equal_questions_are_picked_at_random_but_replay_stable():
+    picks = {decide(seed=s).question_id for s in range(40)}
+    assert len(picks) > 2  # no symptoms heard: any open question, not always the first
+    assert decide(seed=7) == decide(seed=7)
+
+
+def test_best_question_still_wins_over_randomness():
+    for s in range(40):
+        assert decide(candidates=("brown_spot", "rice_blast"), seed=s).question_id == "spot_shape"
+        assert decide(candidates=("tungro",), seed=s).question_id == "plant_height"
+
+
+def test_panicle_question_separates_empty_grain_causes():
+    for s in range(20):
+        d = decide(candidates=("rice_blast", "sheath_rot", "ufra"), seed=s)
+        assert d == Decision("ask", question_id="panicle")
+    assert BANK.get("panicle").option("panicle.white_flag").points_to == "ufra"
+
+
+# --- the farmer's own words narrow the question (no model needed) -------------------------------
+@pytest.mark.parametrize(
+    ("words", "expected"),
+    [
+        ("পাতায় বাদামি দাগ পড়েছে", "brown_spot"),
+        ("পাতার আগা হলুদ হয়ে শুকিয়ে যাচ্ছে", "bacterial_leaf_blight"),
+        ("শীষ সাদা হয়ে যাচ্ছে, ভেতরে দানা নেই", "rice_blast"),
+        ("গাছ খাটো হয়ে বসে গেছে, পাতা কমলা", "tungro"),
+        ("কিছু গাছ অস্বাভাবিক লম্বা আর লিকলিকে", "bakanae"),
+        ("কচি পাতায় সাদা ছিটা-ফোটা দাগ", "ufra"),
+        ("Spots look EYE-SHAPED with a grey centre", "rice_blast"),
+    ],
+)
+def test_symptom_words_point_to_brri_diseases(words, expected):
+    found = symptom_candidates(words, BANK)
+    assert expected in found
+    assert len(found) <= 3
+
+
+def test_empty_grains_lead_to_the_panicle_question():
+    found = symptom_candidates("শীষ সাদা হয়ে যাচ্ছে, ভেতরে দানা নেই", BANK)
+    assert set(found) == {"rice_blast", "sheath_rot", "ufra"}
+    assert decide(candidates=found).question_id == "panicle"
+
+
+def test_leaf_tip_words_lead_to_the_leaf_tip_question():
+    found = symptom_candidates("পাতার আগা হলুদ হয়ে শুকিয়ে যাচ্ছে", BANK)
+    assert decide(candidates=found).question_id == "leaf_tip"
+
+
+@pytest.mark.parametrize("words", ["", "   ", "আমার ধান ভালো নেই", "hello", "১২৩৪"])
+def test_no_symptom_words_means_no_guess(words):
+    assert symptom_candidates(words, BANK) == ()
+
+
+def test_symptom_words_alone_never_settle_a_diagnosis():
+    found = symptom_candidates("পাতায় চোখের মতো লম্বাটে দাগ, মাঝখানটা ধূসর", BANK)
+    assert found[0] == "rice_blast"
+    assert decide(candidates=found).action == "ask"  # still confirms with a question

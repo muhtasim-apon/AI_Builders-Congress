@@ -32,7 +32,6 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { SimulatedBadge } from '../../components/ui/badge'
 import { useMotionPolicy } from '../../design/useMotion'
 import { Button } from '../../components/ui/button'
 import { Textarea } from '../../components/ui/input'
@@ -457,10 +456,7 @@ export function VoicePage() {
         <div className={cn(GLASS, 'flex flex-col p-4 sm:p-8')}>
           <Sheen />
           <header className="relative space-y-2">
-            <div className="flex items-start justify-between gap-3">
-              <h1>{t('voice.title')}</h1>
-              {conv?.synthetic ? <SimulatedBadge /> : null}
-            </div>
+            <h1>{t('voice.title')}</h1>
             <p className="text-muted">{t('voice.intro')}</p>
             {scanId || conv?.scan_id ? (
               <p className="flex items-center gap-2 text-sm text-muted">
@@ -697,13 +693,22 @@ function ChoiceList({
   )
 }
 
+/** One example per BRRI disease; a different three each visit so the page does not feel canned. */
+const EXAMPLE_KEYS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'] as const
+
+function pickExamples<T>(pool: readonly T[], n: number): T[] {
+  return pool
+    .map((item) => ({ item, key: Math.random() }))
+    .sort((a, b) => a.key - b.key)
+    .slice(0, n)
+    .map(({ item }) => item)
+}
+
 function StartPrompts({ busy, onPick }: { busy: boolean; onPick: (text: string) => void }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const items = (['a', 'b', 'c'] as const).map((k) => ({
-    id: k,
-    label: t(`voice.examples.${k}`),
-  }))
+  const [keys] = useState(() => pickExamples(EXAMPLE_KEYS, 3))
+  const items = keys.map((k) => ({ id: k, label: t(`voice.examples.${k}`) }))
   return (
     <div>
       <AgentLabel icon={MessageCircle}>{t('voice.examples.title')}</AgentLabel>

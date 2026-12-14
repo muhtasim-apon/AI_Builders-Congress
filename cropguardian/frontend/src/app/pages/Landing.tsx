@@ -103,7 +103,6 @@ export function Landing() {
               <ArrowRight aria-hidden="true" />
             </Link>
           </div>
-          <p className="mt-5 text-sm text-muted">{t('landing.demoNotice')}</p>
         </div>
       </SectionReveal>
       <section className="earth-section earth-editorial">

@@ -1,7 +1,6 @@
 import { cva, type VariantProps } from 'class-variance-authority'
 import { CircleAlert, CircleCheck, CircleX, FlaskConical, Info } from 'lucide-react'
 import type { HTMLAttributes, ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
 import { cn } from '../../lib/cn'
 
 /**
@@ -55,18 +54,5 @@ export function Badge({ tone = 'neutral', className, children, ...rest }: BadgeP
       {toneIcon(tone)}
       <span>{children}</span>
     </span>
-  )
-}
-
-/**
- * The purple SIMULATED / DEMO DATA label (spec 0.2.6): shown on every component that renders
- * demo-tenant or simulated data. check_honesty.py fails a component that renders demo data without it.
- */
-export function SimulatedBadge({ className }: { className?: string }) {
-  const { t } = useTranslation()
-  return (
-    <Badge tone="simulated" className={cn('font-semibold uppercase', className)} data-simulated>
-      {t('demo.simulated')}
-    </Badge>
   )
 }

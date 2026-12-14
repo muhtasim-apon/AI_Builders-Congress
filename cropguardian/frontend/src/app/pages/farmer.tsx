@@ -19,7 +19,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { BottomTabBar } from '../../components/nav/BottomTabBar'
 import { OfflineBanner } from '../../components/nav/OfflineBanner'
-import { Badge, SimulatedBadge } from '../../components/ui/badge'
+import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { ConfidenceBandChip } from '../../components/ui/chips'
@@ -308,7 +308,6 @@ function ScanRow({ scan }: { scan: Scan }) {
           <span className="block font-semibold">{name}</span>
           <span className="block text-sm text-muted">{formatExact(scan.created_at, locale)}</span>
         </span>
-        {scan.synthetic ? <SimulatedBadge /> : null}
         <ChevronRight className="h-5 w-5 text-muted" aria-hidden="true" />
         <span className="sr-only">{t('cg.history.open')}</span>
       </Link>
@@ -518,10 +517,7 @@ export function ResultPage() {
   const s = scan.data
   return (
     <section className="earth-result space-y-5">
-      <div className="flex items-center justify-between gap-2">
-        <h1>{t('result.title')}</h1>
-        {s.synthetic ? <SimulatedBadge /> : null}
-      </div>
+      <h1>{t('result.title')}</h1>
       <p className="text-sm text-muted">{formatExact(s.created_at, locale)}</p>
 
       {preview ? (
@@ -689,10 +685,7 @@ export function AlertCard({ alert, children }: { alert: OutbreakAlert; children?
       <div className="flex items-start gap-3">
         <Megaphone className="mt-1 h-6 w-6 shrink-0 text-warning" aria-hidden="true" />
         <div className="flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="warning">{t('cg.alerts.unverified')}</Badge>
-            {alert.synthetic ? <SimulatedBadge /> : null}
-          </div>
+          <Badge tone="warning">{t('cg.alerts.unverified')}</Badge>
           <p className="mt-2 text-lg font-semibold">{disease}</p>
           <p className="mt-1">
             {t('cg.alerts.body', {

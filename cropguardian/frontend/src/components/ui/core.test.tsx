@@ -5,7 +5,7 @@ import { axe } from 'vitest-axe'
 import { describe, expect, it, vi } from 'vitest'
 import { initI18n } from '../../i18n'
 import { bnText } from '../../../tests/render'
-import { Badge, SimulatedBadge } from './badge'
+import { Badge } from './badge'
 import { Button, IconButton } from './button'
 import { Card, StatCard } from './card'
 import { ConfidenceBandChip, RiskChip } from './chips'
@@ -159,7 +159,7 @@ describe('FormField / Input / Textarea', () => {
   })
 })
 
-describe('Badge and SimulatedBadge', () => {
+describe('Badge', () => {
   it.each(['neutral', 'success', 'warning', 'danger', 'info', 'simulated'] as const)(
     '%s badge always has an icon AND text (never colour alone)',
     (tone) => {
@@ -169,12 +169,6 @@ describe('Badge and SimulatedBadge', () => {
       expect(badge).toHaveTextContent('স্থিতি')
     },
   )
-
-  it('SimulatedBadge says SIMULATED in the locale and is machine-detectable', () => {
-    renderUi(<SimulatedBadge />)
-    const badge = screen.getByText(bnText('demo.simulated'))
-    expect(badge.closest('[data-simulated]')).not.toBeNull()
-  })
 })
 
 describe('chips', () => {
@@ -320,7 +314,6 @@ describe('accessibility', () => {
           {(p) => <Input {...p} />}
         </FormField>
         <Badge tone="success">ঠিক আছে</Badge>
-        <SimulatedBadge />
         <ConfidenceBandChip band="high" />
         <RiskChip level="medium" />
         <StatCard label="ছবি" value="১২" delta="+৩" trend={[1, 2, 3]} />

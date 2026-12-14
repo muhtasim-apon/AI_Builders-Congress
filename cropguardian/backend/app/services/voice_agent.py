@@ -23,6 +23,7 @@ import asyncio
 import json
 import re
 import time
+import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -128,6 +129,12 @@ OFFICE_GUIDANCE = (
     "আপনার উপজেলা কৃষি অফিস / উপসহকারী কৃষি কর্মকর্তার কাছে যান।",
     "Go to your Upazila Agriculture Office / Sub-Assistant Agriculture Officer.",
 )
+
+
+def _seed(turn_id: str) -> int:
+    """Turn ids are UUIDv7 with random low bits; a retried turn reuses its id, so it gets the
+    same question and wording."""
+    return uuid.UUID(turn_id).int & 0xFFFF_FFFF
 
 
 def load_bank(diseases: frozenset[str], path: Path = BANK_FILE) -> QuestionBank:
@@ -647,9 +654,11 @@ class VoiceAgent:
         risks = voice_policy.risk_flags(words)
         option = self._option(job.answer_option_id)
         intent, model = await self._intent(job, clean, risks, evidence, conv)
+        # without the model's guess, the farmer's own words (BRRI symptom phrases) pick the question
+        heard = voice_policy.symptom_candidates(clean, self.bank) if job.kind != "answer" else ()
         state = TurnState(
             intent=intent.intent,
-            candidates=intent.candidates or tuple(conv["agent_candidates"]),
+            candidates=intent.candidates or heard or tuple(conv["agent_candidates"]),
             band=intent.band,
             photo_disease=evidence.disease,
             photo_band=evidence.band,
@@ -660,6 +669,7 @@ class VoiceAgent:
             not_sure_count=conv["not_sure_count"],
             asked=frozenset(conv["asked_question_ids"] or ()),
             known_disease=conv["disease"],
+            seed=_seed(job.turn_id),
         )
         decision = voice_policy.next_action(state, self.bank, self.diseases)
         await self._finish(job, decision, state, evidence, clean, model, started)
@@ -772,7 +782,7 @@ class VoiceAgent:
             reply["diagnosis"] = self._diagnosis(evidence.view)
         if decision.action == "ask" and decision.question_id:
             question = self.bank.get(decision.question_id)
-            reply["question"] = question.view() if question else None
+            reply["question"] = question.view(_seed(job.turn_id)) if question else None
         elif decision.action == "advise" and decision.disease:
             names = self.scans.kb.diseases.get(decision.disease, {})
             # the screen names the disease even when there is no photo (advice from words/answer)
