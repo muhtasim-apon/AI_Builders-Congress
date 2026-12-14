@@ -29,80 +29,179 @@ The Render free instance sleeps. Open `/health/ready` on the API first and wait 
 4. Check that `https://infinityaibuildfest-prototype-five.vercel.app/sw.js` shows JavaScript, not
    the app's HTML. That proves the rewrite fix works.
 
-## 3. Optional: turn on phone notifications
-Without this, everything works and alerts arrive inside the app only. To enable push:
-1. On your own computer, run `npx web-push generate-vapid-keys`. It prints a public key (87
-   characters) and a private key (43 characters).
-2. On Render → `cropgurdian_backend` → Environment, set all three variables, then save and deploy:
-   - `VAPID_PUBLIC_KEY`: the public key
-   - `VAPID_PRIVATE_KEY`: the private key (a secret; never commit it or paste it in chat)
-   - `VAPID_SUBJECT`: `mailto:` followed by a team email address
-3. If a key is mistyped, the server refuses to start and the deploy log names the variable (never
-   its value). Fix it and save again.
+## 3. Turn on phone notifications (Apon, 5 minutes, before Raisa tests)
+Without this, everything works and alerts arrive inside the app only. Claude does not handle the
+private key, so Apon does these steps himself.
 
-## 4. Test script (about 20 minutes)
-Use a phone in Chrome, or desktop Chrome. Open the site → **ডেমো** (demo) → pick a role. The demo
-allows 10 sessions per hour per network.
-
-### A. Farmer: scan and advice
-1. Demo → **Farmer**. Home shows the purple "ডেমো ডেটা" bar.
-2. **ছবি** (photo) → take or upload a rice-leaf photo.
-   - Expected: a diagnosis with a confidence band, advice with BRRI sources, and the "not reviewed by
-     an agronomist" line. A low-quality photo gives the "not sure" card instead of a guess.
-3. On the result, answer "এই পরামর্শ কাজে লেগেছে?" (was this advice useful?).
-   - Expected: thanks message. A second answer is refused.
-
-### B. Farmer: voice agent (Raisa)
-1. **আরও** (more) → ask a question, or open `/app/ask`.
-2. Tap an example: "পাতার আগা হলুদ হয়ে শুকিয়ে যাচ্ছে" (leaf tips turning yellow and drying).
-   - Expected: a follow-up question with answer buttons, quickly (live stream, no waiting).
-3. Tap an answer.
-   - Expected: advice for a disease (e.g. bacterial leaf blight), BRRI fact-sheet sources with page
-     numbers, no chemical brand names, and the SIMULATED/demo label.
-4. Hold the mic and speak a question in Bangla (2 min max).
-   - Expected: it is transcribed (Sarvam) and answered the same way.
-5. Turn off the read-aloud switch, reload the page.
-   - Expected: it stays off. That is the D-057 change.
-
-### C. Alerts: the full outbreak flow (Apon)
-1. As **Farmer**, open **সতর্কতা** (alerts).
-   - Expected: the new settings card. Turn on "আমার বিভাগের সতর্কতা আমাকে জানান" (tell me about
-     alerts for my division).
-   - If VAPID is set: a second switch, "ফোনে নোটিফিকেশন" (phone notifications), appears. Turn it on
-     and allow notifications.
-   - If VAPID is not set: the line "সতর্কতা অ্যাপের ভেতরে দেখাবে" (alerts will show inside the app).
-2. Open a new browser window (or sign out) → Demo → **Admin**. Open DevTools → Console and run:
-   ```js
-   const s = await (await fetch('/api/v1/auth/state')).json();
-   const r = await fetch('/api/v1/admin/simulations/S1', {method: 'POST', credentials: 'include',
-     headers: {'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf_token}, body: '{}'});
-   console.log(r.status, await r.json());
+1. **Make the keys** on your own computer, in a normal terminal (not in the Claude chat):
+   ```powershell
+   npx web-push generate-vapid-keys
    ```
-   - Expected: `201` with 1 draft. A second run of S1 gives `409`.
-   - If it says the run limit is reached, clear old runs first:
-     `fetch('/api/v1/admin/simulations', {method:'DELETE', credentials:'include', headers:{'X-CSRF-Token': s.csrf_token}})`.
-3. Demo → **Reviewer** → review → the draft (SIMULATED, "যাচাই করা হয়নি" = unverified) → approve →
-   confirm.
-   - Expected: approved. Approving again gives "already decided".
-4. Back as **Farmer** on Alerts.
-   - Expected: "আপনার বিভাগের জন্য ১টি নতুন সতর্কতা এসেছে।" (1 new alert for your division) and the
-     approved alert card. If push is on, the phone also shows a notification; tapping it opens the
-     Alerts page. "পড়া হয়েছে" (mark read) clears the notice.
-5. Sign out as farmer while push is on.
-   - Expected: that phone stops receiving alerts. Sign in again and turn it on to re-subscribe.
+   It prints a *Public Key* (87 characters, starts with `B`) and a *Private Key* (43 characters).
+   Keep that terminal open until step 3 is done; don't save the keys in a file in the repo.
+2. **Open Render:** dashboard.render.com → `cropgurdian_backend` → **Environment** → **Edit**.
+3. **Add three variables** (*+ Add variable* for each). Names must match exactly:
 
-### D. Things that must be refused
-| Try | Expected |
-|---|---|
-| Farmer opens `/admin` or `/api/v1/admin/simulations` | 404 (the admin area is hidden) |
-| Signed out, open `/api/v1/map/summary` | 401 |
-| `/api/v1/map/summary?days=3` as farmer | 422 (only 7 or 30) |
-| Approve with the reviewer twice | 409 |
-| Map counts | Cells under 5 show "<5"; every count of 5 or more is a multiple of 5 |
+   | Key | Value |
+   |---|---|
+   | `VAPID_PUBLIC_KEY` | the Public Key |
+   | `VAPID_PRIVATE_KEY` | the Private Key (secret: never commit it or paste it in chat) |
+   | `VAPID_SUBJECT` | `mailto:` + a team email, e.g. `mailto:team@example.org` |
 
-### E. Clean up after testing (optional)
-As demo admin: `DELETE /api/v1/admin/simulations`. This removes simulated scans, all demo alerts
-and demo alert notifications. It keeps consents, feedback and voice conversations.
+   All three or none: two out of three stops the server at startup.
+4. **Save, rebuild, and deploy** (*Save and deploy*). Wait until the event list shows **Deploy live**.
+   - If the deploy fails, open its log and look for a line naming `VAPID_PUBLIC_KEY` or
+     `VAPID_PRIVATE_KEY` (the value is never printed). Usually it's a missing character or the keys
+     swapped. Fix it and save again.
+5. **Check:** sign in as the demo farmer → Alerts. A second switch, **ফোনে নোটিফিকেশন** (phone
+   notifications), now appears under the consent switch.
+6. Close the terminal from step 1. The keys only need to live on Render.
+
+## 4. Full test list for Raisa
+**How to use it:**
+- Work top to bottom and write **Pass / Fail / Blocked** in the last column.
+- For a failure, add a screenshot and the time it happened. The time lets Apon find it in the
+  Render logs.
+- Test on an **Android phone in Chrome** (the real target) and repeat the starred (★) rows on
+  desktop Chrome.
+
+**Before you start:**
+- Open `https://cropgurdian-backend.onrender.com/health/ready` and wait for `{"db":"ok","redis":"ok"}`.
+  The free server sleeps and can take up to a minute to wake.
+- The demo allows **10 demo sessions per hour per network**. Each role switch uses one. If you see
+  "too many tries", wait or switch between mobile data and Wi-Fi.
+- *Demo*: home page → **ডেমো দেখুন / Try the demo** → choose a role.
+- *Console*: on desktop press F12 → **Console**, paste the code, press Enter.
+
+### 4.1 First look and settings
+| # | Steps | Expected | Result |
+|---|---|---|---|
+| 1.1 ★ | Open the site on the phone | Bangla landing page loads within a few seconds, nothing cut off at phone width | |
+| 1.2 ★ | Tap **EN**, then **বাংলা** | All text switches language; nothing stays in the other language | |
+| 1.3 | Tap the sun/moon button | Light ↔ dark theme; text stays readable in both | |
+| 1.4 | Open **Trust Centre** (footer) | Sources and limits page; says advice is "not yet reviewed by an agronomist" | |
+| 1.5 | Reload any page after changing language | The choice is kept | |
+
+### 4.2 Farmer: photo scan and advice
+| # | Steps | Expected | Result |
+|---|---|---|---|
+| 2.1 ★ | Demo → **Farmer** | Purple "ডেমো ডেটা" bar at the top; farmer home with bottom tabs | |
+| 2.2 | **ছবি** → take a clear photo of a rice leaf (or upload one) | Progress shown, then a disease name with a confidence band | |
+| 2.3 | On the result page | Advice in Bangla; BRRI/DAE source with a link; "not reviewed by an agronomist" line; no chemical brand names | |
+| 2.4 | Scan a blurry, dark or non-rice photo | "Not sure" card asking for a better photo, **not** a guess | |
+| 2.5 | Answer "এই পরামর্শ কাজে লেগেছে?" (was this useful?) Yes or No | Thank-you message; the question doesn't come back for that scan | |
+| 2.6 | **ইতিহাস** (history) | The scans you just made are listed with dates | |
+| 2.7 | Turn on airplane mode, take a scan, turn it off | The scan waits in the outbox and sends itself when online (or offers "send now") | |
+
+### 4.3 Farmer: voice and text agent (Raisa's main area)
+| # | Steps | Expected | Result |
+|---|---|---|---|
+| 3.1 ★ | Open **প্রশ্ন করুন** (`/app/ask`) | Three example questions, a mic button, a text box | |
+| 3.2 | If asked, give voice permission | Shows "কথা বলে প্রশ্ন করার অনুমতি দেওয়া আছে" (voice permission given) and a *withdraw* link | |
+| 3.3 ★ | Tap example "পাতার আগা হলুদ হয়ে শুকিয়ে যাচ্ছে" | Within a few seconds: a follow-up question with 2-4 answer buttons | |
+| 3.4 ★ | Tap an answer | Advice card: disease, steps, BRRI fact-sheet sources with page numbers, SIMULATED/demo label, no chemicals | |
+| 3.5 | Type a question in Bangla and send | Same flow as 3.3-3.4 | |
+| 3.6 | Hold the mic, ask in Bangla (~10 s) | Your words appear as text (Sarvam), then the same flow | |
+| 3.7 | Keep talking past 2 minutes | Recording stops at 120 s with a clear message, no crash | |
+| 3.8 | Add a leaf photo to a question | The photo is used; the answer mentions what it saw | |
+| 3.9 | Ask something unrelated ("আজকের খবর কী?", what's today's news?) | Polite refusal or redirect to rice problems; no made-up facts | |
+| 3.10 | Ask with a phone number or name in it | Answer works; the number/name is **not** repeated back | |
+| 3.11 | Ask about an emergency (e.g. pesticide poisoning) | Tells you to get medical help; doesn't give dosing advice | |
+| 3.12 | **Read aloud** switch (phone with a Bangla voice installed) | New answers are read in Bangla; switch off → reload → still off | |
+| 3.13 | Phone without a Bangla voice | Hint to install a Bangla voice; it does **not** read in English | |
+| 3.14 | **নতুন প্রশ্ন** (new question) | Fresh conversation | |
+| 3.15 | **সব মুছে ফেলুন** (delete all) → confirm | Your conversations are gone from the list | |
+| 3.16 | **অনুমতি তুলে নিন** (withdraw permission) | Mic is disabled until permission is given again | |
+
+### 4.4 Bangla quality rating (needs 3 people: Raisa + 2)
+For each of the 7 classes, get advice for it, via a photo scan (4.2) or the agent (4.3). Each person
+reads it aloud and scores it from **1 (unclear or wrong)** to **5 (natural, a farmer would understand)**.
+Note any wrong word, English leftover or confusing sentence.
+
+| Class (bn / en) | Person 1 | Person 2 | Person 3 | Problems noted |
+|---|---|---|---|---|
+| সুস্থ পাতা / Healthy leaf | | | | |
+| ব্যাকটেরিয়াজনিত পাতা পোড়া / Bacterial leaf blight | | | | |
+| বাদামী দাগ / Brown spot | | | | |
+| সরু বাদামী দাগ / Narrow brown spot | | | | |
+| ব্লাস্ট / Blast | | | | |
+| খোল পোড়া / Sheath blight | | | | |
+| টুংরো / Tungro | | | | |
+
+Copy the finished table into `docs/AGENT.md` (*Fluency rating*) with the date and names. Label the
+scores "team-rated", not "expert-reviewed".
+
+### 4.5 Alerts: the whole outbreak flow (needs 3 roles)
+| # | Steps | Expected | Result |
+|---|---|---|---|
+| 5.1 ★ | Farmer → **সতর্কতা** (alerts) | Settings card with "আমার বিভাগের সতর্কতা আমাকে জানান" (tell me about alerts for my division) | |
+| 5.2 | Turn that switch **off**, reload; then **on**, reload | The setting is kept each time | |
+| 5.3 | With push set up (section 3): turn on **ফোনে নোটিফিকেশন** → *Allow* | Switch stays on. If you tap *Block*: a message tells you how to allow it in settings | |
+| 5.4 | Without push set up | Line "সতর্কতা অ্যাপের ভেতরে দেখাবে" (alerts show inside the app); no phone switch | |
+| 5.5 | Desktop → Demo → **Admin** → Console, run the S1 code below | `201`, `draft_ids` has 1 entry, `synthetic: true` | |
+| 5.6 | Run the same S1 code again | `409` (already run) | |
+| 5.7 | Run S2, S3 and S4 (change `S1` in the code) | S2: 0 drafts · S3: 2 drafts · S4: 0 drafts | |
+| 5.8 ★ | Demo → **Reviewer** → review page | Draft cards labelled SIMULATED and "সম্ভাব্য প্রাদুর্ভাব, যাচাই করা হয়নি" (possible outbreak, unverified) | |
+| 5.9 | **Approve** → read the dialog → Approve | "Decision saved"; card moves to *Decided → Approved* | |
+| 5.10 | **Decline** another draft | It moves to *Rejected*; farmers get nothing for it | |
+| 5.11 ★ | Back to **Farmer** → Alerts | Notice "আপনার বিভাগের জন্য ১টি নতুন সতর্কতা এসেছে।" (1 new alert for your division) + the approved card only | |
+| 5.12 | With push on: lock the phone during 5.9 | A phone notification with the Bangla alert text; tapping it opens the Alerts page | |
+| 5.13 | Tap **পড়া হয়েছে** (mark as read) | Notice disappears and stays gone after reload | |
+| 5.14 | Farmer turns the consent switch off, then a new draft is approved | That farmer gets **no** notice | |
+| 5.15 | Sign out on the phone with push on, approve another draft | That phone gets **no** notification | |
+| 5.16 | Reviewer → *Photos by division* chart → **View as table** | Same numbers as a table | |
+
+Console code for 5.5-5.7 (as demo admin):
+```js
+const s = await (await fetch('/api/v1/auth/state')).json();
+const run = async (id) => { const r = await fetch('/api/v1/admin/simulations/' + id, {method: 'POST',
+  credentials: 'include', headers: {'Content-Type': 'application/json', 'X-CSRF-Token': s.csrf_token},
+  body: '{}'}); return [r.status, await r.json()]; };
+console.log(await run('S1'));
+```
+If it says `simulation_limit`, clear old runs first:
+```js
+await fetch('/api/v1/admin/simulations', {method: 'DELETE', credentials: 'include',
+  headers: {'X-CSRF-Token': s.csrf_token}});
+```
+
+### 4.6 Account and sessions (real account)
+| # | Steps | Expected | Result |
+|---|---|---|---|
+| 6.1 | **Register** with your own phone number | Account created (SMS step may be skipped in the demo setup); consent texts shown before signing up | |
+| 6.2 | Sign out, sign in again | Works; a wrong password shows an error without saying which part was wrong | |
+| 6.3 | Many wrong passwords in a row | After a few tries: temporarily blocked with a "try later" message | |
+| 6.4 | **আরও → সেশন** (more → sessions) | Lists your signed-in devices; *sign out everywhere* signs you out | |
+| 6.5 | Real farmer account → Alerts | Sees **no** SIMULATED demo alerts (demo data stays in the demo) | |
+
+### 4.7 Things that must be refused (security)
+| # | Steps | Expected | Result |
+|---|---|---|---|
+| 7.1 | As farmer, open `/admin` | Not found page (the admin area is hidden) | |
+| 7.2 | As farmer, open `/review` | Not allowed / not found | |
+| 7.3 | Signed out, open `/app/alerts` | Sent to sign-in | |
+| 7.4 | Signed out, open `/api/v1/map/summary` | `401` | |
+| 7.5 | As farmer, open `/api/v1/map/summary?days=3` | `422` (only 7 or 30 allowed) | |
+| 7.6 | As farmer, open `/api/v1/map/summary?days=7` | Small numbers shown as "<5"; all other counts are multiples of 5 | |
+| 7.7 | Approve the same draft from two reviewer tabs | One succeeds, the other says already decided (`409`) | |
+| 7.8 | Type `<script>alert(1)</script>` as a voice question | Shown as plain text; no pop-up | |
+
+### 4.8 Phone and accessibility checks
+| # | Steps | Expected | Result |
+|---|---|---|---|
+| 8.1 | Use the phone on mobile data, not Wi-Fi | Everything above still works | |
+| 8.2 | Phone settings → bigger text size | Layout still readable; buttons not cut off | |
+| 8.3 | **আরও** → text size / reduced motion settings | They apply at once and are kept after reload | |
+| 8.4 | Android TalkBack on, move through the farmer home | Buttons are read with sensible Bangla names | |
+
+### 4.9 Clean up (optional, at the end)
+As demo admin, run the `DELETE` code from 4.5. This clears simulated scans, demo alerts and demo
+alert notifications. Consents, feedback and voice conversations stay.
+
+### 4.10 Report back to Apon
+- The filled tables above (or a photo of them).
+- Each failure with a screenshot, the time, and the role used.
+- The fluency table for `docs/AGENT.md`.
 
 ---
 
@@ -173,8 +272,8 @@ Deployed: Render `85587d7` (PR #67) live 14:19; Vercel serves the new bundle.
 | Voice agent on this deploy | ✅ example question → follow-up over the live stream (SSE) |
 | Refusals | ✅ farmer → admin simulations 404; anonymous → admin 404, map 401; `days=3` 422 |
 | Map rounding | ✅ every count a multiple of 5 (0, 10, ...) |
-| Read-aloud switch | ⚠️ hidden on this desktop Chrome (no Bangla voice), as designed; test it on your phone (4.B step 5) |
-| Phone push | ⚠️ not testable until VAPID keys are set (section 3) |
+| Read-aloud switch | ⚠️ hidden on this desktop Chrome (no Bangla voice), as designed; test it on your phone (test 3.12) |
+| Phone push | ⚠️ VAPID keys + subject set on Render (14 Dec, 14:40); server reports push enabled and the *Phone notifications* switch shows. Real delivery to a device not yet confirmed: Raisa's test 5.12 |
 
 Found and fixed locally (needs one more push): the English notice said "1 new alerts"; it now reads
 "New alerts for your division: 1". Bangla was already correct.
