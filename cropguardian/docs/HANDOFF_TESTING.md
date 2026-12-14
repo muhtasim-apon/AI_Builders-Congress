@@ -273,7 +273,7 @@ Deployed: Render `85587d7` (PR #67) live 14:19; Vercel serves the new bundle.
 | Refusals | ✅ farmer → admin simulations 404; anonymous → admin 404, map 401; `days=3` 422 |
 | Map rounding | ✅ every count a multiple of 5 (0, 10, ...) |
 | Read-aloud switch | ⚠️ hidden on this desktop Chrome (no Bangla voice), as designed; test it on your phone (test 3.12) |
-| Phone push | ⚠️ not testable until VAPID keys are set (section 3) |
+| Phone push | ⚠️ VAPID keys + subject set on Render (14 Dec, 14:40); server reports push enabled and the *Phone notifications* switch shows. Real delivery to a device not yet confirmed: Raisa's test 5.12 |
 
 Found and fixed locally (needs one more push): the English notice said "1 new alerts"; it now reads
 "New alerts for your division: 1". Bangla was already correct.
