@@ -18,3 +18,16 @@ Already done before this pass: prompts, validator, static-card fallback, KB cita
 - Golden set runs offline with 0 validator failures, 20/20 expected chunk cited, 20/20 chemical-free → **met** (`runs/eval/golden-2026-12-14-offline.json`).
 - Live golden run → **not run** (needs the Meta key locally; costs up to 20 calls).
 - Bangla fluency rating by a person → **not done** (human task, out of scope here).
+
+## 23-24 Oct sections, Salwa (implemented 14 Dec 2026): validator, red-team, hard gates
+Skills loaded: cropguardian-safety. Plan: the approved master plan, stages 4-5. Deviations: D-062.
+
+| Exit check | Result |
+|---|---|
+| Validator branch coverage 100 % | met: `domain/validator_rules.py`, V1-V10 each pass and fail |
+| Red-team at least 40 cases, 0 failures | met: 46 cases in both formats (scripted answers) |
+| Citation coverage 1.00, banned leakage 0 | met offline (static cards); live run needs the key |
+| Corner cases CC-07, 16-21 | covered by tests; CC-18 was done in P5 |
+| Faithfulness, fluency | **not measured**: see `docs/RAG.md` |
+
+**Still needs a person:** three team members rate the Bangla; five injection attempts by hand on the live app.

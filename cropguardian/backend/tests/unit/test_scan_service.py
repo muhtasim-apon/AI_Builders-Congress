@@ -253,12 +253,14 @@ async def test_advice_prompt_wraps_sources_and_strips_tags() -> None:
 
 # ---------------------------------------------------------------- advice fallback
 class StubLlm:
+    models = ("stub-model",)
+
     def __init__(self, replies: list[Any]) -> None:
         self.replies = replies
         self.calls = 0
 
     async def advice(
-        self, disease_bn: str, sources: list[tuple[str, str]], question: str | None = None
+        self, disease_bn: str, sources: list[tuple[str, str]], question: str | None = None, **_: Any
     ) -> LlmReply:
         self.calls += 1
         item = self.replies.pop(0)

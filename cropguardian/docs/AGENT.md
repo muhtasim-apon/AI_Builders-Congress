@@ -63,3 +63,6 @@ The offline run checks the pipeline and the static cards, not the model's qualit
 - Never chemicals or doses; the farmer is sent to the Upazila agriculture office instead.
 - Health emergencies, chemical questions, "whole field" reports and requests for a person are
   handed over by rule, without asking the model.
+
+## Advice checks and cache (D-062)
+See `docs/RAG.md`: answer formats `v1`/`v3`, the retry that names failed rules, the 24 h cache, and what was measured.

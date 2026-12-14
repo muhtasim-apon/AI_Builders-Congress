@@ -11,6 +11,7 @@ Nothing in this repository has been committed or pushed by the assistant (owner'
 | P2 Design system, shells, landing | Sara + Raisa (solo build) | **IN PROGRESS** — Block 1 of 4 DONE 2026-10-21 (primitives, tooling, gate scaffolding, 3 defects fixed); Blocks 2-3 (shells, landing, 3D) not started; target gate Fri 23 Oct (D-024) | `make gate PHASE=2` → FAIL only on not-yet-built items (see Phase 2 section) |
 | P3 ML data (17 Oct part) | Taeen | day-1 scope DONE | gate not run |
 | P5 KB and retrieval | Salwa (done by Claude for Apon, 14 Dec) | 17-22 Oct scope built; **gate not PASS yet** | every P5 step passes; `make gate PHASE=5` stops at step 1 because no Phase 0 report is stored on this laptop |
+| P6 Advisory, validator, red-team | Raisa + Salwa rows (done by Claude for Apon, 14 Dec) | built; **gate not PASS yet** | every P6 step passes; `make gate PHASE=6` stops at step 1 because Phase 5 (and so Phase 0) has no stored PASS on this laptop |
 | P4, P6–P12 | — | not started | — |
 
 ## Daily log
@@ -143,3 +144,13 @@ NOT done: ZAP (disk full; Docker Desktop stopped), chaos drill (3-replica stack)
   Recall@8 recorded: 1.00 with the disease known, 0.74 hybrid / 0.64 legacy without. Live app stays on legacy.
   Needs a person: compare a citation page with the BRRI PDF, find the full official banned list, check the English cards,
   independent `/security-review`, Phase 0 gate then `make gate PHASE=5`.
+- gate phase 6: FAIL (step 1 environment) at 2026-12-14T11:02:35.769103+00:00
+
+## 14 Dec 2026 - Salwa P6: validator V1-V10, red-team, cache, hard gates (D-062)
+- 23-24 Oct Salwa (done by Claude): **BUILT, gate not PASS.** Full `--keep-going` run: 19 of 21 steps passed, including the
+  full backend suite. Failures: no stored Phase 5 PASS, and two new frontend tests with a wrong i18n setup, since fixed
+  (frontend lint, types and all unit tests re-run and passing).
+  Red-team 46 cases, 0 failures (scripted answers). Validator 100 % branch. Live app stays on `ADVICE_FORMAT=v1`.
+  Live check of PR #73 on Vercel passed: cited card on a new simulated scan, non-rice photo refused, admin KB hidden.
+  Needs a person: live eval with the key (faithfulness), Bangla fluency rating, five injection attempts by hand,
+  independent `/security-review`, Phase 0 gate.

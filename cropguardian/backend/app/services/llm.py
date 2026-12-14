@@ -42,6 +42,8 @@ PROMPT_DIR = Path(__file__).resolve().parent.parent / "ai" / "prompts"
 VISION_PROMPT_VERSION = "vision_v2"  # v2 adds BRRI visual signs per label (D-041)
 ADVICE_PROMPT_VERSION = "advice_v1"
 ADVICE_QUESTION_PROMPT_VERSION = "advice_v2"  # the voice agent adds the farmer's question (D-044)
+ADVICE_V3_PROMPT_VERSION = "advice_v3"  # per-step citations + English (D-062)
+JUDGE_PROMPT_VERSION = "judge_v1"
 INTENT_PROMPT_VERSION = "intent_v1"
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 log = get_logger("cg.llm")
@@ -338,10 +340,21 @@ class LlamaService:
         ]
         return await self._complete(messages, max_tokens=1_000, kind="vision")
 
+    def advice_version(self, question: str | None) -> str:
+        if self.settings.advice_format == "v3":
+            return ADVICE_V3_PROMPT_VERSION
+        return ADVICE_QUESTION_PROMPT_VERSION if question else ADVICE_PROMPT_VERSION
+
     async def advice(
-        self, disease_bn: str, sources: list[tuple[str, str]], question: str | None = None
+        self,
+        disease_bn: str,
+        sources: list[tuple[str, str]],
+        question: str | None = None,
+        *,
+        rejected: str = "",
     ) -> LlmReply:
-        """Grounded advice. With `question` (the voice agent; already scrubbed of personal data)
+        """`rejected` is the validator's fixed wording for why the last answer was refused.
+        Grounded advice. With `question` (the voice agent; already scrubbed of personal data)
         the advice_v2 prompt lets the farmer's own words order the steps; it stays data."""
         passages = "\n".join(
             f'<source id="{cid}">{_strip_tags(text)}</source>' for cid, text in sources
@@ -350,12 +363,27 @@ class LlamaService:
             f"<farmer_question>{_strip_tags(question)}</farmer_question>\n\n" if question else ""
         )
         user = f"রোগ: {_strip_tags(disease_bn)}\n\n{asked}{passages}\n\nএখন শুধু JSON অবজেক্টটি লিখুন।"
-        version = ADVICE_QUESTION_PROMPT_VERSION if question else ADVICE_PROMPT_VERSION
+        if rejected:
+            user += f"\nYour last answer was refused: {rejected}. Correct this."
+        version = self.advice_version(question)
         messages = [
             {"role": "system", "content": prompt(version)},
             {"role": "user", "content": user},
         ]
-        return await self._complete(messages, max_tokens=2_000, kind="advice")
+        # the v3 answer also carries English text and per-step ids
+        limit = 3_000 if version == ADVICE_V3_PROMPT_VERSION else 2_000
+        return await self._complete(messages, max_tokens=limit, kind="advice")
+
+    async def judge(self, advice_text: str, sources: list[tuple[str, str]]) -> LlmReply:
+        """Faithfulness judge for the golden eval only (never used for a farmer's request)."""
+        passages = "\n".join(
+            f'<source id="{cid}">{_strip_tags(text)}</source>' for cid, text in sources
+        )
+        messages = [
+            {"role": "system", "content": prompt(JUDGE_PROMPT_VERSION)},
+            {"role": "user", "content": f"<advice>{_strip_tags(advice_text)}</advice>\n{passages}"},
+        ]
+        return await self._complete(messages, max_tokens=800, kind="judge")
 
     async def intent(
         self,

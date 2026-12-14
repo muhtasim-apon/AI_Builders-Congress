@@ -59,14 +59,15 @@ def disease_card(
         cites.append(chunk.id)
         if len(steps) >= MAX_STEPS:
             break
+    quoted = bool(steps)
     if not steps:
         steps = [OFFICE_STEP]
         cites = [chunks[0].id] if chunks else []
     summary = (
-        f"{'ছবিটি দেখে' if from_photo else 'আপনার বর্ণনা থেকে'} মনে হচ্ছে এটি "
-        f"{name_bn} হতে পারে। "
-        "নিচের ধাপগুলো ব্রি-এর ফ্যাক্ট শীট থেকে হুবহু নেয়া।"
+        f"{'ছবিটি দেখে' if from_photo else 'আপনার বর্ণনা থেকে'} মনে হচ্ছে এটি " f"{name_bn} হতে পারে।"
     )
+    if quoted:  # the "contact the office" step is ours, so never claim BRRI wrote it
+        summary += " নিচের ধাপগুলো ব্রি-এর ফ্যাক্ট শীট থেকে হুবহু নেয়া।"
     return _card(summary, steps, cites, safety)
 
 

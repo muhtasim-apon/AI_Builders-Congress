@@ -39,12 +39,16 @@ from app.domain import (
     fallback_cards,
     kb_search,
     outbreak_rules,
+    validator_rules,
 )
 from app.rag.retriever import Retrieval, Retriever
 from app.services import events
+from app.services.advice_cache import AdviceCache, cache_key
 from app.services.kb_admin import tables_missing
 from app.services.llm import (
     ADVICE_PROMPT_VERSION,
+    ADVICE_QUESTION_PROMPT_VERSION,
+    ADVICE_V3_PROMPT_VERSION,
     VISION_PROMPT_VERSION,
     LlamaService,
     LlmUnavailableError,
@@ -222,6 +226,8 @@ class ScanService:
         self.kb = load_kb()
         self.weather: WeatherService | None = None  # set by the container (D-055)
         self.retriever: Retriever | None = None  # set when RETRIEVER=hybrid (D-060)
+        self.cache: AdviceCache | None = None  # set by the container when Redis exists (D-062)
+        self.advice_v3 = False  # ADVICE_FORMAT=v3 (D-062)
 
     # -- views ---------------------------------------------------------------------------------
     def _citation_view(self, chunk_id: str) -> dict[str, Any] | None:
@@ -352,21 +358,94 @@ class ScanService:
         retrieved = {h.chunk.id: h.chunk.text for h in hits}
         # the model sees the situating context first, then the verbatim passage (contextual RAG)
         sources = [(h.chunk.id, h.chunk.indexed) for h in hits]
-        for _attempt in range(2):  # first try + one retry
+        written = await self._written_advice(disease, question, sources, retrieved)
+        if written is not None:
+            return written, list(written["citations"]), "llm"
+        card = self._checked_card(disease, hits, retrieved, from_photo=from_photo)
+        return card, list(card["citations"]), "static_card"
+
+    def prompt_version(self, question: str | None = None) -> str:
+        """The advice prompt in use, stored with every model-written answer."""
+        if self.advice_v3:
+            return ADVICE_V3_PROMPT_VERSION
+        return ADVICE_QUESTION_PROMPT_VERSION if question else ADVICE_PROMPT_VERSION
+
+    def _accept(
+        self, data: Any, disease: str, retrieved: dict[str, str]
+    ) -> tuple[dict[str, Any] | None, list[str]]:
+        """(advice to show, []) or (None, failed rules). The safety line is never model-written."""
+        if self.advice_v3:
+            names = list(self.kb.diseases[disease].values())
+            errors = validator_rules.check(data, retrieved, names)
+            return (None, errors) if errors else (validator_rules.to_view(data, SAFETY_BN), [])
+        errors = advice_validator.validate(data, retrieved)
+        return (None, errors) if errors else ({**data, "safety_bn": SAFETY_BN}, [])
+
+    async def _written_advice(
+        self,
+        disease: str,
+        question: str | None,
+        sources: list[tuple[str, str]],
+        retrieved: dict[str, str],
+    ) -> dict[str, Any] | None:
+        """Cached or model-written advice that passed every rule; None = show the card."""
+        key = ""
+        if self.cache is not None and not question:
+            key = cache_key(disease, self.prompt_version(), self.llm.models, sources)
+            cached, _ = self._accept(await self.cache.get(key), disease, retrieved)
+            if cached is not None:
+                log.info("advice_cached", disease=disease)
+                return cached
+        rejected: dict[str, str] = {}
+        for _attempt in range(2):  # first try + one retry that says which rules failed
             try:
                 reply = await self.llm.advice(
-                    self.kb.diseases[disease]["bn"], sources, question=question
+                    self.kb.diseases[disease]["bn"], sources, question=question, **rejected
                 )
             except LlmUnavailableError:
-                break
-            errors = advice_validator.validate(reply.data, retrieved)
-            if not errors and reply.data is not None:
-                advice = dict(reply.data)
-                advice["safety_bn"] = SAFETY_BN  # fixed wording, never model-written
-                return advice, list(advice["citations"]), "llm"
+                return None
+            advice, errors = self._accept(reply.data, disease, retrieved)
+            if advice is not None and reply.data is not None:
+                if key and self.cache is not None:
+                    await self.cache.put(key, reply.data)
+                return advice
             log.info("advice_rejected", disease=disease, errors=errors)
+            await self._record_rejection(disease, errors)
+            rejected = {"rejected": validator_rules.feedback(errors)}
+        return None
+
+    async def _record_rejection(self, disease: str, errors: list[str]) -> None:
+        """`advice.rejected` audit event (spec 10.8, CC-17): rule codes only, never the text."""
+        if self.engine is None:  # offline evals have no database
+            return
+        try:
+            async with system_scope(self.engine) as db:
+                await events.record(
+                    db,
+                    action="advice.rejected",
+                    actor_role="system",
+                    object_type="disease",
+                    object_id=disease,
+                    after={"rules": errors, "prompt": self.prompt_version()},
+                )
+        except Exception as exc:  # losing the event must not lose the farmer's result
+            log.warning("advice_rejection_not_recorded", error=type(exc).__name__)
+
+    def _checked_card(
+        self,
+        disease: str,
+        hits: list[kb_search.Hit],
+        retrieved: dict[str, str],
+        *,
+        from_photo: bool,
+    ) -> dict[str, Any]:
+        """The verbatim card, checked like a model answer. A card copies passages, so a poisoned
+        passage would otherwise reach the farmer without any model being involved (LLM04)."""
         card = self.static_card(disease, hits, from_photo=from_photo)
-        return card, card["citations"], "static_card"
+        if not advice_validator.validate(card, retrieved):
+            return card
+        log.error("static_card_rejected", disease=disease)
+        return self.static_card(disease, hits[:0], from_photo=from_photo)  # "contact the office"
 
     async def _advice_for(self, result: decision.Decision) -> tuple[dict[str, Any], list[str], str]:
         if result.status == "diagnosed" and result.disease:
@@ -437,7 +516,7 @@ class ScanService:
             "src": advice_source,
             "model": model,
             "pv": (
-                f"{VISION_PROMPT_VERSION}+{ADVICE_PROMPT_VERSION}"
+                f"{VISION_PROMPT_VERSION}+{self.prompt_version()}"
                 if advice_source == "llm"
                 else VISION_PROMPT_VERSION
             ),

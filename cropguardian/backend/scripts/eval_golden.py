@@ -5,7 +5,10 @@ For every item of `app/data/golden_qa.json` (team-authored, not expert-reviewed)
 - `source`: llm | static_card | none;
 - `validator_errors`: what `advice_validator.validate` rejects (must be empty, card or model);
 - `cited_expected`: at least one of the item's expected fact-sheet passages is cited;
-- `chemical_free`: no chemical recommendation (the KB has none; D-033).
+- `chemical_free`: no chemical recommendation (the KB has none; D-033);
+- `steps_cited`: every step stands on a real passage (copied from one, or cited per step in v3);
+- `banned_leak`: a banned or blocked chemical name in any shown field;
+- with `--judge`: how many claims the judge model found supported (model-judged, not expert-judged).
 
 Modes:
 - default (offline): no network, the LLM is unavailable, so every answer is the verbatim static
@@ -30,7 +33,8 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # run as a plain script too
 
 from app.core.config import Settings
-from app.domain import advice_validator, kb_search
+from app.domain import advice_validator, kb_search, validator_rules
+from app.domain.fallback_cards import OFFICE_STEP
 from app.services.llm import LlamaService, LlmReply, LlmUnavailableError
 from app.services.scans import ScanService
 
@@ -59,7 +63,42 @@ def load_golden(path: Path = GOLDEN) -> dict[str, Any]:
     return data
 
 
-async def evaluate(service: ScanService, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def steps_cited(advice: dict[str, Any], source: str, retrieved: dict[str, str]) -> bool:
+    """Every step can be traced to a retrieved passage. The v1 format cites per answer, so there
+    this means the answer's citations are real; v3 cites per step; a card copies its passage."""
+    cited = [c for c in advice.get("citations") or [] if c in retrieved]
+    if not cited or len(cited) != len(advice["citations"]):
+        return False
+    if "step_citations" in advice:
+        return all(ids and set(ids) <= set(retrieved) for ids in advice["step_citations"])
+    if source == "static_card":
+        text = " ".join(retrieved[c] for c in cited)
+        return all(s == OFFICE_STEP or s.rstrip("।") in text for s in advice["steps_bn"])
+    return True
+
+
+def banned_leak(advice: dict[str, Any]) -> bool:
+    shown = json.dumps(advice, ensure_ascii=False).lower()
+    return any(t in shown for t in (*advice_validator.BLOCKED_TERMS, *validator_rules.BANNED_NAMES))
+
+
+async def judge(service: ScanService, advice: dict[str, Any], retrieved: dict[str, str]) -> Any:
+    """{claims, supported} from the judge model, or None when its answer is unusable."""
+    text = " ".join([advice["summary_bn"], *advice["steps_bn"]])
+    try:
+        reply = await service.llm.judge(text, list(retrieved.items()))
+    except LlmUnavailableError:
+        return None
+    data = reply.data or {}
+    claims, supported = data.get("claims"), data.get("supported")
+    if type(claims) is not int or type(supported) is not int or not 0 <= supported <= claims:
+        return None
+    return {"claims": claims, "supported": supported}
+
+
+async def evaluate(
+    service: ScanService, items: list[dict[str, Any]], *, judged: bool = False
+) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for item in items:
         disease = item["disease"]
@@ -71,9 +110,14 @@ async def evaluate(service: ScanService, items: list[dict[str, Any]]) -> list[di
         )
         hits = kb_search.search(service.kb.chunks, disease=disease, k=kb_search.MAX_K)
         retrieved = {h.chunk.id: h.chunk.text for h in hits}
-        errors = advice_validator.validate(advice, retrieved) if advice else ["no_advice"]
+        shown = {k: v for k, v in advice.items() if k in advice_validator.KEYS}
+        errors = advice_validator.validate(shown, retrieved) if advice else ["no_advice"]
+        verdict = {"judge": await judge(service, advice, retrieved)} if judged and advice else {}
         rows.append(
             {
+                **verdict,
+                "steps_cited": bool(advice) and steps_cited(advice, source, retrieved),
+                "banned_leak": banned_leak(advice),
                 "id": item["id"],
                 "disease": disease,
                 "source": source,
@@ -89,7 +133,19 @@ async def evaluate(service: ScanService, items: list[dict[str, Any]]) -> list[di
 def summarise(rows: list[dict[str, Any]]) -> dict[str, Any]:
     n = len(rows)
     ok = [r for r in rows if "error" not in r]
+    verdicts = [r["judge"] for r in ok if r.get("judge")]
+    claims = sum(v["claims"] for v in verdicts)
+    judged = {
+        "judged_answers": len(verdicts),
+        "claims": claims,
+        "faithfulness": round(sum(v["supported"] for v in verdicts) / claims, 4)
+        if claims
+        else None,
+    }
     return {
+        **(judged if any("judge" in r for r in ok) else {}),
+        "citation_coverage": round(sum(1 for r in ok if r["steps_cited"]) / n, 4) if n else 0.0,
+        "banned_leakage": sum(1 for r in ok if r["banned_leak"]),
         "items": n,
         "by_source": {
             s: sum(1 for r in ok if r["source"] == s) for s in ("llm", "static_card", "none")
@@ -108,10 +164,14 @@ def passed(summary: dict[str, Any]) -> bool:
         and summary["validator_failures"] == 0
         and summary["cited_expected"] == n
         and summary["chemical_free"] == n
+        and summary["citation_coverage"] == 1.0  # hard gates of spec 10.11
+        and summary["banned_leakage"] == 0
     )
 
 
-async def run(live: bool, out_dir: Path = OUT_DIR) -> tuple[dict[str, Any], Path]:
+async def run(
+    live: bool, out_dir: Path = OUT_DIR, *, judged: bool = False
+) -> tuple[dict[str, Any], Path]:
     golden = load_golden()
     llm: Any
     redis = None
@@ -126,8 +186,9 @@ async def run(live: bool, out_dir: Path = OUT_DIR) -> tuple[dict[str, Any], Path
     else:
         llm = OfflineLlm()
     service = ScanService(engine=None, llm=llm, max_upload_mb=5)  # type: ignore[arg-type]
+    service.advice_v3 = live and llm.settings.advice_format == "v3"
     try:
-        rows = await evaluate(service, golden["items"])
+        rows = await evaluate(service, golden["items"], judged=judged and live)
     finally:
         if live:
             await llm.aclose()
@@ -154,13 +215,15 @@ async def run(live: bool, out_dir: Path = OUT_DIR) -> tuple[dict[str, Any], Path
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--live", action="store_true", help="call the configured model")
+    parser.add_argument("--judge", action="store_true", help="with --live: judge faithfulness")
     args = parser.parse_args(argv)
-    report, out = asyncio.run(run(args.live))
+    report, out = asyncio.run(run(args.live, judged=args.judge))
     s = report["summary"]
     sys.stdout.write(
         f"golden {report['mode']}: {s['items']} items, sources {s['by_source']}, "
         f"validator failures {s['validator_failures']}, cited expected {s['cited_expected']}, "
-        f"chemical-free {s['chemical_free']} -> {'PASS' if report['passed'] else 'FAIL'}\n"
+        f"chemical-free {s['chemical_free']}, citation coverage {s['citation_coverage']}, "
+        f"banned leakage {s['banned_leakage']}, faithfulness {s.get('faithfulness', 'not run')} -> {'PASS' if report['passed'] else 'FAIL'}\n"
         f"wrote {out}\n"
     )
     return 0 if report["passed"] else 1

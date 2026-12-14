@@ -21,6 +21,10 @@ export interface Advice {
   chemical: null
   safety_bn: string
   citations: string[]
+  /** Only in answers of the advice_v3 format. English is written by the model, not checked. */
+  when_to_seek_help_bn?: string
+  summary_en?: string
+  steps_en?: string[]
 }
 
 export interface Scan {

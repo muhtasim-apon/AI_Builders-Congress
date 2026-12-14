@@ -14,6 +14,7 @@ from app.core.ratelimit import RateLimiter
 from app.core.redis import make_redis
 from app.core.sessions import SessionStore
 from app.rag.retriever import Retriever
+from app.services.advice_cache import AdviceCache
 from app.services.alert_notify import AlertNotifier
 from app.services.auth import AuthService
 from app.services.feedback import FeedbackService
@@ -79,6 +80,9 @@ def build_container(settings: Settings, engine: AsyncEngine) -> Container:
     llm = LlamaService(settings, redis)
     scans = ScanService(engine, llm, settings.max_upload_mb)
     scans.weather = WeatherService(settings, redis)
+    scans.advice_v3 = settings.advice_format == "v3"
+    if redis is not None:
+        scans.cache = AdviceCache(redis)
     if settings.retriever == "hybrid":
         scans.retriever = Retriever(
             engine, settings, min_cosine=float(defaults()["advice.rag_min_score"])

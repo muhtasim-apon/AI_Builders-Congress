@@ -464,6 +464,8 @@
       "aiNote": "An AI estimated this from the photo. The certainty is the model's own estimate, not verified.",
       "stepsTitle": "What to do now",
       "fromSource": "Steps copied word for word from the BRRI factsheet",
+      "englishTitle": "Read in English",
+      "englishNote": "The English is written by the AI and no one has checked it. The Bangla text is the original.",
       "fromLlm": "Written in plain language by the AI from the sources; every number checked against them",
       "sourcesTitle": "Sources",
       "page": "Page {{page}}",

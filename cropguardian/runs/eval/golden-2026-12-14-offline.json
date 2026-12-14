@@ -3,8 +3,10 @@
   "label": "TEAM-AUTHORED, NOT EXPERT-REVIEWED. Farmer-style Bangla questions written by the team from the BRRI rice disease fact sheets in kb_brri_rice.json. Expected sources are the fact-sheet passages a correct answer must cite. Used only to check that generated advice stays grounded; it measures nothing about field outcomes.",
   "mode": "offline",
   "model": "offline",
-  "run_at_utc": "2026-12-14T06:39:26+00:00",
+  "run_at_utc": "2026-12-14T11:02:35+00:00",
   "summary": {
+    "citation_coverage": 1.0,
+    "banned_leakage": 0,
     "items": 20,
     "by_source": {
       "llm": 0,
@@ -19,6 +21,8 @@
   "passed": true,
   "rows": [
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g01",
       "disease": "rice_blast",
       "source": "static_card",
@@ -28,6 +32,8 @@
       "steps": 5
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g02",
       "disease": "rice_blast",
       "source": "static_card",
@@ -37,6 +43,8 @@
       "steps": 5
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g03",
       "disease": "rice_blast",
       "source": "static_card",
@@ -46,6 +54,8 @@
       "steps": 5
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g04",
       "disease": "bacterial_leaf_blight",
       "source": "static_card",
@@ -55,6 +65,8 @@
       "steps": 5
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g05",
       "disease": "bacterial_leaf_blight",
       "source": "static_card",
@@ -64,6 +76,8 @@
       "steps": 5
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g06",
       "disease": "bacterial_leaf_blight",
       "source": "static_card",
@@ -73,6 +87,8 @@
       "steps": 5
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g07",
       "disease": "sheath_blight",
       "source": "static_card",
@@ -82,6 +98,8 @@
       "steps": 5
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g08",
       "disease": "sheath_blight",
       "source": "static_card",
@@ -91,6 +109,8 @@
       "steps": 5
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g09",
       "disease": "sheath_rot",
       "source": "static_card",
@@ -100,6 +120,8 @@
       "steps": 3
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g10",
       "disease": "sheath_rot",
       "source": "static_card",
@@ -109,6 +131,8 @@
       "steps": 3
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g11",
       "disease": "bakanae",
       "source": "static_card",
@@ -118,6 +142,8 @@
       "steps": 5
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g12",
       "disease": "bakanae",
       "source": "static_card",
@@ -127,6 +153,8 @@
       "steps": 5
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g13",
       "disease": "brown_spot",
       "source": "static_card",
@@ -136,6 +164,8 @@
       "steps": 5
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g14",
       "disease": "brown_spot",
       "source": "static_card",
@@ -145,6 +175,8 @@
       "steps": 5
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g15",
       "disease": "leaf_scald",
       "source": "static_card",
@@ -154,6 +186,8 @@
       "steps": 2
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g16",
       "disease": "leaf_scald",
       "source": "static_card",
@@ -163,6 +197,8 @@
       "steps": 2
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g17",
       "disease": "tungro",
       "source": "static_card",
@@ -172,6 +208,8 @@
       "steps": 3
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g18",
       "disease": "tungro",
       "source": "static_card",
@@ -181,6 +219,8 @@
       "steps": 3
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g19",
       "disease": "ufra",
       "source": "static_card",
@@ -190,6 +230,8 @@
       "steps": 5
     },
     {
+      "steps_cited": true,
+      "banned_leak": false,
       "id": "g20",
       "disease": "ufra",
       "source": "static_card",

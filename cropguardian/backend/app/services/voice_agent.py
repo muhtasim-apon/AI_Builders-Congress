@@ -769,7 +769,9 @@ class VoiceAgent:
             reply["advice"] = advice or None
             reply["advice_source"] = source
             if source == "llm":
-                prompt_version = f"{prompt_version or ''}+advice_v2".lstrip("+")
+                prompt_version = (
+                    f"{prompt_version or ''}+{self.scans.prompt_version(clean)}".lstrip("+")
+                )
         if decision.reason:
             key: str = decision.reason
             if key == "risk_words" and "health" in state.risks:
