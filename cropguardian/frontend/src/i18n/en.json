@@ -560,7 +560,7 @@
       "honestyTitle": "Honesty commitments",
       "notMeasured": "Not yet measured",
       "honesty": {
-        "h1": "We did not train the disease model; Meta's Llama 4 vision model is used. No accuracy figure has been measured yet.",
+        "h1": "We did not train the disease model; a hosted Meta AI model looks at the photo. No accuracy figure has been measured yet.",
         "h2": "When confidence is low the app says 'not sure' instead of guessing.",
         "h3": "Advice comes only from BRRI factsheets and every step shows its source. No agronomist has reviewed it yet.",
         "h4": "Until the official banned-pesticide list is sourced, no chemical name or dose is ever given.",
