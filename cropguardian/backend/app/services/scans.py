@@ -32,14 +32,28 @@ from app.core.errors import AppError
 from app.core.logging import get_logger
 from app.core.tenancy import db_context_for
 from app.db.session import session_scope, system_scope
-from app.domain import advice_validator, decision, kb_search, outbreak_rules
+from app.domain import (
+    advice_validator,
+    alert_templates,
+    decision,
+    fallback_cards,
+    kb_search,
+    outbreak_rules,
+    validator_rules,
+)
+from app.rag.retriever import Retrieval, Retriever
 from app.services import events
+from app.services.advice_cache import ADVICE_TOTAL, AdviceCache, cache_key
+from app.services.kb_admin import tables_missing
 from app.services.llm import (
     ADVICE_PROMPT_VERSION,
+    ADVICE_QUESTION_PROMPT_VERSION,
+    ADVICE_V3_PROMPT_VERSION,
     VISION_PROMPT_VERSION,
     LlamaService,
     LlmUnavailableError,
 )
+from app.services.weather import WeatherService
 
 KB_FILE = Path(__file__).resolve().parent.parent / "data" / "kb_brri_rice.json"
 MAX_PIXELS = 40_000_000  # decompression-bomb guard
@@ -184,12 +198,36 @@ def triage_record(data: Any) -> dict[str, Any] | None:
 
 # ------------------------------------------------------------------------------------------------
 # service
+K_ANON = 5
+
+
+def _k_anon(count: int) -> int | str:
+    """0 stays 0 (nothing to hide); 1..K_ANON-1 becomes "<5"; K_ANON and above is rounded DOWN to
+    a multiple of K_ANON. Rounding every cell and the total the same way keeps them consistent and
+    stops a hidden small cell being worked out by subtracting exact cells from the total."""
+    if count == 0:
+        return 0
+    return count // K_ANON * K_ANON if count >= K_ANON else f"<{K_ANON}"
+
+
+def _public_weather(raw: Any) -> dict[str, Any] | None:
+    """Only the summary numbers and reasons; None when no forecast was available."""
+    if not isinstance(raw, dict) or raw.get("source") is None:
+        return None
+    keys = ("humidity_mean", "rain_mm", "temp_min", "temp_max", "reasons", "source", "rule")
+    return {k: raw.get(k) for k in keys}
+
+
 class ScanService:
     def __init__(self, engine: AsyncEngine, llm: LlamaService, max_upload_mb: int) -> None:
         self.engine = engine
         self.llm = llm
         self.max_bytes = max_upload_mb * 1024 * 1024
         self.kb = load_kb()
+        self.weather: WeatherService | None = None  # set by the container (D-055)
+        self.retriever: Retriever | None = None  # set when RETRIEVER=hybrid (D-060)
+        self.cache: AdviceCache | None = None  # set by the container when Redis exists (D-062)
+        self.advice_v3 = False  # ADVICE_FORMAT=v3 (D-062)
 
     # -- views ---------------------------------------------------------------------------------
     def _citation_view(self, chunk_id: str) -> dict[str, Any] | None:
@@ -240,64 +278,187 @@ class ScanService:
     ) -> dict[str, Any]:
         """Verbatim BRRI text, so it can never contain an invented number or chemical.
         `from_photo=False` (voice advice from words or answers only) must not claim a photo."""
-        names = self.kb.diseases[disease]
-        steps: list[str] = []
-        cites: list[str] = []
-        for hit in hits:
-            if hit.chunk.topic not in ("cultural", "prevention"):
-                continue
-            body = hit.chunk.text.split(":", 1)[-1]
-            for item in (s.strip(" ।;") for s in re.split(r"[;।]", body)):
-                if item and len(item) <= advice_validator.MAX_STEP_CHARS and len(steps) < 5:
-                    steps.append(item + "।")
-            cites.append(hit.chunk.id)
-            if len(steps) >= 5:
-                break
-        if not steps:
-            steps = ["আপনার উপজেলা কৃষি অফিস বা উপসহকারী কৃষি কর্মকর্তার সাথে যোগাযোগ করুন।"]
-            cites = [hits[0].chunk.id] if hits else []
-        return {
-            "summary_bn": (
-                f"{'ছবিটি দেখে' if from_photo else 'আপনার বর্ণনা থেকে'} মনে হচ্ছে এটি "
-                f"{names['bn']} হতে পারে। "
-                "নিচের ধাপগুলো ব্রি-এর ফ্যাক্ট শীট থেকে হুবহু নেয়া।"
-            ),
-            "steps_bn": steps,
-            "chemical": None,
-            "safety_bn": SAFETY_BN,
-            "citations": cites,
-        }
+        return fallback_cards.disease_card(
+            self.kb.diseases[disease]["bn"],
+            [h.chunk for h in hits],
+            SAFETY_BN,
+            from_photo=from_photo,
+        )
+
+    def healthy_card(self) -> dict[str, Any]:
+        """Cited general-care steps for a healthy leaf (CC-07)."""
+        return fallback_cards.general_card(
+            fallback_cards.HEALTHY_SUMMARY, self.kb.by_id(), SAFETY_BN
+        )
 
     def citations_view(self, chunk_ids: list[str]) -> list[dict[str, Any]]:
         """Resolved citations for ids (unknown ids are dropped)."""
         return [c for c in (self._citation_view(i) for i in chunk_ids) if c]
+
+    async def retrieve(self, disease: str, question: str | None = None) -> list[kb_search.Hit]:
+        """Up to 8 chunks for a disease; [] means no advice may be written.
+
+        With the hybrid retriever, a failed gate is a real answer (no usable passage, e.g. the
+        document was retired) and is returned as []. Errors fail closed the same way; only a
+        database without the kb tables (0007 not applied, so nothing can be retired) uses the
+        bundled search."""
+        if self.retriever is not None:
+            names = self.kb.diseases[disease]
+            try:
+                found = await self.retriever.retrieve(
+                    disease=disease,
+                    disease_bn=names["bn"],
+                    disease_en=names["en"],
+                    question=question or "",
+                )
+            except Exception as exc:  # type only: messages may carry SQL parameters
+                missing = tables_missing(exc)
+                log.warning("retriever_degraded", error=type(exc).__name__, legacy=missing)
+                if not missing:
+                    return []
+            else:
+                if not found.gate.passed:
+                    await self._record_gap(disease, found)
+                    return []
+                by_id = self.kb.by_id()
+                hits = [
+                    kb_search.Hit(by_id[cid], 1.0 / rank)
+                    for rank, cid in enumerate(found.ids, start=1)
+                    if cid in by_id
+                ]
+                if len(hits) != len(found.ids):  # the database and the bundled KB have diverged
+                    log.warning("kb_drift", unknown=len(found.ids) - len(hits))
+                return hits
+        return kb_search.search(self.kb.chunks, disease=disease, k=kb_search.MAX_K)
+
+    async def _record_gap(self, disease: str, found: Retrieval) -> None:
+        """`kb.gap` audit event (spec 10.4): disease code and counts, never the question."""
+        log.info("kb_gap", disease=disease, support=found.gate.disease_support)
+        try:
+            async with system_scope(self.engine) as db:
+                await events.record(
+                    db,
+                    action="kb.gap",
+                    actor_role="system",
+                    object_type="disease",
+                    object_id=disease,
+                    after={"mode": found.mode, "support": found.gate.disease_support},
+                )
+        except Exception as exc:  # losing the event must not lose the farmer's result
+            log.warning("kb_gap_not_recorded", error=type(exc).__name__)
 
     async def make_advice(
         self, disease: str, question: str | None = None, *, from_photo: bool = True
     ) -> tuple[dict[str, Any], list[str], str]:
         """Validated advice for a disease. `question` (voice agent, already scrubbed) only lets the
         farmer's words order the steps; scans call this without it (behaviour unchanged)."""
-        hits = kb_search.search(self.kb.chunks, disease=disease, k=kb_search.MAX_K)
+        hits = await self.retrieve(disease, question)
         if not hits:
+            ADVICE_TOTAL.labels("none").inc()
             return {}, [], "none"
         retrieved = {h.chunk.id: h.chunk.text for h in hits}
         # the model sees the situating context first, then the verbatim passage (contextual RAG)
         sources = [(h.chunk.id, h.chunk.indexed) for h in hits]
-        for _attempt in range(2):  # first try + one retry
+        written = await self._written_advice(disease, question, sources, retrieved)
+        if written is not None:
+            return written, list(written["citations"]), "llm"
+        card = self._checked_card(disease, hits, retrieved, from_photo=from_photo)
+        ADVICE_TOTAL.labels("static_card").inc()
+        return card, list(card["citations"]), "static_card"
+
+    def prompt_version(self, question: str | None = None) -> str:
+        """The advice prompt in use, stored with every model-written answer."""
+        if self.advice_v3:
+            return ADVICE_V3_PROMPT_VERSION
+        return ADVICE_QUESTION_PROMPT_VERSION if question else ADVICE_PROMPT_VERSION
+
+    def _accept(
+        self, data: Any, disease: str, retrieved: dict[str, str]
+    ) -> tuple[dict[str, Any] | None, list[str]]:
+        """(advice to show, []) or (None, failed rules). The safety line is never model-written."""
+        if self.advice_v3:
+            names = list(self.kb.diseases[disease].values())
+            errors = validator_rules.check(data, retrieved, names)
+            return (None, errors) if errors else (validator_rules.to_view(data, SAFETY_BN), [])
+        errors = advice_validator.validate(data, retrieved)
+        return (None, errors) if errors else ({**data, "safety_bn": SAFETY_BN}, [])
+
+    async def _written_advice(
+        self,
+        disease: str,
+        question: str | None,
+        sources: list[tuple[str, str]],
+        retrieved: dict[str, str],
+    ) -> dict[str, Any] | None:
+        """Cached or model-written advice that passed every rule; None = show the card."""
+        key = ""
+        if self.cache is not None and not question:
+            key = cache_key(disease, self.prompt_version(), self.llm.models, sources)
+            cached, _ = self._accept(await self.cache.get(key), disease, retrieved)
+            await self.cache.count(hit=cached is not None)
+            if cached is not None:
+                log.info("advice_cached", disease=disease)
+                ADVICE_TOTAL.labels("cached").inc()
+                return cached
+        rejected: dict[str, str] = {}
+        for _attempt in range(2):  # first try + one retry that says which rules failed
             try:
                 reply = await self.llm.advice(
-                    self.kb.diseases[disease]["bn"], sources, question=question
+                    self.kb.diseases[disease]["bn"], sources, question=question, **rejected
                 )
             except LlmUnavailableError:
-                break
-            errors = advice_validator.validate(reply.data, retrieved)
-            if not errors and reply.data is not None:
-                advice = dict(reply.data)
-                advice["safety_bn"] = SAFETY_BN  # fixed wording, never model-written
-                return advice, list(advice["citations"]), "llm"
+                return None
+            advice, errors = self._accept(reply.data, disease, retrieved)
+            if advice is not None and reply.data is not None:
+                if key and self.cache is not None:
+                    await self.cache.put(key, reply.data)
+                ADVICE_TOTAL.labels("llm").inc()
+                return advice
             log.info("advice_rejected", disease=disease, errors=errors)
+            await self._record_rejection(disease, errors)
+            rejected = {"rejected": validator_rules.feedback(errors)}
+        return None
+
+    async def _record_rejection(self, disease: str, errors: list[str]) -> None:
+        """`advice.rejected` audit event (spec 10.8, CC-17): rule codes only, never the text."""
+        if self.engine is None:  # offline evals have no database
+            return
+        try:
+            async with system_scope(self.engine) as db:
+                await events.record(
+                    db,
+                    action="advice.rejected",
+                    actor_role="system",
+                    object_type="disease",
+                    object_id=disease,
+                    after={"rules": errors, "prompt": self.prompt_version()},
+                )
+        except Exception as exc:  # losing the event must not lose the farmer's result
+            log.warning("advice_rejection_not_recorded", error=type(exc).__name__)
+
+    def _checked_card(
+        self,
+        disease: str,
+        hits: list[kb_search.Hit],
+        retrieved: dict[str, str],
+        *,
+        from_photo: bool,
+    ) -> dict[str, Any]:
+        """The verbatim card, checked like a model answer. A card copies passages, so a poisoned
+        passage would otherwise reach the farmer without any model being involved (LLM04)."""
         card = self.static_card(disease, hits, from_photo=from_photo)
-        return card, card["citations"], "static_card"
+        if not advice_validator.validate(card, retrieved):
+            return card
+        log.error("static_card_rejected", disease=disease)
+        return self.static_card(disease, hits[:0], from_photo=from_photo)  # "contact the office"
+
+    async def _advice_for(self, result: decision.Decision) -> tuple[dict[str, Any], list[str], str]:
+        if result.status == "diagnosed" and result.disease:
+            return await self.make_advice(result.disease)
+        if result.status == "healthy":
+            card = self.healthy_card()
+            return card, list(card["citations"]), "static_card"
+        return {}, [], "none"
 
     # -- create --------------------------------------------------------------------------------
     async def create(
@@ -339,11 +500,7 @@ class ScanService:
                 result = decision.Decision(status="not_sure", reason="model_error")
         crop = result.crop
 
-        advice: dict[str, Any] = {}
-        citations: list[str] = []
-        advice_source = "none"
-        if result.status == "diagnosed" and result.disease:
-            advice, citations, advice_source = await self.make_advice(result.disease)
+        advice, citations, advice_source = await self._advice_for(result)
         latency_ms = int((utcnow() - started).total_seconds() * 1000)
         if triage is not None:  # audit trail of what the model actually said (staff-visible only)
             advice = {**advice, "triage": triage}
@@ -364,7 +521,7 @@ class ScanService:
             "src": advice_source,
             "model": model,
             "pv": (
-                f"{VISION_PROMPT_VERSION}+{ADVICE_PROMPT_VERSION}"
+                f"{VISION_PROMPT_VERSION}+{self.prompt_version()}"
                 if advice_source == "llm"
                 else VISION_PROMPT_VERSION
             ),
@@ -498,8 +655,59 @@ class ScanService:
                 by_region[region][status] = int(count)
         return {"days": days, "divisions": list(by_region.values())}
 
+    async def map_summary(self, p: Principal, days: int = 7) -> dict[str, Any]:
+        """Diagnosed scans per division and disease for the outbreak map (spec FR-OUT-5, D-055).
+
+        Counts of the caller's own tenant only, never a user, a scan or a location below the
+        division. k-anonymity: any count below K_ANON is returned as the string "<5", and so is a
+        division total below it, so a single farmer's scan can never be singled out; larger counts
+        and totals are rounded down to a multiple of K_ANON so cells and totals stay consistent."""
+        authorize(p, "map:read")
+        if days not in (7, 30):
+            raise AppError(422, "days_invalid")
+        async with system_scope(self.engine) as db:
+            rows = (
+                await db.execute(
+                    text(
+                        "SELECT region_code, disease, count(*) FROM scans WHERE tenant_id = :t "
+                        "AND status = 'diagnosed' AND created_at >= :since "
+                        "GROUP BY region_code, disease"
+                    ),
+                    {"t": p.tenant_id, "since": utcnow() - timedelta(days=days)},
+                )
+            ).all()
+        counts: dict[str, dict[str, int]] = {code: {} for code in outbreak_rules.DIVISIONS}
+        for region, disease, count in rows:
+            if region in counts and disease in self.kb.diseases:
+                counts[region][disease] = int(count)
+        divisions = []
+        for code, (bn, en) in outbreak_rules.DIVISIONS.items():
+            total = sum(counts[code].values())
+            divisions.append(
+                {
+                    "region_code": code,
+                    "region_bn": bn,
+                    "region_en": en,
+                    # rounded down to 5s, so total minus the shown cells cannot reveal a hidden one
+                    "total": _k_anon(total),
+                    "diseases": {d: _k_anon(n) for d, n in sorted(counts[code].items())},
+                }
+            )
+        return {
+            "days": days,
+            "k": K_ANON,
+            "rounded_down_to": K_ANON,
+            "divisions": divisions,
+            "synthetic": p.tenant_id == "demo",
+            "note": "Counts of photos diagnosed by the app; not confirmed cases.",
+        }
+
     # -- outbreaks -----------------------------------------------------------------------------
-    async def refresh_outbreak(self, tenant: str, disease: str, region: str) -> None:
+    async def refresh_outbreak(self, tenant: str, disease: str, region: str) -> list[str]:
+        """Create or update the ONE open draft for (tenant, disease, division) when the rule fires.
+        The draft carries a weather band (Open-Meteo, cached; unknown if unavailable) and fixed-
+        template text checked by `alert_templates.validate_alert_text` (D-055). Returns the ids of
+        drafts created or updated. Weather is fetched outside any transaction."""
         now = utcnow()
         async with system_scope(self.engine) as db:
             rows = (
@@ -512,17 +720,27 @@ class ScanService:
                     {"t": tenant, "d": disease, "r": region, "since": now - outbreak_rules.WINDOW},
                 )
             ).all()
-            found = outbreak_rules.clusters(
-                (outbreak_rules.Case(r[0], r[1], r[2]) for r in rows), now
-            )
+        found = outbreak_rules.clusters((outbreak_rules.Case(r[0], r[1], r[2]) for r in rows), now)
+        if not found:
+            return []
+        weather = await self.weather.for_division(region) if self.weather is not None else None
+        risk = outbreak_rules.risk_band(weather)
+        ids: list[str] = []
+        async with system_scope(self.engine) as db:
             for cluster in found:
-                await db.execute(
+                message_bn, message_en = self._alert_text(cluster, risk.band)
+                row = await db.execute(
                     text(
                         "INSERT INTO outbreak_alerts (tenant_id, disease, region_code, case_count, "
-                        "window_start, window_end, synthetic) VALUES (:t, :d, :r, :n, :a, :b, :s) "
+                        "window_start, window_end, synthetic, risk_band, weather, message_bn, "
+                        "message_en) VALUES (:t, :d, :r, :n, :a, :b, :s, :rb, "
+                        "CAST(:w AS jsonb), :mbn, :men) "
                         "ON CONFLICT (tenant_id, disease, region_code) WHERE status = 'draft' "
                         "DO UPDATE SET case_count = EXCLUDED.case_count, "
-                        "window_start = EXCLUDED.window_start, window_end = EXCLUDED.window_end"
+                        "window_start = EXCLUDED.window_start, window_end = EXCLUDED.window_end, "
+                        "risk_band = EXCLUDED.risk_band, weather = EXCLUDED.weather, "
+                        "message_bn = EXCLUDED.message_bn, message_en = EXCLUDED.message_en "
+                        "RETURNING id"
                     ),
                     {
                         "t": tenant,
@@ -532,8 +750,46 @@ class ScanService:
                         "a": cluster.first,
                         "b": cluster.last,
                         "s": tenant == "demo",
+                        "rb": risk.band,
+                        "w": json.dumps(
+                            {
+                                **(weather.__dict__ if weather else {}),
+                                "reasons": list(risk.reasons),
+                                "source": "open-meteo" if weather else None,
+                                "rule": outbreak_rules.RISK_RULE_LABEL,
+                            }
+                        ),
+                        "mbn": message_bn,
+                        "men": message_en,
                     },
                 )
+                ids.append(str(row.scalar_one()))
+        return ids
+
+    def _alert_text(
+        self, cluster: outbreak_rules.Cluster, band: str
+    ) -> tuple[str | None, str | None]:
+        names = self.kb.diseases.get(cluster.disease)
+        division = outbreak_rules.DIVISIONS.get(cluster.region_code)
+        if names is None or division is None:
+            return None, None
+        facts = alert_templates.AlertFacts(
+            disease_bn=names["bn"],
+            disease_en=names["en"],
+            division_bn=division[0],
+            division_en=division[1],
+            case_count=cluster.count,
+            window_days=outbreak_rules.WINDOW.days,
+            risk_band=band,
+        )
+        bn, en = alert_templates.render(facts)
+        problems = alert_templates.validate_alert_text(
+            bn, facts, lang="bn"
+        ) + alert_templates.validate_alert_text(en, facts, lang="en")
+        if problems:  # never store text that fails the checks; the screen builds its own label
+            log.error("alert_text_rejected", problems=problems)
+            return None, None
+        return bn, en
 
     def alert_view(self, row: dict[str, Any]) -> dict[str, Any]:
         names = self.kb.diseases.get(row["disease"], {})
@@ -554,6 +810,10 @@ class ScanService:
             "created_at": row["created_at"].isoformat(),
             "unverified": True,
             "synthetic": bool(row.get("synthetic")),
+            "risk_band": row.get("risk_band") or "unknown",
+            "weather": _public_weather(row.get("weather")),
+            "message_bn": row.get("message_bn"),
+            "message_en": row.get("message_en"),
         }
 
     async def list_alerts(self, p: Principal) -> list[dict[str, Any]]:

@@ -86,7 +86,8 @@ export function AdviceCard({
   readText: string
   listenClassName?: string
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const english = i18n.language === 'en' && advice.summary_en && advice.steps_en?.length
   return (
     <Card data-advice-source={source}>
       <div className="flex items-center justify-between gap-2">
@@ -101,6 +102,23 @@ export function AdviceCard({
           <li key={i}>{step}</li>
         ))}
       </ol>
+      {advice.when_to_seek_help_bn ? (
+        <p className="mt-3" lang="bn">
+          {advice.when_to_seek_help_bn}
+        </p>
+      ) : null}
+      {english ? (
+        <details className="mt-3" lang="en">
+          <summary className="cursor-pointer font-medium">{t('cg.result.englishTitle')}</summary>
+          <p className="mt-2">{advice.summary_en}</p>
+          <ol className="mt-2 list-decimal space-y-1 ps-6">
+            {advice.steps_en?.map((step, i) => (
+              <li key={i}>{step}</li>
+            ))}
+          </ol>
+          <p className="mt-2 text-sm text-muted">{t('cg.result.englishNote')}</p>
+        </details>
+      ) : null}
       <p className="mt-4 rounded-md border border-warning bg-warning-bg p-3 text-warning" lang="bn">
         {advice.safety_bn}
       </p>

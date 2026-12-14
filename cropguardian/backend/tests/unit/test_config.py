@@ -1,3 +1,4 @@
+import base64
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -220,3 +221,59 @@ def test_fake_speech_to_text_is_allowed_for_local_development():
 def test_voice_settings_out_of_range_are_refused(over):
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **over)
+
+
+# --- P6 / P8 settings (D-054, D-055) ---------------------------------------------------------------
+_PUB = (
+    base64.urlsafe_b64encode(b"\x04" + b"\x01" * 64).decode().rstrip("=")
+)  # format only, not a key
+_PRIV = base64.urlsafe_b64encode(b"\x02" * 32).decode().rstrip("=")
+VAPID = {"vapid_public_key": _PUB, "vapid_private_key": _PRIV, "vapid_subject": "mailto:a@b.org"}
+
+
+@pytest.mark.parametrize("missing", sorted(VAPID))
+def test_half_configured_web_push_is_refused_in_production(missing):
+    with pytest.raises(ConfigError, match="VAPID") as exc:
+        make(**{**VAPID, missing: ""})
+    assert _PRIV not in str(exc.value)
+
+
+@pytest.mark.parametrize("subject", ["a@b.org", "http://example.org", "javascript:x"])
+def test_vapid_subject_must_be_mailto_or_https(subject):
+    with pytest.raises(ConfigError, match="VAPID_SUBJECT"):
+        make(**{**VAPID, "vapid_subject": subject})
+
+
+def test_full_web_push_or_none_is_accepted():
+    assert make(**VAPID).vapid_public_key == _PUB
+    assert make(**{**VAPID, "vapid_subject": "https://example.org"}).vapid_subject
+    assert make().vapid_public_key == ""
+
+
+def test_fallback_model_must_differ_from_the_primary():
+    s = make()
+    with pytest.raises(ConfigError, match="LLM_FALLBACK_MODEL"):
+        make(llm_fallback_model=s.llm_model)
+    assert make(llm_fallback_model="another-model").llm_fallback_model == "another-model"
+
+
+@pytest.mark.parametrize("price", [-0.01, 1.5])
+def test_llm_prices_out_of_range_are_rejected(price):
+    with pytest.raises(ValidationError):
+        make(llm_cost_per_1k_input_usd=price)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("vapid_public_key", "xyz123"),
+        ("vapid_public_key", _PRIV),  # a private key pasted into the public slot
+        ("vapid_private_key", _PUB),  # and the other way round
+        ("vapid_private_key", "not base64url!"),
+        ("vapid_private_key", "-----BEGIN PRIVATE KEY-----"),
+    ],
+)
+def test_malformed_vapid_keys_are_refused_without_echoing_them(field, value):
+    with pytest.raises(ConfigError, match=field.upper()) as exc:
+        make(**{**VAPID, field: value})
+    assert value not in str(exc.value)

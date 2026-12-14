@@ -85,6 +85,11 @@ routes:
     kind: farmer_only
     ok: [404]
     path: {scan_id: "00000000-0000-4000-8000-000000000000"}
+  "POST /api/v1/scans/{scan_id}/feedback":
+    kind: farmer_only
+    ok: [404]
+    path: {scan_id: "00000000-0000-4000-8000-000000000000"}
+    body: {helpful: true}
   "GET /api/v1/alerts": {kind: session, ok: [200]}  # RLS decides what each role sees
   "POST /api/v1/alerts/{alert_id}/decision":
     kind: staff_only
@@ -119,4 +124,69 @@ routes:
     kind: farmer_only
     ok: [404]
     path: {turn_id: "00000000-0000-4000-8000-000000000000"}
+  "POST /api/v1/voice/turns/{turn_id}/feedback":
+    kind: farmer_only
+    ok: [404]
+    path: {turn_id: "00000000-0000-4000-8000-000000000000"}
+    body: {helpful: true}
+  "GET /api/v1/voice/turns/{turn_id}/events":
+    kind: farmer_only
+    ok: [404]  # ownership checked before the stream opens
+    path: {turn_id: "00000000-0000-4000-8000-000000000000"}
   "GET /api/v1/help/contacts": {kind: farmer_only, ok: [422]}  # region query missing
+  # --- alert delivery, push, map (Gantt P8, D-055; migration 0006) -------------------------------
+  "GET /api/v1/me/notifications": {kind: session, ok: [200]}
+  "POST /api/v1/me/notifications/{notification_id}/read":
+    kind: session
+    ok: [404]
+    path: {notification_id: "00000000-0000-4000-8000-000000000000"}
+  "GET /api/v1/push/vapid-key": {kind: session, ok: [200]}
+  "POST /api/v1/push/subscribe":
+    kind: farmer_only
+    ok: [409]  # Web Push is off in tests (no VAPID keys): authz passes first
+    body: {endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: {p256dh: "BBBBBBBBBBBBBBBBBBBB", auth: "AAAAAAAAAAAAAAAA"}}
+  "POST /api/v1/push/unsubscribe":
+    kind: farmer_only
+    ok: [204]
+    body: {endpoint: "https://fcm.googleapis.com/fcm/send/abc"}
+  "GET /api/v1/map/summary": {kind: session, ok: [200]}
+  # --- demo simulation (D-055): demo admin only; a real admin gets 404 from the service ---------
+  "GET /api/v1/admin/simulations":
+    kind: admin_only
+    ok: [200]
+    overrides: {admin: 404}
+  "POST /api/v1/admin/simulations/{scenario}":
+    kind: admin_only
+    ok: [404]  # unknown scenario: authz passes first, nothing is written
+    path: {scenario: "S9"}
+    body: {}
+    overrides: {admin: 404}
+  "GET /api/v1/admin/simulations/{run_id}":
+    kind: admin_only
+    ok: [404]
+    path: {run_id: "S1-00000000"}
+    overrides: {admin: 404}
+  "GET /api/v1/admin/simulations/{run_id}/events":
+    kind: admin_only
+    ok: [404]
+    path: {run_id: "S1-00000000"}
+    overrides: {admin: 404}
+  "DELETE /api/v1/admin/simulations":
+    kind: admin_only
+    ok: [200]
+    destructive: true
+    overrides: {admin: 404}
+  # --- knowledge base (D-061): real admins only, the demo admin gets 404 -------------------------
+  "GET /api/v1/admin/kb/documents": {kind: admin_only, ok: [200], overrides: {demo_admin: 404}}
+  "GET /api/v1/admin/kb/gaps": {kind: admin_only, ok: [200], overrides: {demo_admin: 404}}
+  "POST /api/v1/admin/kb/reindex": {kind: admin_only, ok: [200], overrides: {demo_admin: 404}}
+  "POST /api/v1/admin/kb/documents/{source_id}/retire":
+    kind: admin_only
+    ok: [404]  # unknown document: authz passes first, nothing is written
+    path: {source_id: "zz_missing"}
+    overrides: {demo_admin: 404}
+  "POST /api/v1/admin/kb/documents/{source_id}/activate":
+    kind: admin_only
+    ok: [404]
+    path: {source_id: "zz_missing"}
+    overrides: {demo_admin: 404}

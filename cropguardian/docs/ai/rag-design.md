@@ -1,5 +1,7 @@
 # RAG design — knowledge layer for advice
 
+> Pre-build design. What was built and measured: [`docs/RAG.md`](../RAG.md).
+
 Owner: **Salwa**. ADR: [0006](../architecture/adr/0006-rag-citation-enforcement.md).
 
 ## 1. Corpus

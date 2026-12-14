@@ -3,6 +3,7 @@
  * are turned into the screen's view model by pure functions (`toTurn`, `toConfig`, `toHelp`), so the
  * screen does not depend on the wire format.
  */
+import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import type { Advice, Citation } from '../scans/api'
@@ -320,18 +321,59 @@ export function useConversation(id: string | undefined) {
   })
 }
 
+/**
+ * Live turn updates over Server-Sent Events (D-054). Each `status` event carries the same JSON as
+ * GET /voice/turns/{id}; it goes straight into the query cache. Returns whether the stream is
+ * healthy, so polling can slow down; any error, `timeout` or a browser without EventSource means
+ * plain polling, exactly as before.
+ */
+export function useTurnEvents(id: string | undefined): boolean {
+  const client = useQueryClient()
+  const [live, setLive] = useState(false)
+  useEffect(() => {
+    if (!id || typeof EventSource === 'undefined') return
+    const source = new EventSource(`/api/v1/voice/turns/${encodeURIComponent(id)}/events`)
+    const stop = () => {
+      source.close()
+      setLive(false)
+    }
+    source.addEventListener('open', () => setLive(true))
+    source.addEventListener('status', (event) => {
+      try {
+        const turn = toTurn(JSON.parse((event as MessageEvent<string>).data) as ApiTurn)
+        client.setQueryData(voiceKeys.turn(id), turn)
+        if (isFinished(turn)) stop()
+      } catch {
+        stop() // a malformed frame: fall back to polling
+      }
+    })
+    source.addEventListener('timeout', stop)
+    source.addEventListener('error', stop) // also stops EventSource's own reconnect loop
+    return stop
+  }, [id, client])
+  return live
+}
+
+/** While a stream is healthy, polling is only a slow safety net. */
+export const STREAM_POLL_MS = 8_000
+
 /** Poll a turn every 2 s until it is done or failed, for at most 90 s (`gaveUp` after that). */
 export function useTurnPoll(id: string | undefined) {
+  const live = useTurnEvents(id)
   const query = useQuery({
     queryKey: voiceKeys.turn(id ?? ''),
     queryFn: () => voiceApi.turn(id ?? ''),
     enabled: !!id,
     refetchInterval: (q) =>
-      isFinished(q.state.data) || q.state.dataUpdateCount >= MAX_POLLS ? false : POLL_MS,
+      isFinished(q.state.data) || q.state.dataUpdateCount >= MAX_POLLS
+        ? false
+        : live
+          ? STREAM_POLL_MS
+          : POLL_MS,
   })
   const polls = useQueryClient().getQueryState(voiceKeys.turn(id ?? ''))?.dataUpdateCount ?? 0
   const gaveUp = !!id && !isFinished(query.data) && polls >= MAX_POLLS
-  return { ...query, gaveUp }
+  return { ...query, gaveUp, live }
 }
 
 export function useHelpContacts(region: string, enabled = true) {

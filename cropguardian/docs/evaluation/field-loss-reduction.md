@@ -28,9 +28,8 @@ The challenge's winning signal is *"loss reduction at the field level"* (S1 §6.
 |---|---|---|---|---|
 | S6 | Savary et al. 2019 (expert survey, 219 experts, 67 countries) | global rice yield loss to pests & pathogens 30.0 % (24.6–40.9 %); major causes include sheath blight, blast, brown spot, bacterial blight | the size of the problem for rice; our target diseases are among the main ones | Bangladesh-specific loss; how much is avoidable |
 | S7 | FAO 2021 | up to 40 % of global crop production lost to pests each year | upper-bound framing | a precise figure ("up to") |
-| S2 | Bangladesh state institutes via Mongabay 2024 | up to 62 % loss *if* major outbreaks are frequent; BRRI average national insect loss 1.0 % | outbreaks matter far more than averages | how the 62 % was computed |
+| S4 | BRRI paper on rice *insects* (2021) | assumes a 1.0 % national average loss to insects in a normal year; up to 62 % in one insect (hispa) outbreak | outbreaks matter far more than averages | anything about diseases |
 | S3 | BRRI via TBS | blast cut yield by up to 80 % in some places in one boro season | outbreak fields are where avoided loss is largest | national average |
-| S4 | BRRI-linked review | no precise, updated national rice-disease loss figure | we must measure our own baseline | — |
 | S8 | Fabregas, Kremer & Schilbach 2019 (*Science*) | digital ag information: +4 % yields, +22 % odds of adopting recommended inputs | phone-delivered advice changes behaviour and yields a little, cheaply | effect of *photo diagnosis*; Bangladesh |
 | S9 | Beach et al. 2025 (*Global Food Security*, 20 studies) | yield +6 % (95 % CI +2 to +9 %), income +6 % | a realistic average range for digital advice | effect on disease losses specifically |
 | S10 | CABI Case Study 19 — 30 plant clinics, 10 districts, Bangladesh | regular clinic users reported higher yields/profits | a Bangladeshi diagnosis-and-advice service is used and valued | causation (users self-selected) |
@@ -59,7 +58,7 @@ time. Averaged over all farmers in an area, multiply by **u**.
 | Symbol | Meaning | Conservative | Moderate | Optimistic | Grounding |
 |---|---|---|---|---|---|
 | L (average field) | % of yield lost to the diseases we cover, in an ordinary season | 5 | 10 | 15 | subset of the 24.6–40.9 % total for pests & pathogens (S6) |
-| L (outbreak field) | same, in a field hit by an outbreak | 30 | 50 | 80 | outbreak reports up to 62–80 % (S2, S3) |
+| L (outbreak field) | same, in a field hit by an outbreak | 30 | 50 | 80 | blast outbreak reports up to 80 % (S3) |
 | d | share of scans answered **and** correct | 0.50 | 0.65 | 0.80 | depends on coverage at τ — **measure** ([eval-plan](../ai/eval-plan.md)) |
 | a | share of farmers who follow the advice | 0.40 | 0.60 | 0.80 | digital advice raises adoption odds by 22 % (S8) — adherence itself **unknown**, measure |
 | e | share of the remaining loss the recommended action prevents when applied in time | 0.30 | 0.50 | 0.70 | depends on disease and timing — **assumption**, to be replaced by guide/trial data |

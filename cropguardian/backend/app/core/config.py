@@ -6,8 +6,11 @@ must refuse to start rather than run insecurely (spec 0.2.3, "fail closed", 16.1
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hmac
 import os
+import re
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from typing import Literal
@@ -27,6 +30,16 @@ def _default_env() -> Literal["development", "production"]:
     the strict validation below runs (and refuses to start) instead of silently running in dev mode
     with /docs enabled and a localhost-only host list."""
     return "production" if os.environ.get("RENDER") else "development"
+
+
+def _b64url_len(value: str) -> int:
+    """Decoded length of a base64url string, or -1 when it is not base64url."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+={0,2}", value):
+        return -1
+    try:
+        return len(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)))
+    except (binascii.Error, ValueError):
+        return -1
 
 
 class ConfigError(RuntimeError):
@@ -74,7 +87,40 @@ class Settings(BaseSettings):
     llm_timeout_s: float = Field(default=20.0, ge=2, le=60)
     llm_daily_call_cap: int = Field(default=400, ge=0, le=20_000)  # hard stop on spend per day
     llm_daily_budget_usd: float = Field(default=2.0, ge=0)
+    # Second model tried once when the first times out, is rate-limited, errors (5xx) or returns
+    # no usable JSON (Gantt P6 "fallback"; D-054). Empty = no fallback.
+    llm_fallback_model: str = ""
+    # Price per 1,000 tokens from the provider's price page, typed by the owner. Both 0 = the
+    # price is unknown, so only LLM_DAILY_CALL_CAP limits spend (no invented cost figure).
+    llm_cost_per_1k_input_usd: float = Field(default=0.0, ge=0, le=1.0)
+    llm_cost_per_1k_output_usd: float = Field(default=0.0, ge=0, le=1.0)
     advice_mode: Literal["live", "static"] = "live"
+
+    # --- Web Push for approved alerts (spec 3: pywebpush + VAPID; DECISIONS D-055). All three
+    # empty = in-app notifications only. The private key is a secret: Render dashboard only.
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = ""  # mailto: or https: contact the push services may use
+
+    # --- KB embeddings (spec 10.3; DECISIONS D-059). keyword_only until the cut-over: the API never
+    # downloads a model; EMBEDDER_DIR must hold model.int8.onnx + tokenizer.json with the pinned
+    # SHA-256s (app/rag/embedder.py). Any load failure -> keyword_only, logged and on /health.
+    embeddings_mode: Literal["hybrid", "keyword_only"] = "keyword_only"
+    embedder_dir: str = ""
+    embedder_threads: int = Field(default=1, ge=1, le=4)
+
+    # --- KB retrieval for advice (spec 10.4; DECISIONS D-060). legacy = in-memory search over the
+    # bundled BRRI chunks. hybrid = Postgres (needs migration 0007 + `ingest load`). Only a database
+    # without the kb tables falls back to legacy; any other error gives no advice, so a retired
+    # document can never come back through an outage (CC-44). Stays legacy until the cut-over.
+    retriever: Literal["legacy", "hybrid"] = "legacy"
+    # Advice answer format (D-062). v1 = the measured live prompts. v3 = a citation for every step,
+    # English text and rules V1-V10; longer answers, so switch only after `eval_golden.py --live`.
+    advice_format: Literal["v1", "v3"] = "v1"
+
+    # --- weather for outbreak drafts (Open-Meteo, no key; DECISIONS D-055) ----------------------
+    weather_enabled: bool = True
+    weather_base_url: str = "https://api.open-meteo.com"
 
     # --- outbound allow-list (spec 16.7 / 17.3) -----------------------------------------------
     outbound_allowlist: list[str] = Field(
@@ -186,6 +232,19 @@ class Settings(BaseSettings):
             problems.append("STT_API_KEY is required when VOICE_MODE=live and STT_PROVIDER=sarvam")
         if self.stt_provider == "fake" and self.voice_mode != "off":
             problems.append("STT_PROVIDER=fake is for local development and tests only")
+        vapid = (self.vapid_public_key, self.vapid_private_key, self.vapid_subject)
+        if any(vapid) and not all(vapid):
+            problems.append("VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT go together")
+        if self.vapid_subject and not self.vapid_subject.startswith(("mailto:", "https://")):
+            problems.append("VAPID_SUBJECT must be a mailto: or https: contact")
+        # A mistyped key would otherwise fail on every push, silently. Raw base64url keys as
+        # printed by `npx web-push generate-vapid-keys`: public = 65-byte P-256 point, private = 32.
+        if self.vapid_public_key and _b64url_len(self.vapid_public_key) != 65:
+            problems.append("VAPID_PUBLIC_KEY must be a base64url P-256 public key (65 bytes)")
+        if self.vapid_private_key and _b64url_len(self.vapid_private_key) != 32:
+            problems.append("VAPID_PRIVATE_KEY must be a base64url P-256 private key (32 bytes)")
+        if self.llm_fallback_model and self.llm_fallback_model == self.llm_model:
+            problems.append("LLM_FALLBACK_MODEL must differ from LLM_MODEL")
         problems.extend(self._verification_skip_problems())
         if problems:
             # Only the *names* of failed checks are reported; values are never echoed.

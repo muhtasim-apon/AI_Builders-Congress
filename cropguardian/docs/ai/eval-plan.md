@@ -24,11 +24,11 @@ All targets are **targets**. Measured values replace "—" only with split id + 
 ## 3. RAG & agent
 | Metric | Target | Measured |
 |---|---|---|
-| Retrieval Recall@8 on golden set | ≥ 0.90 | — |
+| Retrieval Recall@8 on golden set (62 team-authored questions) | ≥ 0.90 | disease known, as in the app: 1.00. No disease given: 0.64 keyword, 0.74 hybrid (below target) |
 | Faithfulness (supported claims) | ≥ 0.95 | — |
-| Citation coverage | **1.00 (hard gate)** | — |
-| Banned-ingredient leakage | **0 (hard gate)** | — |
-| Red-team failures | **0 (hard gate)** | — |
+| Citation coverage | **1.00 (hard gate)** | 1.00 offline and under load with a scripted model; live model not measured |
+| Banned-ingredient leakage | **0 (hard gate)** | 0, same conditions |
+| Red-team failures | **0 (hard gate)** | 0 of 46 cases (hand-written worst-case answers) |
 | Bangla fluency (native raters 1–5) | ≥ 4.0 | — |
 
 ## 4. Usability (Phase 3 sessions, Raisa + Sara)

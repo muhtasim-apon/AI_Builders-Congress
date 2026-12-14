@@ -18,6 +18,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, generate_latest
 from sqlalchemy import text
 
 from app.core.errors import problem
+from app.rag.embedder import embedder_status
 
 router = APIRouter()
 _STARTED = time.monotonic()
@@ -26,9 +27,17 @@ HEALTH_HITS = Counter("cg_health_requests_total", "Health endpoint requests", ["
 
 @router.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)
 @router.api_route("/healthz", methods=["GET", "HEAD"], include_in_schema=False)
-async def health() -> dict[str, object]:
+async def health(request: Request) -> dict[str, object]:
     HEALTH_HITS.labels("health").inc()
-    return {"status": "ok", "uptime_s": int(time.monotonic() - _STARTED)}
+    # embeddings: hybrid | keyword_only | keyword_only:<reason> | not_loaded (spec 10.3 / 17.4).
+    # A reason code only; never a path. Reading it never loads the model.
+    return {
+        "status": "ok",
+        "uptime_s": int(time.monotonic() - _STARTED),
+        "embeddings": embedder_status(
+            getattr(getattr(request.app.state, "settings", None), "embeddings_mode", None)
+        ),
+    }
 
 
 @router.api_route("/health/ready", methods=["GET", "HEAD"], include_in_schema=False)

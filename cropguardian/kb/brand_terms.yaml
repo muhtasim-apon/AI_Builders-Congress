@@ -1,0 +1,16 @@
+# Pesticide product and class words that must never appear in farmer-facing advice (validator V8,
+# and V4 while chemical advice is disabled). Moved from BLOCKED_TERMS in
+# backend/app/domain/advice_validator.py (D-033) so Salwa can extend it without a code change.
+# Rule: extend, never shrink. A test fails if any term from the original list is missing.
+version: 1
+class_words:
+  bn: ["ছত্রাকনাশক", "কীটনাশক", "কৃমিনাশক", "বালাইনাশক"]
+  en: ["fungicide", "pesticide", "insecticide", "nematicide"]
+# Product names seen in the BRRI factsheets (lines excluded from the KB, see kb_brri_rice.json
+# `excluded`) plus common actives named there.
+products:
+  bn: ["ট্রুপার", "নেটিভো", "জিল", "টিল্ট", "ব্যাভিস্টিন", "ফুরাডান", "কুরাটার", "থিওভিট"]
+  en: ["trooper", "nativo", "tilt", "bavistin", "furadan"]
+actives:
+  bn: ["কার্বোফুরান", "কার্বেন্ডাজিম", "ট্রাইসাইক্লাজল"]
+  en: ["carbofuran", "carbendazim", "tricyclazole"]

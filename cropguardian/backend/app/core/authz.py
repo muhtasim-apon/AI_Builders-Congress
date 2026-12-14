@@ -90,6 +90,15 @@ POLICIES: dict[str, Policy] = {
     "scans:read": Policy(frozenset({"farmer"}), owner_only=True),
     "alerts:read": Policy(frozenset({"farmer", "reviewer", "admin"})),
     "scans:stats": Policy(frozenset({"reviewer", "admin"})),
+    # "Was this helpful?" on the farmer's own scan or voice answer (D-054); RLS hides others'.
+    "feedback:give": Policy(frozenset({"farmer"}), owner_only=True),
+    # Web Push subscription for approved alerts (D-055): farmers, their own browser only.
+    "push:subscribe": Policy(frozenset({"farmer"}), owner_only=True),
+    # Division-level counts with small cells hidden (k-anonymity, D-055): any signed-in user.
+    "map:read": Policy(frozenset({"farmer", "reviewer", "admin"})),
+    # Demo simulation S1-S4 (D-055): admins, and only ever on the demo tenant (checked again in
+    # the service); real admins are refused.
+    "simulation:run": Policy(frozenset({"admin"}), hide_as_404=True),
     # Voice agent (D-044): farmers only. Rows are the farmer's own by row-level security, so a
     # foreign id answers 404 exactly like a missing one.
     "voice:use": Policy(
@@ -98,6 +107,9 @@ POLICIES: dict[str, Policy] = {
     # Approving an outbreak alert is the one action that reaches farmers: real staff need a fresh
     # step-up 2FA; the demo reviewer is exempt (demo tenant only, by RLS) - see authorize().
     "alerts:decide": Policy(frozenset({"reviewer", "admin"}), step_up=True),
+    # Knowledge base (D-061): shared by both tenants, so real admins only; changes need step-up.
+    "kb:read": Policy(frozenset({"admin"}), hide_as_404=True, allow_demo=False),
+    "kb:write": Policy(frozenset({"admin"}), step_up=True, hide_as_404=True, allow_demo=False),
     "admin:users:list": Policy(frozenset({"admin"}), hide_as_404=True),
     "admin:invites:create": Policy(
         frozenset({"admin"}), step_up=True, hide_as_404=True, allow_demo=False

@@ -464,6 +464,8 @@
       "aiNote": "An AI estimated this from the photo. The certainty is the model's own estimate, not verified.",
       "stepsTitle": "What to do now",
       "fromSource": "Steps copied word for word from the BRRI factsheet",
+      "englishTitle": "Read in English",
+      "englishNote": "The English is written by the AI and no one has checked it. The Bangla text is the original.",
       "fromLlm": "Written in plain language by the AI from the sources; every number checked against them",
       "sourcesTitle": "Sources",
       "page": "Page {{page}}",
@@ -494,7 +496,24 @@
       "body": "{{count}} photos showed {{disease}} in {{region}} division over the last {{days}} days.",
       "approvedNote": "A reviewer approved this alert. Check your field and tell the agriculture office.",
       "empty": "No approved alerts right now.",
-      "emptyHint": "Alerts appear here after a reviewer approves them."
+      "emptyHint": "Alerts appear here after a reviewer approves them.",
+      "riskBand": "Weather risk: {{band}}",
+      "band": {
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
+      },
+      "newForYou": "New alerts for your division: {{n}}",
+      "markRead": "Mark as read",
+      "settings": {
+        "consent": "Tell me about alerts for my division",
+        "consentHint": "You are told in this app after a reviewer approves an alert. You can turn this off any time.",
+        "phone": "Phone notifications",
+        "phoneHint": "Alerts reach your phone even when the app is closed. Your name and phone number are not sent.",
+        "inAppOnly": "Notifications are not available on this phone right now; alerts show inside the app.",
+        "denied": "Notifications for this site are blocked in your phone settings. Allow them and try again.",
+        "failed": "Could not turn this on. Please try again a little later."
+      }
     },
     "history": {
       "notSure": "Not sure",
@@ -541,7 +560,7 @@
       "honestyTitle": "Honesty commitments",
       "notMeasured": "Not yet measured",
       "honesty": {
-        "h1": "We did not train the disease model; Meta's Llama 4 vision model is used. No accuracy figure has been measured yet.",
+        "h1": "We did not train the disease model; a hosted Meta AI model looks at the photo. No accuracy figure has been measured yet.",
         "h2": "When confidence is low the app says 'not sure' instead of guessing.",
         "h3": "Advice comes only from BRRI factsheets and every step shows its source. No agronomist has reviewed it yet.",
         "h4": "Until the official banned-pesticide list is sourced, no chemical name or dose is ever given.",

@@ -23,13 +23,22 @@ afterEach(() => vi.restoreAllMocks())
 describe('parsePrefs (storage is untrusted input)', () => {
   it('accepts a valid value', () => {
     expect(
-      parsePrefs('{"locale":"en","theme":"dark","reducedMotion":true,"textScale":130}'),
+      parsePrefs(
+        '{"locale":"en","theme":"dark","reducedMotion":true,"textScale":130,"voiceAutoRead":false}',
+      ),
     ).toEqual({
       locale: 'en',
       theme: 'dark',
       reducedMotion: true,
       textScale: 130,
+      voiceAutoRead: false,
     })
+  })
+
+  it('reads answers aloud unless the stored value is exactly false', () => {
+    expect(parsePrefs('{"voiceAutoRead":"off"}').voiceAutoRead).toBe(true)
+    expect(parsePrefs('{"voiceAutoRead":0}').voiceAutoRead).toBe(true)
+    expect(parsePrefs('{}').voiceAutoRead).toBe(true)
   })
 
   it('falls back to defaults for null, empty, malformed and non-object JSON', () => {
@@ -56,13 +65,25 @@ describe('parsePrefs (storage is untrusted input)', () => {
   it('ignores unknown keys (a stored role or token is never read back)', () => {
     const out = parsePrefs('{"theme":"dark","role":"ADMIN","token":"abc"}')
     expect(out).toEqual({ ...DEFAULT_PREFS, theme: 'dark' })
-    expect(Object.keys(out).sort()).toEqual(['locale', 'reducedMotion', 'textScale', 'theme'])
+    expect(Object.keys(out).sort()).toEqual([
+      'locale',
+      'reducedMotion',
+      'textScale',
+      'theme',
+      'voiceAutoRead',
+    ])
   })
 })
 
 describe('applyPrefs', () => {
   it('reflects preferences on <html>', () => {
-    applyPrefs({ locale: 'en', theme: 'dark', reducedMotion: true, textScale: 115 })
+    applyPrefs({
+      ...DEFAULT_PREFS,
+      locale: 'en',
+      theme: 'dark',
+      reducedMotion: true,
+      textScale: 115,
+    })
     const root = document.documentElement
     expect(root.getAttribute('lang')).toBe('en')
     expect(root.getAttribute('data-theme')).toBe('dark')
@@ -71,7 +92,7 @@ describe('applyPrefs', () => {
   })
 
   it('applies the light default and removes the theme attribute only for "system"', () => {
-    applyPrefs({ locale: 'bn', theme: 'dark', reducedMotion: false, textScale: 130 })
+    applyPrefs({ ...DEFAULT_PREFS, locale: 'bn', theme: 'dark', textScale: 130 })
     applyPrefs(DEFAULT_PREFS)
     const root = document.documentElement
     expect(root.getAttribute('data-theme')).toBe('light')

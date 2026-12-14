@@ -1,5 +1,6 @@
 /**
- * Per-device UI preferences: language, theme, reduced motion, text size (spec 15.6 F7).
+ * Per-device UI preferences: language, theme, reduced motion, text size (spec 15.6 F7), and
+ * whether the voice page reads new answers aloud.
  *
  * This is the ONLY module allowed to touch web storage (check_forbidden: "UI preference allow-list").
  * Nothing sensitive, nothing identifying and nothing server-trusted is stored. Reads are validated
@@ -20,6 +21,8 @@ export interface UiPrefs {
   theme: ThemePref
   reducedMotion: boolean
   textScale: TextScale
+  /** Voice page: read each new answer aloud in Bangla (default on). */
+  voiceAutoRead: boolean
 }
 
 export const DEFAULT_PREFS: UiPrefs = {
@@ -29,6 +32,7 @@ export const DEFAULT_PREFS: UiPrefs = {
   theme: 'light',
   reducedMotion: false,
   textScale: 100,
+  voiceAutoRead: true,
 }
 export const PREFS_KEY = 'cg.ui.prefs'
 
@@ -48,6 +52,7 @@ export function parsePrefs(raw: string | null): UiPrefs {
     theme: THEME_PREFS.find((t) => t === o.theme) ?? DEFAULT_PREFS.theme,
     reducedMotion: o.reducedMotion === true,
     textScale: TEXT_SCALES.find((s) => s === o.textScale) ?? DEFAULT_PREFS.textScale,
+    voiceAutoRead: o.voiceAutoRead !== false,
   }
 }
 

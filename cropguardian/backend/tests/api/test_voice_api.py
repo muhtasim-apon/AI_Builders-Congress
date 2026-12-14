@@ -53,6 +53,8 @@ def cited(sources: list[tuple[str, str]]) -> dict[str, Any]:
 
 
 class StubLlm:
+    models = ("stub-model",)
+
     def __init__(self, intent: Any = None, advice: Any = cited, vision: Any = None) -> None:
         self.intent_answer = intent if intent is not None else TWO
         self.advice_answer = advice
@@ -67,7 +69,7 @@ class StubLlm:
         return LlmReply(self.intent_answer, "stub-model", 3)
 
     async def advice(
-        self, disease_bn: str, sources: list[tuple[str, str]], question: str | None = None
+        self, disease_bn: str, sources: list[tuple[str, str]], question: str | None = None, **_: Any
     ) -> LlmReply:
         self.advice_questions.append(question)
         if isinstance(self.advice_answer, Exception):
@@ -760,7 +762,7 @@ def test_transcript_sealed_with_an_old_key_is_hidden_not_shown_as_garbage():
         assert again["transcript"] is None and again["status"] == "done"
 
 
-def test_shutdown_cancels_running_turns_and_they_time_out_later():
+def test_shutdown_stops_slow_turns_and_tells_the_phone():
     import asyncio
 
     with voice_app() as (api, app):
@@ -776,8 +778,29 @@ def test_shutdown_cancels_running_turns_and_they_time_out_later():
             f = farmer(api)
             sent = turn(f, start(f)["id"], audio=WEBM)
             assert sent.status_code == 202
-            api.shared.portal.call(voice.aclose)
+            api.shared.portal.call(voice.aclose, 0.2)
         finally:
             voice.stt = real
         row = sql("SELECT status FROM voice_turns WHERE id = %s", (sent.json()["turn_id"],))
-        assert row[0][0] == "queued"  # left for the stale-turn timeout, never half-written
+        assert row[0][0] == "failed"  # at once: the phone does not wait for the stale-turn timeout
+
+
+def test_shutdown_lets_a_running_turn_finish():
+    import asyncio
+
+    with voice_app() as (api, app):
+        install(app, StubLlm())
+        voice = app.state.container.voice
+        real = voice._pipeline
+
+        async def slower(job: Any, started: float) -> None:
+            await asyncio.sleep(0.5)
+            await real(job, started)
+
+        voice._pipeline = slower
+        f = farmer(api)
+        sent = turn(f, start(f)["id"], text="পাতায় দাগ")
+        assert sent.status_code == 202
+        api.shared.portal.call(voice.aclose, 10.0)
+        row = sql("SELECT status FROM voice_turns WHERE id = %s", (sent.json()["turn_id"],))
+        assert row[0][0] == "done"

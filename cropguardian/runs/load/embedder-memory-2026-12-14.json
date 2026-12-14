@@ -1,0 +1,8 @@
+{
+  "label": "local container with the limits of a Render free instance; not measured on Render",
+  "limit_mb": 512,
+  "cpus": "0.1",
+  "out_of_memory": true,
+  "switch_above_mb": 420,
+  "decision": "keep keyword_only"
+}

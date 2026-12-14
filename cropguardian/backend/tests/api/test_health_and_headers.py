@@ -20,6 +20,7 @@ EXPECTED_HEADERS = [
 
 def test_health_ok_and_head_allowed(client):
     assert client.get("/health").json()["status"] == "ok"
+    assert client.get("/health").json()["embeddings"] == "keyword_only"  # default until cut-over
     assert client.head("/health").status_code == 200
     assert client.get("/healthz").status_code == 200  # legacy alias
 

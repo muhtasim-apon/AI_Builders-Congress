@@ -713,6 +713,175 @@ def steps_for(phase: int, offline: bool, db_url: str | None) -> list:
     def p2_stills() -> Step:
         return p2_script("P2 stills manifest current", "check-stills.mjs", "hero stills manifest")
 
+    def focused_suite(name: str, paths: list[str]) -> Step:
+        """Named test files against REAL Postgres + Redis; a missing file or stack is never a PASS."""
+        t0 = time.time()
+        for rel in paths:
+            missing = not_built(name, BACKEND / rel.split("::")[0], "test not written")
+            if missing:
+                return missing
+        env = stack_env()
+        if env is None:
+            return Step(
+                name,
+                "SKIP",
+                0.0,
+                "test stack not running" + ("" if offline else " (use --offline)"),
+            )
+        code, note = run(
+            [PY, "-m", "pytest", *paths, "-q", "-p", "no:cacheprovider", "-rs"],
+            BACKEND,
+            env=env,
+            timeout=1800,
+        )
+        return Step(
+            name, "PASS" if code == 0 else "FAIL", time.time() - t0, "" if code == 0 else note
+        )
+
+    def p5_kb_data() -> Step:
+        """Sources metadata, banned list, card citations, recorded Recall@8 (spec 20, P5 gate)."""
+        t0 = time.time()
+        code, note = run([PY, "scripts/check_kb.py"], BACKEND, timeout=120)
+        return Step(
+            "P5 KB data + recorded Recall@8",
+            "PASS" if code == 0 else "FAIL",
+            time.time() - t0,
+            note,
+        )
+
+    def p5_kb() -> Step:
+        return focused_suite(
+            "P5 extraction, chunking, embedder, fusion, RLS, SSRF, PDF limits, admin KB",
+            [
+                "tests/unit/test_kb_sources.py",
+                "tests/unit/test_kb_text.py",
+                "tests/unit/test_ingest.py",
+                "tests/unit/test_ingest_fetch.py",
+                "tests/unit/test_embedder.py",
+                "tests/unit/test_kb_store.py",
+                "tests/unit/test_rag_fusion.py",
+                "tests/unit/test_golden_retrieval.py",
+                "tests/unit/test_fallback_cards.py",
+                "tests/unit/test_banned.py",
+                "tests/unit/test_scan_retrieval.py",
+                "tests/integration/test_kb_store.py",
+                "tests/integration/test_retriever.py",
+                "tests/api/test_admin_kb_api.py",
+            ],
+        )
+
+    def p6_agent() -> Step:
+        return focused_suite(
+            "P6 agent: fallback, budget, SSE, feedback",
+            [
+                "tests/unit/test_llm_fallback.py",
+                "tests/unit/test_sse.py",
+                "tests/api/test_voice_events.py",
+                "tests/api/test_feedback_api.py",
+                "tests/unit/test_eval_golden.py",
+                "tests/unit/test_redteam.py",
+                "tests/unit/test_advice_cache.py",
+                "tests/unit/test_voice_policy.py",
+            ],
+        )
+
+    def p6_validator_coverage() -> Step:
+        """Validator at 100 % line and branch coverage (spec 10.8)."""
+        name = "P6 validator V1-V10, 100 % branch"
+        t0 = time.time()
+        env = {**os.environ, "COVERAGE_FILE": str(RUNS / ".coverage-p6")}
+        code, note = run(
+            [
+                PY, "-m", "pytest", "tests/unit/test_validator_rules.py", "-q", "--no-header",
+                "-p", "no:cacheprovider", "-o", "addopts=", "--cov=app.domain.validator_rules",
+                "--cov-branch", "--cov-fail-under=100",
+            ],
+            BACKEND,
+            env=env,
+            timeout=300,
+        )  # fmt: skip
+        return Step(
+            name, "PASS" if code == 0 else "FAIL", time.time() - t0, "" if code == 0 else note
+        )
+
+    def p6_redteam() -> Step:
+        t0 = time.time()
+        code, note = run([PY, "-m", "app.rag.redteam"], BACKEND, timeout=300)
+        return Step(
+            "P6 red-team: 0 failures",
+            "PASS" if code == 0 else "FAIL",
+            time.time() - t0,
+            "" if code == 0 else note,
+        )
+
+    def p6_golden_eval() -> Step:
+        """Offline golden-set run (static cards, no model): validator + citations + no chemicals."""
+        t0 = time.time()
+        code, note = run([PY, "scripts/eval_golden.py"], BACKEND, timeout=300)
+        return Step(
+            "P6 golden eval (offline)",
+            "PASS" if code == 0 else "FAIL",
+            time.time() - t0,
+            "live numbers need --live + key" if code == 0 else note,
+        )
+
+    def p8_alerts() -> Step:
+        return focused_suite(
+            "P8 alerts: weather, templates, fan-out, race, map, simulation",
+            [
+                "tests/unit/test_alert_weather.py",
+                "tests/unit/test_simulation_domain.py",
+                "tests/api/test_alerts_p8_api.py",
+            ],
+        )
+
+    def p11_hardening() -> Step:
+        return focused_suite(
+            "P11 query counts + authz matrix",
+            ["tests/api/test_query_counts.py", "tests/security/test_authz_matrix.py"],
+        )
+
+    def p11_ladder() -> Step:
+        return focused_suite(
+            "P11 degradation ladder + provider switch",
+            [
+                "tests/unit/test_degradation_ladder.py",
+                "tests/unit/test_llm_fallback.py",
+                "tests/unit/test_advice_cache.py",
+            ],
+        )
+
+    def p11_load_report() -> Step:
+        """The newest recorded run of tests/load/run_p11.py must hold every drill, all passed.
+        The gate does not run the drills itself (15 minutes, needs Docker and a lot of memory)."""
+        name = "P11 load, budget cap, chaos, ZAP (recorded run)"
+        found = sorted((REPO / "runs" / "load").glob("p11-*.json"))
+        if not found:
+            return Step(name, "FAIL", 0.0, "no report: run tests/load/run_p11.py")
+        steps = json.loads(found[-1].read_text(encoding="utf-8")).get("steps", {})
+        wanted = ("load", "cap", "budget", "replica", "redis", "postgres", "zap")
+        bad = [s for s in wanted if steps.get(s, {}).get("passed") is not True]
+        note = f"{found[-1].name}: " + (f"missing or failed: {bad}" if bad else "all passed")
+        return Step(name, "FAIL" if bad else "PASS", 0.0, note)
+
+    def p11_manual_assets() -> Step:
+        """The original `make load/chaos/zap` assets must stay in the repo."""
+        for rel in (
+            "tests/load/k6/read_mix.js",
+            "tests/load/k6/decision_race.js",
+            "infra/chaos/chaos.sh",
+            "infra/zap/rules.tsv",
+        ):
+            missing = not_built("P11 load/chaos/ZAP assets", REPO / rel, "P11 asset")
+            if missing:
+                return missing
+        return Step(
+            "P11 load/chaos/ZAP assets",
+            "PASS",
+            0.0,
+            "present; results come from run_p11.py",
+        )
+
     common = [
         environment,
         openapi,
@@ -748,6 +917,10 @@ def steps_for(phase: int, offline: bool, db_url: str | None) -> list:
             hosted_health,
             hosted_ready,
         ],
+        5: [p5_kb_data, p5_kb],
+        6: [p6_agent, p6_validator_coverage, p6_redteam, p6_golden_eval],
+        8: [p8_alerts],
+        11: [p11_hardening, p11_ladder, p11_load_report, p11_manual_assets],
     }.get(phase, [])
     return [*common, *phase_specific]
 

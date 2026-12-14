@@ -120,9 +120,53 @@ gallery: ## runs/demos/gallery.html: every built screen, light/dark, 390 and 144
 	@test -f e2e/journeys/gallery.spec.ts || { echo "make gallery: not built yet (Phase 2 Block 3)"; exit 2; }
 	cd e2e && npx playwright test gallery --project=w360 --project=w1366
 
+# --- P8 / P11 operations (DECISIONS D-055, D-056). Local or staging stacks only. ---------------
+BASE_URL ?= https://localhost
+ZAP_TARGET ?= http://host.docker.internal:8080
+ZAP_IMAGE ?= zaproxy/zap-stable
+
+seed-demo: ## demo users + one SIMULATED outbreak scenario (SCENARIO=S1..S4, demo tenant only)
+	cd backend && PYTHONPATH=. ../$(PY) scripts/seed.py --simulate $(or $(SCENARIO),S1)
+
+load: ## k6 smoke + read mix + decision race (needs k6; refuses the hosted free tier)
+	@command -v k6 >/dev/null || { echo "make load: install k6 first (tests/load/README.md)"; exit 2; }
+	@mkdir -p runs/load
+	k6 run -e BASE_URL=$(BASE_URL) --summary-export runs/load/smoke.json tests/load/k6/smoke.js
+	k6 run -e BASE_URL=$(BASE_URL) --summary-export runs/load/read_mix.json tests/load/k6/read_mix.js
+	k6 run -e BASE_URL=$(BASE_URL) --summary-export runs/load/decision_race.json tests/load/k6/decision_race.js
+	$(PY) tests/load/scrub_summary.py runs/load/*.json  # k6 copies setup() data (session cookies) into summaries
+
+load-p11: ## P11 drills on a throwaway local stack: load, call cap, budget, replica/Redis/Postgres loss, ZAP
+	docker build -q -t cropguardian-load-api backend
+	$(PY) tests/load/run_p11.py
+
+chaos: ## kill one api replica of `make up-prod` during k6 read_mix; error rate must stay < 1%
+	BASE_URL=$(BASE_URL) bash infra/chaos/chaos.sh
+
+zap: ## OWASP ZAP baseline + OpenAPI scan of the local stack -> runs/zap/ (infra/zap/README.md)
+	@mkdir -p runs/zap
+	docker run --rm -v "$(CURDIR)/infra/zap:/zap/wrk/cfg:ro" -v "$(CURDIR)/runs/zap:/zap/wrk:rw" \
+	  $(ZAP_IMAGE) zap-baseline.py -t $(ZAP_TARGET) -c cfg/rules.tsv -r baseline.html -J baseline.json -I
+	docker run --rm -v "$(CURDIR)/infra/zap:/zap/wrk/cfg:ro" -v "$(CURDIR)/runs/zap:/zap/wrk:rw" \
+	  -v "$(CURDIR)/backend/openapi.json:/zap/wrk/openapi.json:ro" \
+	  $(ZAP_IMAGE) zap-api-scan.py -t /zap/wrk/openapi.json -f openapi -O $(ZAP_TARGET) \
+	  -c cfg/rules.tsv -r api.html -J api.json
+
+.PHONY: seed-demo load chaos zap
+
+advice-warm: ## fill the advice cache (dry run; ARGS=--run calls the model and needs the key)
+	cd backend && PYTHONPATH=. ../$(PY) scripts/advice_warm.py $(ARGS)
+
+rag-eval: ## offline gates: retrieval (legacy), red-team, golden answers
+	cd backend && PYTHONPATH=. ../$(PY) -m app.rag.golden eval
+	cd backend && PYTHONPATH=. ../$(PY) -m app.rag.redteam
+	cd backend && PYTHONPATH=. ../$(PY) scripts/eval_golden.py
+
+.PHONY: advice-warm rag-eval
+
 # Targets from spec 19.7 that belong to later phases fail loudly instead of pretending to work.
-STUB_TARGETS := seed seed-demo demo-reset create-admin fuzz zap load chaos \
-                readiness advice-warm kb-ingest rag-eval ml-prepare ml-train ml-eval \
+STUB_TARGETS := seed demo-reset create-admin fuzz \
+                readiness kb-ingest ml-prepare ml-train ml-eval \
                 ml-export ml-cards register-model geo backup restore-drill docs
 .PHONY: $(STUB_TARGETS)
 $(STUB_TARGETS):

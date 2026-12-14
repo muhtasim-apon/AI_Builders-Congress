@@ -30,6 +30,8 @@ def leaf_jpeg(seed: int = 0) -> bytes:
 
 
 class StubLlm:
+    models = ("stub-model",)
+
     def __init__(self, vision: Any = None, advice: Any = None) -> None:
         self.vision_answer = vision
         self.advice_answer = advice
@@ -42,7 +44,7 @@ class StubLlm:
         return LlmReply(self.vision_answer, "stub-model", 5)
 
     async def advice(
-        self, disease_bn: str, sources: list[tuple[str, str]], question: str | None = None
+        self, disease_bn: str, sources: list[tuple[str, str]], question: str | None = None, **_: Any
     ) -> LlmReply:
         if self.advice_answer is None:
             raise LlmUnavailableError("stub")

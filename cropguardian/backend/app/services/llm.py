@@ -4,6 +4,10 @@ Safety properties:
 - every call goes through `AllowListedClient` (https, allow-listed host, no redirects, breaker);
 - 20 s timeout, ONE retry on timeout / 5xx / 429, then the caller falls back (not sure / card);
 - a per-day call cap in Redis stops runaway spend; if Redis is unreachable the cap fails CLOSED;
+- an optional fallback model is tried ONCE when the first model is unavailable or returns no
+  usable JSON; every attempt counts against the call cap (D-054);
+- when the owner sets prices, the token cost of every reply is added to a per-day Redis counter
+  and calls stop once LLM_DAILY_BUDGET_USD is spent (fails CLOSED like the cap);
 - no personal data is ever put in a prompt: the image is a re-encoded JPEG with EXIF/GPS removed,
   and the advice prompt carries only the disease label and KB passages;
 - the API key, prompts and model output are never logged (only model name, status and latency).
@@ -38,6 +42,8 @@ PROMPT_DIR = Path(__file__).resolve().parent.parent / "ai" / "prompts"
 VISION_PROMPT_VERSION = "vision_v2"  # v2 adds BRRI visual signs per label (D-041)
 ADVICE_PROMPT_VERSION = "advice_v1"
 ADVICE_QUESTION_PROMPT_VERSION = "advice_v2"  # the voice agent adds the farmer's question (D-044)
+ADVICE_V3_PROMPT_VERSION = "advice_v3"  # per-step citations + English (D-062)
+JUDGE_PROMPT_VERSION = "judge_v1"
 INTENT_PROMPT_VERSION = "intent_v1"
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 log = get_logger("cg.llm")
@@ -106,6 +112,34 @@ class LlmReply:
     data: dict[str, Any] | None
     model: str
     latency_ms: int
+    fallback_used: bool = False
+    cost_usd: float = 0.0
+
+
+# Reasons after which a second model on the same host cannot help: the host is blocked or its
+# breaker is open, or the request itself is wrong (4xx other than 429).
+_NO_FALLBACK = frozenset({"not_configured", "daily_cap", "daily_budget"})
+
+
+def _fallback_helps(reason: str) -> bool:
+    if reason in _NO_FALLBACK or reason in {"CircuitOpenError", "OutboundBlockedError"}:
+        return False
+    return not (
+        reason.startswith("http_4") and reason not in {"http_429", "http_400_response_format"}
+    )
+
+
+def usage_tokens(payload: Any) -> tuple[int, int]:
+    """(input, output) tokens from an OpenAI-compatible `usage` block; (0, 0) when absent."""
+    usage = payload.get("usage") if isinstance(payload, dict) else None
+    if not isinstance(usage, dict):
+        return 0, 0
+
+    def _int(name: str) -> int:
+        value = usage.get(name)
+        return value if isinstance(value, int) and 0 <= value < 10_000_000 else 0
+
+    return _int("prompt_tokens"), _int("completion_tokens")
 
 
 class LlamaService:
@@ -145,6 +179,51 @@ class LlamaService:
             return False  # fail closed: no budget check, no spend
         return count <= cap
 
+    @property
+    def priced(self) -> bool:
+        s = self.settings
+        return s.llm_cost_per_1k_input_usd > 0 or s.llm_cost_per_1k_output_usd > 0
+
+    def _budget_key(self) -> str:
+        return f"cg:llm_cost_usd:{utcnow().date().isoformat()}"
+
+    async def _within_budget(self) -> bool:
+        """Unpriced = only the call cap applies. Priced = stop once today's cost reaches the
+        budget; Redis down -> fail closed."""
+        if not self.priced:
+            return True
+        if self.redis is None:
+            return False
+        try:
+            spent = float(await self.redis.get(self._budget_key()) or 0.0)
+        except (RedisError, ValueError):
+            return False
+        return spent < self.settings.llm_daily_budget_usd
+
+    def cost_of(self, tokens_in: int, tokens_out: int) -> float:
+        s = self.settings
+        return round(
+            tokens_in / 1000 * s.llm_cost_per_1k_input_usd
+            + tokens_out / 1000 * s.llm_cost_per_1k_output_usd,
+            6,
+        )
+
+    async def _record_cost(self, cost: float) -> None:
+        if cost <= 0 or self.redis is None:
+            return
+        key = self._budget_key()
+        try:
+            await self.redis.incrbyfloat(key, cost)
+            await self.redis.expire(key, 2 * 86400)
+        except RedisError:
+            log.warning("llm_cost_not_recorded")  # the next call's budget check fails closed
+
+    @property
+    def models(self) -> list[str]:
+        primary = self.settings.llm_model
+        fallback = self.settings.llm_fallback_model.strip()
+        return [primary, fallback] if fallback and fallback != primary else [primary]
+
     async def _post(self, body: dict[str, Any]) -> dict[str, Any]:
         url = self.settings.llm_base_url.rstrip("/") + "/chat/completions"
         headers = {
@@ -154,6 +233,9 @@ class LlamaService:
         }
         last = "unknown"
         for attempt in range(2):  # one retry
+            # a retry is a real call to the provider, so it needs its own place under the cap
+            if attempt and not await self._within_cap():
+                break
             try:
                 response = await self.client.request("POST", url, headers=headers, json=body)
             except (OutboundBlockedError, CircuitOpenError) as exc:
@@ -184,32 +266,65 @@ class LlamaService:
     ) -> LlmReply:
         if not self.configured:
             raise LlmUnavailableError("not_configured")
-        if not await self._within_cap():
-            raise LlmUnavailableError("daily_cap")
-        body: dict[str, Any] = {
-            "model": self.settings.llm_model,
-            "messages": messages,
-            "max_completion_tokens": max_tokens,
-            "reasoning_effort": "minimal",
-            "temperature": 0.1,
-            "response_format": {"type": "json_object"},
-        }
-        started = time.monotonic()
-        try:
-            payload = await self._post(body)
-        except LlmUnavailableError as exc:
-            log.warning("llm_call_failed", kind=kind, reason=exc.reason)
-            raise
-        latency_ms = int((time.monotonic() - started) * 1000)
-        data = parse_json_object(_content_text(payload))
-        log.info(
-            "llm_call",
-            kind=kind,
-            model=self.settings.llm_model,
-            latency_ms=latency_ms,
-            parsed=data is not None,
-        )
-        return LlmReply(data=data, model=self.settings.llm_model, latency_ms=latency_ms)
+        models = self.models
+        last: LlmReply | None = None
+        for index, model in enumerate(models):
+            fallback = index > 0
+            if not await self._within_cap():
+                if last is not None:
+                    return last  # the first model answered (unparsed); no budget for a second
+                raise LlmUnavailableError("daily_cap")
+            if not await self._within_budget():
+                if last is not None:
+                    return last
+                raise LlmUnavailableError("daily_budget")
+            body: dict[str, Any] = {
+                "model": model,
+                "messages": messages,
+                "max_completion_tokens": max_tokens,
+                "reasoning_effort": "minimal",
+                "temperature": 0.1,
+                "response_format": {"type": "json_object"},
+            }
+            started = time.monotonic()
+            try:
+                payload = await self._post(body)
+            except LlmUnavailableError as exc:
+                log.warning(
+                    "llm_call_failed", kind=kind, model=model, fallback=fallback, reason=exc.reason
+                )
+                if index + 1 < len(models) and _fallback_helps(exc.reason):
+                    continue
+                if last is not None:
+                    return last
+                raise
+            latency_ms = int((time.monotonic() - started) * 1000)
+            data = parse_json_object(_content_text(payload))
+            tokens_in, tokens_out = usage_tokens(payload)
+            cost = self.cost_of(tokens_in, tokens_out)
+            await self._record_cost(cost)
+            log.info(
+                "llm_call",
+                kind=kind,
+                model=model,
+                fallback=fallback,
+                # key names avoid the redactor's "token"/"lat" patterns (it matches substrings):
+                # these are plain counts, and the cost line is unverifiable without them
+                duration_ms=latency_ms,
+                parsed=data is not None,
+                usage_in=tokens_in,
+                usage_out=tokens_out,
+                cost_usd=cost,
+            )
+            last = LlmReply(
+                data=data, model=model, latency_ms=latency_ms, fallback_used=fallback, cost_usd=cost
+            )
+            if data is not None:
+                return last
+            # no usable JSON ("invalid tool call"): the fallback model gets one try
+        if last is None:  # unreachable: the loop returns, raises or sets `last`
+            raise LlmUnavailableError("no_model")
+        return last
 
     async def vision(self, jpeg: bytes) -> LlmReply:
         data_url = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii")
@@ -228,10 +343,21 @@ class LlamaService:
         ]
         return await self._complete(messages, max_tokens=1_000, kind="vision")
 
+    def advice_version(self, question: str | None) -> str:
+        if self.settings.advice_format == "v3":
+            return ADVICE_V3_PROMPT_VERSION
+        return ADVICE_QUESTION_PROMPT_VERSION if question else ADVICE_PROMPT_VERSION
+
     async def advice(
-        self, disease_bn: str, sources: list[tuple[str, str]], question: str | None = None
+        self,
+        disease_bn: str,
+        sources: list[tuple[str, str]],
+        question: str | None = None,
+        *,
+        rejected: str = "",
     ) -> LlmReply:
-        """Grounded advice. With `question` (the voice agent; already scrubbed of personal data)
+        """`rejected` is the validator's fixed wording for why the last answer was refused.
+        Grounded advice. With `question` (the voice agent; already scrubbed of personal data)
         the advice_v2 prompt lets the farmer's own words order the steps; it stays data."""
         passages = "\n".join(
             f'<source id="{cid}">{_strip_tags(text)}</source>' for cid, text in sources
@@ -240,12 +366,27 @@ class LlamaService:
             f"<farmer_question>{_strip_tags(question)}</farmer_question>\n\n" if question else ""
         )
         user = f"রোগ: {_strip_tags(disease_bn)}\n\n{asked}{passages}\n\nএখন শুধু JSON অবজেক্টটি লিখুন।"
-        version = ADVICE_QUESTION_PROMPT_VERSION if question else ADVICE_PROMPT_VERSION
+        if rejected:
+            user += f"\nYour last answer was refused: {rejected}. Correct this."
+        version = self.advice_version(question)
         messages = [
             {"role": "system", "content": prompt(version)},
             {"role": "user", "content": user},
         ]
-        return await self._complete(messages, max_tokens=2_000, kind="advice")
+        # the v3 answer also carries English text and per-step ids
+        limit = 3_000 if version == ADVICE_V3_PROMPT_VERSION else 2_000
+        return await self._complete(messages, max_tokens=limit, kind="advice")
+
+    async def judge(self, advice_text: str, sources: list[tuple[str, str]]) -> LlmReply:
+        """Faithfulness judge for the golden eval only (never used for a farmer's request)."""
+        passages = "\n".join(
+            f'<source id="{cid}">{_strip_tags(text)}</source>' for cid, text in sources
+        )
+        messages = [
+            {"role": "system", "content": prompt(JUDGE_PROMPT_VERSION)},
+            {"role": "user", "content": f"<advice>{_strip_tags(advice_text)}</advice>\n{passages}"},
+        ]
+        return await self._complete(messages, max_tokens=800, kind="judge")
 
     async def intent(
         self,

@@ -1,0 +1,6 @@
+# ZAP baseline rule overrides (Gantt P11; DECISIONS D-056). Format: id<TAB>IGNORE|WARN|FAIL<TAB>reason
+# Default: every rule FAILs the run; only documented exceptions are relaxed.
+10049	IGNORE	Non-storable content: the API sends Cache-Control no-store on purpose
+10027	WARN	Information disclosure - suspicious comments: the built SPA bundle contains library comments
+10109	IGNORE	Modern web application: informational only
+90005	WARN	Sec-Fetch-* headers missing on some requests: browsers send them; the scanner does not

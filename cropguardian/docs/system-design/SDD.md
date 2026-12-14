@@ -16,10 +16,9 @@ Sources are referenced as `[S#]`, `[D#]`, `[R#]` → [`docs/research/sources.md`
 A smallholder sees spots on a rice leaf. Today the options are: guess, ask a neighbour, ask a
 pesticide dealer who profits from the sale, or wait for an extension officer. By the time a
 correct diagnosis arrives the disease may have spread — local blast outbreaks have been
-reported to cut yield by up to 80 % in affected places [S3], and state institutes describe a
-worst case of up to 62 % loss if major disease outbreaks are frequent [S2]. No precise national
-yield-loss figure for rice diseases exists [S4] — the data to measure the problem is itself
-missing.
+reported to cut yield by up to 80 % in affected places [S3]. We have not found a published
+national yield-loss figure for rice diseases in Bangladesh — the data to measure the problem is
+itself hard to find.
 
 Agriculture is Bangladesh's largest employing sector, about 45 % of employment in 2022 [S5].
 

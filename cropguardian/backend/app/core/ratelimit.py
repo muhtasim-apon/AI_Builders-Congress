@@ -73,6 +73,7 @@ RULES: dict[str, Rule] = {
         Rule("analyze", ((30, HOUR),)),
         Rule("voice_turn", ((20, HOUR), (60, DAY))),  # per farmer (D-044)
         Rule("voice_conversation", ((20, HOUR),)),
+        Rule("feedback", ((30, HOUR),)),  # per farmer (D-054)
         Rule("reviewer_action", ((600, HOUR),)),
         Rule("alert_approve", ((30, HOUR),)),
         Rule("export_delete", ((2, DAY),)),
@@ -80,6 +81,9 @@ RULES: dict[str, Rule] = {
         Rule("client_error", ((30, MIN),)),
         Rule("webhook", ((60, MIN),)),
         Rule("admin", ((300, MIN),)),
+        Rule(
+            "simulation", ((10, HOUR),)
+        ),  # per demo admin; plus a global cap of stored runs (D-055)
         Rule("step_up", ((5, 10 * MIN),), fail_closed=True),
         Rule("totp_verify", ((5, 10 * MIN),), fail_closed=True),
         Rule("email_token", ((10, HOUR),), fail_closed=True),
