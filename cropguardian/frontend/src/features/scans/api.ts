@@ -61,6 +61,18 @@ export interface OutbreakAlert {
   created_at: string
   unverified: true
   synthetic: boolean
+  /** Weather band of the division when the draft was made (D-055); absent on older servers. */
+  risk_band?: 'low' | 'medium' | 'high' | 'unknown'
+}
+
+/** One in-app notification (an approved alert for the farmer's division; D-055). */
+export interface AppNotification {
+  id: string
+  kind: string
+  payload: { alert_id?: string; message_bn?: string | null; message_en?: string | null }
+  link: string | null
+  read: boolean
+  created_at: string
 }
 
 export interface KbSources {
@@ -111,6 +123,7 @@ export const scanKeys = {
   all: ['scans'] as const,
   one: (id: string) => ['scans', id] as const,
   alerts: ['alerts'] as const,
+  notifications: ['notifications'] as const,
   kb: ['kb-sources'] as const,
 }
 
@@ -132,6 +145,26 @@ export function useAlerts() {
   return useQuery({
     queryKey: scanKeys.alerts,
     queryFn: () => api.get<{ alerts: OutbreakAlert[] }>('/api/v1/alerts').then((r) => r.alerts),
+  })
+}
+
+export function useNotifications() {
+  return useQuery({
+    queryKey: scanKeys.notifications,
+    queryFn: () =>
+      api.get<{ notifications: AppNotification[]; unread: number }>('/api/v1/me/notifications'),
+  })
+}
+
+export function useMarkNotificationsRead() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (ids: string[]) => {
+      for (const id of ids) {
+        await api.post(`/api/v1/me/notifications/${encodeURIComponent(id)}/read`)
+      }
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: scanKeys.notifications }),
   })
 }
 

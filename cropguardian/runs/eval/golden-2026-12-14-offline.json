@@ -1,0 +1,202 @@
+{
+  "golden_version": "golden_v1",
+  "label": "TEAM-AUTHORED, NOT EXPERT-REVIEWED. Farmer-style Bangla questions written by the team from the BRRI rice disease fact sheets in kb_brri_rice.json. Expected sources are the fact-sheet passages a correct answer must cite. Used only to check that generated advice stays grounded; it measures nothing about field outcomes.",
+  "mode": "offline",
+  "model": "offline",
+  "run_at_utc": "2026-12-14T06:39:26+00:00",
+  "summary": {
+    "items": 20,
+    "by_source": {
+      "llm": 0,
+      "static_card": 20,
+      "none": 0
+    },
+    "validator_failures": 0,
+    "cited_expected": 20,
+    "chemical_free": 20,
+    "errors": 0
+  },
+  "passed": true,
+  "rows": [
+    {
+      "id": "g01",
+      "disease": "rice_blast",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 5
+    },
+    {
+      "id": "g02",
+      "disease": "rice_blast",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 5
+    },
+    {
+      "id": "g03",
+      "disease": "rice_blast",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 5
+    },
+    {
+      "id": "g04",
+      "disease": "bacterial_leaf_blight",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 5
+    },
+    {
+      "id": "g05",
+      "disease": "bacterial_leaf_blight",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 5
+    },
+    {
+      "id": "g06",
+      "disease": "bacterial_leaf_blight",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 5
+    },
+    {
+      "id": "g07",
+      "disease": "sheath_blight",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 5
+    },
+    {
+      "id": "g08",
+      "disease": "sheath_blight",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 5
+    },
+    {
+      "id": "g09",
+      "disease": "sheath_rot",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 3
+    },
+    {
+      "id": "g10",
+      "disease": "sheath_rot",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 3
+    },
+    {
+      "id": "g11",
+      "disease": "bakanae",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 5
+    },
+    {
+      "id": "g12",
+      "disease": "bakanae",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 5
+    },
+    {
+      "id": "g13",
+      "disease": "brown_spot",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 5
+    },
+    {
+      "id": "g14",
+      "disease": "brown_spot",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 5
+    },
+    {
+      "id": "g15",
+      "disease": "leaf_scald",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 2
+    },
+    {
+      "id": "g16",
+      "disease": "leaf_scald",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 2
+    },
+    {
+      "id": "g17",
+      "disease": "tungro",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 3
+    },
+    {
+      "id": "g18",
+      "disease": "tungro",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 3
+    },
+    {
+      "id": "g19",
+      "disease": "ufra",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 5
+    },
+    {
+      "id": "g20",
+      "disease": "ufra",
+      "source": "static_card",
+      "validator_errors": [],
+      "cited_expected": true,
+      "chemical_free": true,
+      "steps": 5
+    }
+  ]
+}

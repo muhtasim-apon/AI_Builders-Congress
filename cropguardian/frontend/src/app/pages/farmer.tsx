@@ -43,6 +43,8 @@ import {
   uploadScan,
   useAlerts,
   useKbSources,
+  useMarkNotificationsRead,
+  useNotifications,
   useScan,
   useScans,
   type OutbreakAlert,
@@ -690,6 +692,11 @@ export function AlertCard({ alert, children }: { alert: OutbreakAlert; children?
               disease,
             })}
           </p>
+          {alert.risk_band && alert.risk_band !== 'unknown' ? (
+            <p className="mt-1 text-sm">
+              {t('cg.alerts.riskBand', { band: t(`cg.alerts.band.${alert.risk_band}`) })}
+            </p>
+          ) : null}
           {alert.status === 'approved' ? (
             <p className="mt-2 text-sm text-muted">{t('cg.alerts.approvedNote')}</p>
           ) : null}
@@ -700,12 +707,38 @@ export function AlertCard({ alert, children }: { alert: OutbreakAlert; children?
   )
 }
 
+/** Unread in-app notifications (approved alerts for the farmer's division; D-055). */
+function NewAlertsNotice() {
+  const { t } = useTranslation()
+  const locale = useLocale()
+  const notes = useNotifications()
+  const markRead = useMarkNotificationsRead()
+  const unread = notes.data?.notifications.filter((n) => !n.read) ?? []
+  if (unread.length === 0) return null
+  return (
+    <Card className="mt-4 border-warning" role="status">
+      <p className="font-semibold">
+        {t('cg.alerts.newForYou', { count: unread.length, n: formatNumber(unread.length, locale) })}
+      </p>
+      <Button
+        className="mt-3"
+        variant="secondary"
+        disabled={markRead.isPending}
+        onClick={() => markRead.mutate(unread.map((n) => n.id))}
+      >
+        {t('cg.alerts.markRead')}
+      </Button>
+    </Card>
+  )
+}
+
 export function AlertsPage() {
   const { t } = useTranslation()
   const alerts = useAlerts()
   return (
     <section>
       <h1>{t('cg.alerts.title')}</h1>
+      <NewAlertsNotice />
       {alerts.isPending ? <SkeletonCard className="mt-4" /> : null}
       {alerts.isError ? <FormError error={alerts.error} /> : null}
       {alerts.data && alerts.data.length === 0 ? (

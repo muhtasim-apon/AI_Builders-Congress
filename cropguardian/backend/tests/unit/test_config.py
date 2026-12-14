@@ -220,3 +220,39 @@ def test_fake_speech_to_text_is_allowed_for_local_development():
 def test_voice_settings_out_of_range_are_refused(over):
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **over)
+
+
+# --- P6 / P8 settings (D-054, D-055) ---------------------------------------------------------------
+VAPID = {"vapid_public_key": "pub", "vapid_private_key": "priv", "vapid_subject": "mailto:a@b.org"}
+
+
+@pytest.mark.parametrize("missing", sorted(VAPID))
+def test_half_configured_web_push_is_refused_in_production(missing):
+    with pytest.raises(ConfigError, match="VAPID") as exc:
+        make(**{**VAPID, missing: ""})
+    assert "priv" not in str(exc.value)
+
+
+@pytest.mark.parametrize("subject", ["a@b.org", "http://example.org", "javascript:x"])
+def test_vapid_subject_must_be_mailto_or_https(subject):
+    with pytest.raises(ConfigError, match="VAPID_SUBJECT"):
+        make(**{**VAPID, "vapid_subject": subject})
+
+
+def test_full_web_push_or_none_is_accepted():
+    assert make(**VAPID).vapid_public_key == "pub"
+    assert make(**{**VAPID, "vapid_subject": "https://example.org"}).vapid_subject
+    assert make().vapid_public_key == ""
+
+
+def test_fallback_model_must_differ_from_the_primary():
+    s = make()
+    with pytest.raises(ConfigError, match="LLM_FALLBACK_MODEL"):
+        make(llm_fallback_model=s.llm_model)
+    assert make(llm_fallback_model="another-model").llm_fallback_model == "another-model"
+
+
+@pytest.mark.parametrize("price", [-0.01, 1.5])
+def test_llm_prices_out_of_range_are_rejected(price):
+    with pytest.raises(ValidationError):
+        make(llm_cost_per_1k_input_usd=price)

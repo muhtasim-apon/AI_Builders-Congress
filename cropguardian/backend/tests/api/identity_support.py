@@ -42,6 +42,7 @@ def make_settings(**over: object) -> Settings:
         "sms_provider": "disabled",
         "email_provider": "disabled",
         "secret_key": "test-secret-key-0123456789abcdef0123456789",
+        "weather_enabled": False,  # no network in tests; WeatherService is tested with a mock
     }
     return Settings(_env_file=None, **{**base, **over})  # type: ignore[arg-type]
 

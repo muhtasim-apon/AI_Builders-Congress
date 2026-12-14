@@ -32,7 +32,7 @@ from app.core.errors import AppError
 from app.core.logging import get_logger
 from app.core.tenancy import db_context_for
 from app.db.session import session_scope, system_scope
-from app.domain import advice_validator, decision, kb_search, outbreak_rules
+from app.domain import advice_validator, alert_templates, decision, kb_search, outbreak_rules
 from app.services import events
 from app.services.llm import (
     ADVICE_PROMPT_VERSION,
@@ -40,6 +40,7 @@ from app.services.llm import (
     LlamaService,
     LlmUnavailableError,
 )
+from app.services.weather import WeatherService
 
 KB_FILE = Path(__file__).resolve().parent.parent / "data" / "kb_brri_rice.json"
 MAX_PIXELS = 40_000_000  # decompression-bomb guard
@@ -184,12 +185,29 @@ def triage_record(data: Any) -> dict[str, Any] | None:
 
 # ------------------------------------------------------------------------------------------------
 # service
+K_ANON = 5
+
+
+def _k_anon(count: int) -> int | str:
+    """0 stays 0 (nothing to hide); 1..K_ANON-1 becomes "<5"."""
+    return count if count == 0 or count >= K_ANON else f"<{K_ANON}"
+
+
+def _public_weather(raw: Any) -> dict[str, Any] | None:
+    """Only the summary numbers and reasons; None when no forecast was available."""
+    if not isinstance(raw, dict) or raw.get("source") is None:
+        return None
+    keys = ("humidity_mean", "rain_mm", "temp_min", "temp_max", "reasons", "source", "rule")
+    return {k: raw.get(k) for k in keys}
+
+
 class ScanService:
     def __init__(self, engine: AsyncEngine, llm: LlamaService, max_upload_mb: int) -> None:
         self.engine = engine
         self.llm = llm
         self.max_bytes = max_upload_mb * 1024 * 1024
         self.kb = load_kb()
+        self.weather: WeatherService | None = None  # set by the container (D-055)
 
     # -- views ---------------------------------------------------------------------------------
     def _citation_view(self, chunk_id: str) -> dict[str, Any] | None:
@@ -498,8 +516,58 @@ class ScanService:
                 by_region[region][status] = int(count)
         return {"days": days, "divisions": list(by_region.values())}
 
+    async def map_summary(self, p: Principal, days: int = 7) -> dict[str, Any]:
+        """Diagnosed scans per division and disease for the outbreak map (spec FR-OUT-5, D-055).
+
+        Counts of the caller's own tenant only, never a user, a scan or a location below the
+        division. k-anonymity: any count below K_ANON is returned as the string "<5", and so is a
+        division total below it, so a single farmer's scan can never be singled out."""
+        authorize(p, "map:read")
+        if days not in (7, 30):
+            raise AppError(422, "days_invalid")
+        async with system_scope(self.engine) as db:
+            rows = (
+                await db.execute(
+                    text(
+                        "SELECT region_code, disease, count(*) FROM scans WHERE tenant_id = :t "
+                        "AND status = 'diagnosed' AND created_at >= :since "
+                        "GROUP BY region_code, disease"
+                    ),
+                    {"t": p.tenant_id, "since": utcnow() - timedelta(days=days)},
+                )
+            ).all()
+        counts: dict[str, dict[str, int]] = {code: {} for code in outbreak_rules.DIVISIONS}
+        for region, disease, count in rows:
+            if region in counts and disease in self.kb.diseases:
+                counts[region][disease] = int(count)
+        divisions = []
+        for code, (bn, en) in outbreak_rules.DIVISIONS.items():
+            total = sum(counts[code].values())
+            divisions.append(
+                {
+                    "region_code": code,
+                    "region_bn": bn,
+                    "region_en": en,
+                    # rounded down to 5s, so total minus the shown cells cannot reveal a hidden one
+                    "total": _k_anon(total) if total < K_ANON else total // K_ANON * K_ANON,
+                    "diseases": {d: _k_anon(n) for d, n in sorted(counts[code].items())},
+                }
+            )
+        return {
+            "days": days,
+            "k": K_ANON,
+            "totals_rounded_down_to": K_ANON,
+            "divisions": divisions,
+            "synthetic": p.tenant_id == "demo",
+            "note": "Counts of photos diagnosed by the app; not confirmed cases.",
+        }
+
     # -- outbreaks -----------------------------------------------------------------------------
-    async def refresh_outbreak(self, tenant: str, disease: str, region: str) -> None:
+    async def refresh_outbreak(self, tenant: str, disease: str, region: str) -> list[str]:
+        """Create or update the ONE open draft for (tenant, disease, division) when the rule fires.
+        The draft carries a weather band (Open-Meteo, cached; unknown if unavailable) and fixed-
+        template text checked by `alert_templates.validate_alert_text` (D-055). Returns the ids of
+        drafts created or updated. Weather is fetched outside any transaction."""
         now = utcnow()
         async with system_scope(self.engine) as db:
             rows = (
@@ -512,17 +580,27 @@ class ScanService:
                     {"t": tenant, "d": disease, "r": region, "since": now - outbreak_rules.WINDOW},
                 )
             ).all()
-            found = outbreak_rules.clusters(
-                (outbreak_rules.Case(r[0], r[1], r[2]) for r in rows), now
-            )
+        found = outbreak_rules.clusters((outbreak_rules.Case(r[0], r[1], r[2]) for r in rows), now)
+        if not found:
+            return []
+        weather = await self.weather.for_division(region) if self.weather is not None else None
+        risk = outbreak_rules.risk_band(weather)
+        ids: list[str] = []
+        async with system_scope(self.engine) as db:
             for cluster in found:
-                await db.execute(
+                message_bn, message_en = self._alert_text(cluster, risk.band)
+                row = await db.execute(
                     text(
                         "INSERT INTO outbreak_alerts (tenant_id, disease, region_code, case_count, "
-                        "window_start, window_end, synthetic) VALUES (:t, :d, :r, :n, :a, :b, :s) "
+                        "window_start, window_end, synthetic, risk_band, weather, message_bn, "
+                        "message_en) VALUES (:t, :d, :r, :n, :a, :b, :s, :rb, "
+                        "CAST(:w AS jsonb), :mbn, :men) "
                         "ON CONFLICT (tenant_id, disease, region_code) WHERE status = 'draft' "
                         "DO UPDATE SET case_count = EXCLUDED.case_count, "
-                        "window_start = EXCLUDED.window_start, window_end = EXCLUDED.window_end"
+                        "window_start = EXCLUDED.window_start, window_end = EXCLUDED.window_end, "
+                        "risk_band = EXCLUDED.risk_band, weather = EXCLUDED.weather, "
+                        "message_bn = EXCLUDED.message_bn, message_en = EXCLUDED.message_en "
+                        "RETURNING id"
                     ),
                     {
                         "t": tenant,
@@ -532,8 +610,46 @@ class ScanService:
                         "a": cluster.first,
                         "b": cluster.last,
                         "s": tenant == "demo",
+                        "rb": risk.band,
+                        "w": json.dumps(
+                            {
+                                **(weather.__dict__ if weather else {}),
+                                "reasons": list(risk.reasons),
+                                "source": "open-meteo" if weather else None,
+                                "rule": outbreak_rules.RISK_RULE_LABEL,
+                            }
+                        ),
+                        "mbn": message_bn,
+                        "men": message_en,
                     },
                 )
+                ids.append(str(row.scalar_one()))
+        return ids
+
+    def _alert_text(
+        self, cluster: outbreak_rules.Cluster, band: str
+    ) -> tuple[str | None, str | None]:
+        names = self.kb.diseases.get(cluster.disease)
+        division = outbreak_rules.DIVISIONS.get(cluster.region_code)
+        if names is None or division is None:
+            return None, None
+        facts = alert_templates.AlertFacts(
+            disease_bn=names["bn"],
+            disease_en=names["en"],
+            division_bn=division[0],
+            division_en=division[1],
+            case_count=cluster.count,
+            window_days=outbreak_rules.WINDOW.days,
+            risk_band=band,
+        )
+        bn, en = alert_templates.render(facts)
+        problems = alert_templates.validate_alert_text(
+            bn, facts, lang="bn"
+        ) + alert_templates.validate_alert_text(en, facts, lang="en")
+        if problems:  # never store text that fails the checks; the screen builds its own label
+            log.error("alert_text_rejected", problems=problems)
+            return None, None
+        return bn, en
 
     def alert_view(self, row: dict[str, Any]) -> dict[str, Any]:
         names = self.kb.diseases.get(row["disease"], {})
@@ -554,6 +670,10 @@ class ScanService:
             "created_at": row["created_at"].isoformat(),
             "unverified": True,
             "synthetic": bool(row.get("synthetic")),
+            "risk_band": row.get("risk_band") or "unknown",
+            "weather": _public_weather(row.get("weather")),
+            "message_bn": row.get("message_bn"),
+            "message_en": row.get("message_en"),
         }
 
     async def list_alerts(self, p: Principal) -> list[dict[str, Any]]:

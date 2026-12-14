@@ -713,6 +713,89 @@ def steps_for(phase: int, offline: bool, db_url: str | None) -> list:
     def p2_stills() -> Step:
         return p2_script("P2 stills manifest current", "check-stills.mjs", "hero stills manifest")
 
+    def focused_suite(name: str, paths: list[str]) -> Step:
+        """Named test files against REAL Postgres + Redis; a missing file or stack is never a PASS."""
+        t0 = time.time()
+        for rel in paths:
+            missing = not_built(name, BACKEND / rel.split("::")[0], "test not written")
+            if missing:
+                return missing
+        env = stack_env()
+        if env is None:
+            return Step(
+                name,
+                "SKIP",
+                0.0,
+                "test stack not running" + ("" if offline else " (use --offline)"),
+            )
+        code, note = run(
+            [PY, "-m", "pytest", *paths, "-q", "-p", "no:cacheprovider", "-rs"],
+            BACKEND,
+            env=env,
+            timeout=1800,
+        )
+        return Step(
+            name, "PASS" if code == 0 else "FAIL", time.time() - t0, "" if code == 0 else note
+        )
+
+    def p6_agent() -> Step:
+        return focused_suite(
+            "P6 agent: fallback, budget, SSE, feedback",
+            [
+                "tests/unit/test_llm_fallback.py",
+                "tests/unit/test_sse.py",
+                "tests/api/test_voice_events.py",
+                "tests/api/test_feedback_api.py",
+                "tests/unit/test_eval_golden.py",
+            ],
+        )
+
+    def p6_golden_eval() -> Step:
+        """Offline golden-set run (static cards, no model): validator + citations + no chemicals."""
+        t0 = time.time()
+        code, note = run([PY, "scripts/eval_golden.py"], BACKEND, timeout=300)
+        return Step(
+            "P6 golden eval (offline)",
+            "PASS" if code == 0 else "FAIL",
+            time.time() - t0,
+            "live numbers need --live + key" if code == 0 else note,
+        )
+
+    def p8_alerts() -> Step:
+        return focused_suite(
+            "P8 alerts: weather, templates, fan-out, race, map, simulation",
+            [
+                "tests/unit/test_alert_weather.py",
+                "tests/unit/test_simulation_domain.py",
+                "tests/api/test_alerts_p8_api.py",
+            ],
+        )
+
+    def p11_hardening() -> Step:
+        return focused_suite(
+            "P11 query counts + authz matrix",
+            ["tests/api/test_query_counts.py", "tests/security/test_authz_matrix.py"],
+        )
+
+    def p11_manual_assets() -> Step:
+        """k6 / chaos / ZAP are run by a person on a local stack; the gate checks they exist and
+        never reports their results (RUNBOOK capacity table stays 'not measured' until then)."""
+        for rel in (
+            "tests/load/k6/read_mix.js",
+            "tests/load/k6/decision_race.js",
+            "infra/chaos/chaos.sh",
+            "infra/zap/rules.tsv",
+        ):
+            missing = not_built("P11 load/chaos/ZAP assets", REPO / rel, "P11 asset")
+            if missing:
+                return missing
+        return Step(
+            "P11 load/chaos/ZAP assets",
+            "PASS",
+            0.0,
+            "present; results only from make load/chaos/zap",
+        )
+
     common = [
         environment,
         openapi,
@@ -748,6 +831,9 @@ def steps_for(phase: int, offline: bool, db_url: str | None) -> list:
             hosted_health,
             hosted_ready,
         ],
+        6: [p6_agent, p6_golden_eval],
+        8: [p8_alerts],
+        11: [p11_hardening, p11_manual_assets],
     }.get(phase, [])
     return [*common, *phase_specific]
 

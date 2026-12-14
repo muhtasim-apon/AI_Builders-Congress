@@ -1,17 +1,70 @@
-# Runbook (spec 22.3) — skeleton
+# Runbook (spec 22.3; Gantt P11/P12; DECISIONS D-056)
 
-Entries below are **procedures not yet rehearsed**. Each is rehearsed and dated in Phase 11/12; until then do not
-tell judges they have been tested.
+**Status column:** "not rehearsed" means the steps are written but nobody has run them end to end.
+A row becomes "rehearsed <date>" only after someone runs it and saves the evidence under `runs/`.
+Do not tell judges a procedure is tested unless its row says rehearsed.
 
+## Incidents
 | Situation | First actions | Status |
 |---|---|---|
-| API asleep / cold start | open `/health`, wait up to 90 s (the UI shows "waking"); keep-warm workflow runs every 10 min in demo windows | not rehearsed |
-| Supabase paused | dashboard → Restore project; then `/health/ready` | not rehearsed |
-| Redis lost | auth rate limits fail **closed**; queue/pub-sub degrade; restart Key Value | not rehearsed |
-| LLM outage | set `ADVICE_MODE=static` (cached/fallback cards only) | not rehearsed (Phase 6) |
-| Budget exhausted | `LLM_DAILY_BUDGET_USD` cap reached → static advice | not rehearsed (Phase 6) |
-| Model integrity alert | roll back to the previous active model version (admin, step-up) | not rehearsed (Phase 9) |
-| Bad advice reported | disable advice for that disease (admin toggle), fix KB/prompt, re-eval, re-enable | not rehearsed (Phase 6) |
-| Audit chain broken | freeze admin actions; `SELECT audit_verify_chain()` returns the first bad row id; investigate | verified in test DB (see tests/integration) |
-| Key leak | rotate in this order: Anthropic, DB, S3, `SECRET_KEY` (forces re-login) | not rehearsed |
-| Restore drill | `make restore-drill` | stub (Phase 12) |
+| API asleep / cold start | open `/health/ready`, wait up to 90 s (the UI shows "waking"); keep-warm runs every 10 min (see below) | not rehearsed |
+| Supabase paused | Supabase dashboard → Restore project; then `/health/ready` | not rehearsed |
+| Redis lost | logins, OTP, demo sessions and the LLM cap/budget fail **closed** (no model calls); SSE answers 503 and the UI falls back to polling; restore the Key Value instance | not rehearsed |
+| LLM outage | the fallback model is tried once (`LLM_FALLBACK_MODEL`), then the static card is served automatically; to stop calls entirely set `ADVICE_MODE=static` and redeploy | fallback covered by `tests/unit/test_llm_fallback.py`; outage not rehearsed |
+| Budget exhausted | `LLM_DAILY_CALL_CAP` or `LLM_DAILY_BUDGET_USD` (needs `LLM_COST_PER_1K_*`) reached → static cards until 00:00 UTC; raise only after checking `cg:llm_cost_usd:<date>` in Redis | covered by tests; not rehearsed live |
+| Bad advice reported | read `advice_feedback` counts in `/scans-stats`; fix the KB/prompt; run `python scripts/eval_golden.py` (offline) and `--live`; redeploy | not rehearsed |
+| Wrong outbreak draft | reviewer rejects it (step-up); nothing reached farmers because fan-out runs only after approval | covered by `tests/api/test_alerts_p8_api.py` |
+| Approved alert was wrong | approved alerts cannot be un-sent: post a correction as a new alert; record the event in `DECISIONS.md` | not rehearsed |
+| Push failures | after 3 failures a subscription is deleted automatically; in-app notifications are unaffected | covered by tests |
+| Demo data mess | demo admin → `DELETE /api/v1/admin/simulations` (removes simulated scans and demo alerts only), then `make seed-demo` | covered by tests |
+| Audit chain broken | freeze admin actions; `SELECT audit_verify_chain()` returns the first bad row id; investigate | verified in test DB |
+| Key leak | rotate in this order: LLM key (Meta), Sarvam key, DB password, `SECRET_KEY` (forces re-login, makes encrypted transcripts/push subscriptions unreadable → users re-subscribe) | not rehearsed |
+
+## Deploy and rollback
+1. Merge to `main` with green CI. `cropguardian-deploy.yml` calls the Render deploy hook, then smoke-tests `/health/ready`.
+2. **If the smoke test fails:** Render → service → *Events* → pick the previous successful deploy → *Rollback*. Vercel: *Deployments* → previous → *Promote to Production*.
+3. **Migrations are forward-only in production.** Each `infra/supabase/00NN_*.sql` checks the current
+   `alembic_version` first and runs in one transaction. A rollback of the app must still work on the
+   newer schema: new columns are nullable or defaulted (0006 is). If not, restore from backup (below).
+4. **Rehearsal (P12):** deploy a harmless change, roll it back with step 2, and note the time it took in the table below.
+
+| Rehearsal | Date | Time to roll back | Evidence |
+|---|---|---|---|
+| App rollback (Render) | — | — | not rehearsed |
+| Frontend rollback (Vercel) | — | — | not rehearsed |
+
+## Backup and restore drill
+Supabase free tier keeps daily backups (no point-in-time recovery). The drill proves we can rebuild
+from our own dump too.
+1. Dump: `pg_dump "$SUPABASE_DB_URL" --format=custom --no-owner --no-privileges -f runs/backup/cg-$(date -u +%F).dump`
+   (the session-pooler URL from the Supabase dashboard; never commit the dump: it holds personal data).
+2. Restore into a throwaway local database: `docker compose -f docker-compose.test.yml up -d postgres`, then
+   `pg_restore --no-owner -d postgresql://postgres:postgres@127.0.0.1:55432/postgres runs/backup/cg-<date>.dump`.
+3. Check: `SELECT version_num FROM alembic_version`, row counts of `users`, `scans`, `outbreak_alerts`,
+   and `SELECT audit_verify_chain()` (must return NULL = chain intact).
+4. Delete the dump and the throwaway database: `docker compose -f docker-compose.test.yml down -v`; `rm runs/backup/*.dump`.
+5. Record the date, duration and the checks above here.
+
+| Drill | Date | Duration | Result |
+|---|---|---|---|
+| pg_dump → local restore → checks | — | — | not rehearsed |
+
+## Keep-warm
+`.github/workflows/cropguardian-keepwarm.yml` pings `$HOSTED_API_URL/health/ready` every 10 minutes
+(3 tries, 60 s each), which keeps the free Render API awake and stops Supabase pausing for inactivity.
+It runs only when the repository variable `HOSTED_API_URL` is set.
+- Before a demo or judging window: set `HOSTED_API_URL` (Settings → Variables), then run the workflow once by hand (*Run workflow*) 15 minutes before.
+- After the window: clear the variable so the free-tier hours are not used up.
+
+## Capacity (measured numbers only)
+Filled in only from a real run of `make load` / `make chaos` (results saved in `runs/load/` and
+`runs/chaos/`). Rate limits stay at their production values during these runs.
+
+| Stack | Scenario | VUs | Requests/s | p95 (ms) | Unexpected-status rate | 429 rate | Date |
+|---|---|---|---|---|---|---|---|
+| local `make up-prod` (api ×3) | read_mix | — | — | — | — | — | not measured |
+| local `make up-prod` (api ×3) | decision_race | — | — | — | — | — | not measured |
+| local `make up-prod` | chaos: one api killed | — | — | — | — | — | not measured |
+| Render free (1 instance) | — | — | — | — | — | — | never load-tested by policy |
+
+Query counts per list request are fixed and capped at 12 statements (`tests/api/test_query_counts.py`).
