@@ -13,6 +13,8 @@ import {
   Megaphone,
   Mic,
   ShieldCheck,
+  ThumbsDown,
+  ThumbsUp,
 } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -45,6 +47,7 @@ import {
   useMarkNotificationsRead,
   useNotifications,
   useScan,
+  useScanFeedback,
   useScans,
   type OutbreakAlert,
   type Scan,
@@ -560,6 +563,7 @@ export function ResultPage() {
         </>
       ) : null}
       {s.status === 'not_sure' ? <NotSure scan={s} /> : null}
+      {s.advice && s.advice_source !== 'none' ? <AdviceFeedback scan={s} /> : null}
 
       <Button asChild size="xl-farmer" variant="secondary">
         <Link to={`/app/ask?scan=${encodeURIComponent(s.id)}`}>
@@ -585,6 +589,48 @@ export function ResultPage() {
         </p>
       </details>
     </section>
+  )
+}
+
+function AdviceFeedback({ scan }: { scan: Scan }) {
+  const { t } = useTranslation()
+  const save = useScanFeedback(scan.id)
+  if (scan.my_feedback != null) {
+    return (
+      <p role="status" className="rounded-lg border border-border bg-surface p-4">
+        {t('result.feedback.thanks')}
+      </p>
+    )
+  }
+  return (
+    <Card>
+      <p className="text-lg font-semibold">{t('result.feedback.question')}</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <Button
+          size="xl-farmer"
+          variant="outline"
+          disabled={save.isPending}
+          onClick={() => save.mutate(true)}
+        >
+          <ThumbsUp className="h-6 w-6" aria-hidden="true" />
+          {t('result.feedback.helpful')}
+        </Button>
+        <Button
+          size="xl-farmer"
+          variant="outline"
+          disabled={save.isPending}
+          onClick={() => save.mutate(false)}
+        >
+          <ThumbsDown className="h-6 w-6" aria-hidden="true" />
+          {t('result.feedback.notHelpful')}
+        </Button>
+      </div>
+      {save.isError ? (
+        <p role="alert" className="mt-3 text-sm text-danger">
+          {t('errors.generic')}
+        </p>
+      ) : null}
+    </Card>
   )
 }
 

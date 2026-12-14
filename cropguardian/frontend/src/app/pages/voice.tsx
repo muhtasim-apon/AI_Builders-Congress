@@ -397,7 +397,7 @@ export function VoicePage() {
     client.setQueryData<VoiceConfig>(voiceKeys.config, (c) => c && { ...c, consent_granted: false })
   }
 
-  const deleteAll = async () => {
+  const deleteConversation = async () => {
     if (!id) return
     setDeleting(true)
     try {
@@ -406,7 +406,7 @@ export function VoicePage() {
         if (item.conversationId === id) await voiceOutbox.remove(item.key)
       }
       client.removeQueries({ queryKey: voiceKeys.conversation(id) })
-      navigate('/app', { replace: true })
+      navigate('/app/ask', { replace: true })
     } catch (err) {
       setNotice({ kind: 'error', code: err instanceof ApiError ? err.code : 'generic' })
     } finally {
@@ -597,7 +597,7 @@ export function VoicePage() {
         title={t('voice.delete.title')}
         description={t('voice.delete.body')}
         confirmLabel={t('voice.delete.confirm')}
-        onConfirm={() => void deleteAll()}
+        onConfirm={() => void deleteConversation()}
         loading={deleting}
       />
     </section>

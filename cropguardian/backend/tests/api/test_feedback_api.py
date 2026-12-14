@@ -56,6 +56,20 @@ def test_a_farmer_rates_their_scan_and_can_change_their_mind():
         assert rows == [(True, "worked")]  # one row per farmer per scan, updated
 
 
+def test_the_scan_shows_the_farmers_own_answer_so_the_question_is_not_asked_again():
+    with voice_app() as (api, app):
+        install(app, StubLlm(intent=SURE))
+        owner = farmer(api)
+        scan_id = own_scan(owner)
+        assert owner.get(f"/api/v1/scans/{scan_id}").json()["my_feedback"] is None
+        owner.post(f"/api/v1/scans/{scan_id}/feedback", {"helpful": False})
+        assert owner.get(f"/api/v1/scans/{scan_id}").json()["my_feedback"] is False
+        owner.post(f"/api/v1/scans/{scan_id}/feedback", {"helpful": True})
+        assert owner.get(f"/api/v1/scans/{scan_id}").json()["my_feedback"] is True
+        listed = owner.get("/api/v1/scans").json()["scans"]
+        assert all("my_feedback" not in s for s in listed)  # only the single-result view
+
+
 def test_a_farmer_rates_an_advice_turn():
     with voice_app() as (api, app):
         install(app, StubLlm(intent=SURE))

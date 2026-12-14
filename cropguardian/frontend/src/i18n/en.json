@@ -93,8 +93,10 @@
     "showHeatmap": "Where the AI looked",
     "otherChances": "Other possibilities",
     "feedback": {
+      "question": "Was this advice useful?",
       "helpful": "This helped",
-      "notHelpful": "This did not help"
+      "notHelpful": "This did not help",
+      "thanks": "Thank you! Your answer is saved."
     }
   },
   "advice": {
@@ -799,7 +801,7 @@
       "unsupported_image_type": "The photo could not be opened. Please try another one."
     },
     "delete": {
-      "button": "Delete all",
+      "button": "Delete this conversation",
       "title": "Delete this conversation?",
       "body": "Your questions and answers will be deleted now. This cannot be undone.",
       "confirm": "Delete"

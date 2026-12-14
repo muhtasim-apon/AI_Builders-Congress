@@ -606,7 +606,7 @@ describe('voice page', { timeout: 20_000 }, () => {
     const dialog = await screen.findByRole('alertdialog')
     expect(deleted).toBe(false)
     await user.click(within(dialog).getByRole('button', { name: bnText('voice.delete.confirm') }))
-    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app'))
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app/ask'))
     expect(deleted).toBe(true)
   })
 
