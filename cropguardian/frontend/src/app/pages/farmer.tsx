@@ -29,7 +29,6 @@ import {
   BotanicalGrowth,
   CropScanAnimation,
   LivingFieldContours,
-  MotionToggle,
 } from '../../components/app/LivingEarth'
 import { useUiPrefs, TEXT_SCALES } from '../../lib/uiPrefs'
 import { AnimatedOutlet } from '../../components/app/PageTransition'
@@ -141,7 +140,6 @@ export function FarmerHomePage() {
   const scans = useScans()
   const alerts = useAlerts()
   const kb = useKbSources()
-  const demo = state?.role?.startsWith('DEMO_') ?? false
   const all = scans.data ?? []
   // "Confident" = the model gave an answer instead of abstaining; it is not a correctness claim.
   const confident = all.filter((s) => s.status !== 'not_sure').length
@@ -150,10 +148,7 @@ export function FarmerHomePage() {
   return (
     <section>
       <header className="earth-page-heading">
-        <div className="flex flex-wrap items-center gap-3">
-          <p>{formatDate(new Date(), locale)}</p>
-          {demo ? <SimulatedBadge /> : null}
-        </div>
+        <p>{formatDate(new Date(), locale)}</p>
         <h1>
           {t(`farmerHome.greeting.${dayPart(new Date())}`, { name: state?.display_name ?? '' })}
         </h1>
@@ -799,10 +794,6 @@ export function MorePage() {
       </Link>
       <div className="earth-settings-group">
         <h2 className="text-card">{t('earth.accessibility')}</h2>
-        <div className="earth-settings-row">
-          <span>{t('earth.motion')}</span>
-          <MotionToggle />
-        </div>
         <div className="earth-settings-row">
           <label htmlFor="text-size">{t('earth.textSize')}</label>
           <select

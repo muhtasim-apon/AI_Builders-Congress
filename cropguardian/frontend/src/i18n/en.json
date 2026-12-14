@@ -523,7 +523,7 @@
     },
     "more": {
       "title": "More",
-      "trust": "Trust Centre: sources and limits",
+      "trust": "Trust Centre",
       "sessions": "My sign-ins",
       "logout": "Sign out",
       "language": "Language"
@@ -647,14 +647,11 @@
     "authBody": "Photos, cited guidance and area alerts. Together in one place, in Bangla.",
     "footer": "For rice farmers in Bangladesh. Published guidance to support decisions; not a substitute for an agronomist.",
     "credits": "Photography and asset credits",
-    "motionPause": "Pause animation",
-    "motionResume": "Enable animation",
     "farmerIntro": "How would you like to care for your rice today?",
     "scanTitle": "Noticed a change in your rice leaves?",
     "scanBody": "Share a clear photograph. Learn about possible disease and next steps.",
     "guidance": "Knowledge sources",
     "accessibility": "Make it comfortable",
-    "motion": "Screen animation",
     "textSize": "Text size",
     "text100": "Standard",
     "text115": "Large",
