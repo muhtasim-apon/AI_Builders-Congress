@@ -74,7 +74,24 @@ class Settings(BaseSettings):
     llm_timeout_s: float = Field(default=20.0, ge=2, le=60)
     llm_daily_call_cap: int = Field(default=400, ge=0, le=20_000)  # hard stop on spend per day
     llm_daily_budget_usd: float = Field(default=2.0, ge=0)
+    # Second model tried once when the first times out, is rate-limited, errors (5xx) or returns
+    # no usable JSON (Gantt P6 "fallback"; D-054). Empty = no fallback.
+    llm_fallback_model: str = ""
+    # Price per 1,000 tokens from the provider's price page, typed by the owner. Both 0 = the
+    # price is unknown, so only LLM_DAILY_CALL_CAP limits spend (no invented cost figure).
+    llm_cost_per_1k_input_usd: float = Field(default=0.0, ge=0, le=1.0)
+    llm_cost_per_1k_output_usd: float = Field(default=0.0, ge=0, le=1.0)
     advice_mode: Literal["live", "static"] = "live"
+
+    # --- Web Push for approved alerts (spec 3: pywebpush + VAPID; DECISIONS D-055). All three
+    # empty = in-app notifications only. The private key is a secret: Render dashboard only.
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = ""  # mailto: or https: contact the push services may use
+
+    # --- weather for outbreak drafts (Open-Meteo, no key; DECISIONS D-055) ----------------------
+    weather_enabled: bool = True
+    weather_base_url: str = "https://api.open-meteo.com"
 
     # --- outbound allow-list (spec 16.7 / 17.3) -----------------------------------------------
     outbound_allowlist: list[str] = Field(
@@ -186,6 +203,13 @@ class Settings(BaseSettings):
             problems.append("STT_API_KEY is required when VOICE_MODE=live and STT_PROVIDER=sarvam")
         if self.stt_provider == "fake" and self.voice_mode != "off":
             problems.append("STT_PROVIDER=fake is for local development and tests only")
+        vapid = (self.vapid_public_key, self.vapid_private_key, self.vapid_subject)
+        if any(vapid) and not all(vapid):
+            problems.append("VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT go together")
+        if self.vapid_subject and not self.vapid_subject.startswith(("mailto:", "https://")):
+            problems.append("VAPID_SUBJECT must be a mailto: or https: contact")
+        if self.llm_fallback_model and self.llm_fallback_model == self.llm_model:
+            problems.append("LLM_FALLBACK_MODEL must differ from LLM_MODEL")
         problems.extend(self._verification_skip_problems())
         if problems:
             # Only the *names* of failed checks are reported; values are never echoed.

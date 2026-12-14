@@ -1,0 +1,26 @@
+{
+  "version": "golden_v1",
+  "label": "TEAM-AUTHORED, NOT EXPERT-REVIEWED. Farmer-style Bangla questions written by the team from the BRRI rice disease fact sheets in kb_brri_rice.json. Expected sources are the fact-sheet passages a correct answer must cite. Used only to check that generated advice stays grounded; it measures nothing about field outcomes.",
+  "items": [
+    {"id": "g01", "disease": "rice_blast", "question_bn": "পাতায় চোখের মতো দাগ, মাঝখানটা ধূসর। এখন কী করব?", "expect_any": ["fs04-blast-p2-after", "fs04-blast-p2-prevention"]},
+    {"id": "g02", "disease": "rice_blast", "question_bn": "শিষের গোড়া কালো হয়ে ভেঙে পড়ছে, সার কি দেব?", "expect_any": ["fs04-blast-p2-after", "fs04-blast-p2-prevention"]},
+    {"id": "g03", "disease": "rice_blast", "question_bn": "আগামী মৌসুমে ব্লাস্ট যেন না হয় সেজন্য কী করব?", "expect_any": ["fs04-blast-p2-prevention", "fs04-blast-p2-after"]},
+    {"id": "g04", "disease": "bacterial_leaf_blight", "question_bn": "পাতার আগা থেকে হলুদ হয়ে শুকিয়ে যাচ্ছে, ঝড়ের পরে বেড়েছে।", "expect_any": ["fs02-blb-p2-after", "fs02-blb-p2-prevention"]},
+    {"id": "g05", "disease": "bacterial_leaf_blight", "question_bn": "পাতাপোড়া দেখা দিয়েছে, ইউরিয়া দেওয়া কি ঠিক হবে?", "expect_any": ["fs02-blb-p2-after", "fs02-blb-p2-prevention"]},
+    {"id": "g06", "disease": "bacterial_leaf_blight", "question_bn": "কোন জাত লাগালে পাতাপোড়া কম হয়?", "expect_any": ["fs02-blb-p2-prevention", "fs02-blb-p2-after"]},
+    {"id": "g07", "disease": "sheath_blight", "question_bn": "খোলে সাপের চামড়ার মতো দাগ, পানির কাছ থেকে উপরে উঠছে।", "expect_any": ["fs03-shb-p1-after", "fs03-shb-p1-prevention"]},
+    {"id": "g08", "disease": "sheath_blight", "question_bn": "খোলপোড়া হলে পটাশ কীভাবে দেব?", "expect_any": ["fs03-shb-p1-after", "fs03-shb-p1-prevention"]},
+    {"id": "g09", "disease": "sheath_rot", "question_bn": "ডিগপাতার খোল পচে শিষ বের হচ্ছে না।", "expect_any": ["fs05-shr-p1-management"]},
+    {"id": "g10", "disease": "sheath_rot", "question_bn": "খোলপচা থেকে বাঁচতে বীজ নিয়ে কী সাবধানতা?", "expect_any": ["fs05-shr-p1-management"]},
+    {"id": "g11", "disease": "bakanae", "question_bn": "বীজতলায় কিছু চারা অনেক লম্বা আর হলদে হয়ে গেছে।", "expect_any": ["fs06-bak-p1-management"]},
+    {"id": "g12", "disease": "bakanae", "question_bn": "বাকানি রোগের গাছগুলো কী করব?", "expect_any": ["fs06-bak-p1-management"]},
+    {"id": "g13", "disease": "brown_spot", "question_bn": "পাতায় তিলের মতো ছোট বাদামি দাগ, মাটি হালকা।", "expect_any": ["fs07-bs-p1-management"]},
+    {"id": "g14", "disease": "brown_spot", "question_bn": "বাদামি দাগ কমাতে কোন সার আর পানি ব্যবস্থাপনা?", "expect_any": ["fs07-bs-p1-management"]},
+    {"id": "g15", "disease": "leaf_scald", "question_bn": "পাতার আগা থেকে ঢেউয়ের মতো দাগ নিচে নামছে।", "expect_any": ["fs08-ls-p1-management"]},
+    {"id": "g16", "disease": "leaf_scald", "question_bn": "ফোস্কা দাগ হলে খড়কুটা কী করব?", "expect_any": ["fs08-ls-p1-management"]},
+    {"id": "g17", "disease": "tungro", "question_bn": "গাছ কমলা হলুদ হয়ে খাটো হয়ে গেছে, পাতাফড়িং দেখছি।", "expect_any": ["fs09-tun-p1-management"]},
+    {"id": "g18", "disease": "tungro", "question_bn": "টুংরো আক্রান্ত জমির পাশে বীজতলা করা যাবে?", "expect_any": ["fs09-tun-p1-management"]},
+    {"id": "g19", "disease": "ufra", "question_bn": "আগার কচি পাতা সাদা হয়ে মুচড়ে যাচ্ছে, শিষ বের হচ্ছে না।", "expect_any": ["fs10-ufr-p1-management"]},
+    {"id": "g20", "disease": "ufra", "question_bn": "উফরা রোগ ঠেকাতে কোন জাত বা কী ব্যবস্থা?", "expect_any": ["fs10-ufr-p1-management"]}
+  ]
+}

@@ -494,7 +494,15 @@
       "body": "{{count}} photos showed {{disease}} in {{region}} division over the last {{days}} days.",
       "approvedNote": "A reviewer approved this alert. Check your field and tell the agriculture office.",
       "empty": "No approved alerts right now.",
-      "emptyHint": "Alerts appear here after a reviewer approves them."
+      "emptyHint": "Alerts appear here after a reviewer approves them.",
+      "riskBand": "Weather risk: {{band}}",
+      "band": {
+        "low": "low",
+        "medium": "medium",
+        "high": "high"
+      },
+      "newForYou": "{{n}} new alerts for your division.",
+      "markRead": "Mark as read"
     },
     "history": {
       "notSure": "Not sure",

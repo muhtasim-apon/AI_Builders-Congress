@@ -9,6 +9,8 @@ GET    /api/v1/voice/conversations/{id}           one, with its turns
 DELETE /api/v1/voice/conversations/{id}           delete it and all its turns
 POST   /api/v1/voice/conversations/{id}/turns     multipart audio, text or answer (+ image)
 GET    /api/v1/voice/turns/{id}                   poll every 2 s
+GET    /api/v1/voice/turns/{id}/events            the same view as Server-Sent Events (D-054)
+POST   /api/v1/voice/turns/{id}/feedback          was the advice helpful? (D-054)
 GET    /api/v1/help/contacts?region=BD-X          office guidance (+ a call centre once verified)
 
 Farmers only (real or demo). Another farmer's id answers 404, never 403. VOICE_MODE=off makes
@@ -19,11 +21,13 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, File, Form, Header, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, Response, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.api import deps
-from app.api.v1.scans import Me
+from app.api.v1.scans import FeedbackIn, Me, feedback_of
+from app.core import sse
 from app.core.authz import Principal, Resource, authorize
 from app.core.errors import AppError
 from app.services.scans import looks_like_image
@@ -139,6 +143,55 @@ async def add_turn(
 @router.get("/voice/turns/{turn_id}")
 async def get_turn(turn_id: str, p: Farmer, container: deps.Ctn) -> dict[str, Any]:
     return await voice_of(container).get_turn(p, turn_id)
+
+
+@router.post("/voice/turns/{turn_id}/feedback")
+async def turn_feedback(
+    turn_id: str, body: FeedbackIn, p: Farmer, container: deps.Ctn
+) -> dict[str, Any]:
+    voice_of(container).ensure_enabled(p)  # VOICE_MODE=off -> 404 like every other voice route
+    await container.limiter.enforce("feedback", p.user_id)
+    return await feedback_of(container).give(
+        p, "turn", turn_id, helpful=body.helpful, reason=body.reason
+    )
+
+
+FINAL_TURN_STATES = frozenset({"done", "failed"})
+
+
+@router.get(
+    "/voice/turns/{turn_id}/events",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}}}},
+)
+async def turn_events(
+    turn_id: str, request: Request, p: Farmer, container: deps.Ctn
+) -> StreamingResponse:
+    """Live status of one turn. Same checks as the polling endpoint (another farmer's id -> 404),
+    checked before the stream opens; at most 3 streams per farmer; ends after 90 s."""
+    if not sse.origin_ok(request.headers.get("origin"), deps.allowed_origins(container.settings)):
+        raise AppError(403, "origin_not_allowed")
+    agent = voice_of(container)
+    await agent.get_turn(p, turn_id)  # 404 before any stream or slot
+    key = await sse.acquire_slot(container.redis, p.user_id)
+    redis = container.redis
+
+    async def fetch() -> dict[str, Any]:
+        return await agent.get_turn(p, turn_id)
+
+    async def body() -> Any:
+        try:
+            async for frame in sse.poll_stream(
+                fetch, lambda view: view.get("status") in FINAL_TURN_STATES
+            ):
+                if await request.is_disconnected():
+                    return
+                yield frame
+        finally:
+            if redis is not None:
+                await sse.release_slot(redis, key)
+
+    return StreamingResponse(body(), media_type="text/event-stream", headers=sse.HEADERS)
 
 
 @router.get("/help/contacts")
