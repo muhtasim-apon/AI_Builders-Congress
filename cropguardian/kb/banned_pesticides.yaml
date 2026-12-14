@@ -1,0 +1,20 @@
+# Pesticide active ingredients banned in Bangladesh (spec 10.1, validator V5). Only entries with an
+# official order are listed. Cancelled or expired product REGISTRATIONS (bd_ppw_cancelled_pesticides,
+# 8321 rows on 2026-12-14) are not bans and are deliberately not used here.
+# INCOMPLETE: press reports give 21 to 40 banned pesticides over the years, but no official list of
+# them was found on the Plant Protection Wing site on 2026-12-14. Absence here never means "allowed".
+# So chemical advice stays off; only a person (Salwa) may change that after review.
+version: 1
+complete: false
+chemical_advice_enabled: false
+reviewed_by: null
+entries:
+  - id: carbofuran
+    names_bn: ["কার্বোফুরান", "ফুরাডান"]
+    names_en: ["carbofuran", "furadan"]
+    status: banned
+    source_id: bd_moa_carbofuran_ban_2023
+    order_no: "12.00.0000.026.39.001.23.33"
+    order_date: "2023-01-12"
+    gazette_date: "2023-01-18"
+    effective_note: "Renewal, import and use of registered carbofuran products were allowed until June 2023 and not after (read from the scanned gazette page by Claude; not yet checked by a person). The gazette names carbofuran only; Furadan is a product name for it."

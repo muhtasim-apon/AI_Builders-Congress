@@ -13,9 +13,11 @@ from app.core.platform_settings import defaults
 from app.core.ratelimit import RateLimiter
 from app.core.redis import make_redis
 from app.core.sessions import SessionStore
+from app.rag.retriever import Retriever
 from app.services.alert_notify import AlertNotifier
 from app.services.auth import AuthService
 from app.services.feedback import FeedbackService
+from app.services.kb_admin import KbAdminService
 from app.services.llm import LlamaService
 from app.services.notify import Notifier
 from app.services.scans import ScanService
@@ -43,6 +45,7 @@ class Container:
     feedback: FeedbackService | None = None
     alerts: AlertNotifier | None = None
     simulation: SimulationService | None = None
+    kb_admin: KbAdminService | None = None
 
     async def close(self) -> None:
         await self.notifier.aclose()
@@ -76,6 +79,10 @@ def build_container(settings: Settings, engine: AsyncEngine) -> Container:
     llm = LlamaService(settings, redis)
     scans = ScanService(engine, llm, settings.max_upload_mb)
     scans.weather = WeatherService(settings, redis)
+    if settings.retriever == "hybrid":
+        scans.retriever = Retriever(
+            engine, settings, min_cosine=float(defaults()["advice.rag_min_score"])
+        )
     # disease names bias speech-to-text towards the words farmers use for them (Sarvam keyterms)
     keyterms = tuple(n for names in scans.kb.diseases.values() for n in names.values())
     stt = SttService(settings, redis, keyterms=keyterms)
@@ -83,5 +90,5 @@ def build_container(settings: Settings, engine: AsyncEngine) -> Container:
     return Container(
         settings, engine, redis, sessions, limiter, captcha, notifier, auth, UsersService(engine),
         llm, scans, voice, FeedbackService(engine), AlertNotifier(settings, engine),
-        SimulationService(engine, scans),
+        SimulationService(engine, scans), KbAdminService(engine, settings.retriever),
     )  # fmt: skip

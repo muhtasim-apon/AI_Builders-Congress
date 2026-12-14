@@ -163,6 +163,9 @@ async def load(
 
 async def record_version(session: AsyncSession) -> dict[str, Any]:
     """Compute kb_version over active chunks and store it (no-op if unchanged)."""
+    # One writer at a time: two admins retiring different documents must not both record a version
+    # computed without the other's change. Released when the transaction ends.
+    await session.execute(text("SELECT pg_advisory_xact_lock(hashtext('kb_version'))"))
     rows = (
         await session.execute(
             text(

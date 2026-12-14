@@ -32,8 +32,17 @@ from app.core.errors import AppError
 from app.core.logging import get_logger
 from app.core.tenancy import db_context_for
 from app.db.session import session_scope, system_scope
-from app.domain import advice_validator, alert_templates, decision, kb_search, outbreak_rules
+from app.domain import (
+    advice_validator,
+    alert_templates,
+    decision,
+    fallback_cards,
+    kb_search,
+    outbreak_rules,
+)
+from app.rag.retriever import Retrieval, Retriever
 from app.services import events
+from app.services.kb_admin import tables_missing
 from app.services.llm import (
     ADVICE_PROMPT_VERSION,
     VISION_PROMPT_VERSION,
@@ -212,6 +221,7 @@ class ScanService:
         self.max_bytes = max_upload_mb * 1024 * 1024
         self.kb = load_kb()
         self.weather: WeatherService | None = None  # set by the container (D-055)
+        self.retriever: Retriever | None = None  # set when RETRIEVER=hybrid (D-060)
 
     # -- views ---------------------------------------------------------------------------------
     def _citation_view(self, chunk_id: str) -> dict[str, Any] | None:
@@ -262,44 +272,81 @@ class ScanService:
     ) -> dict[str, Any]:
         """Verbatim BRRI text, so it can never contain an invented number or chemical.
         `from_photo=False` (voice advice from words or answers only) must not claim a photo."""
-        names = self.kb.diseases[disease]
-        steps: list[str] = []
-        cites: list[str] = []
-        for hit in hits:
-            if hit.chunk.topic not in ("cultural", "prevention"):
-                continue
-            body = hit.chunk.text.split(":", 1)[-1]
-            for item in (s.strip(" ।;") for s in re.split(r"[;।]", body)):
-                if item and len(item) <= advice_validator.MAX_STEP_CHARS and len(steps) < 5:
-                    steps.append(item + "।")
-            cites.append(hit.chunk.id)
-            if len(steps) >= 5:
-                break
-        if not steps:
-            steps = ["আপনার উপজেলা কৃষি অফিস বা উপসহকারী কৃষি কর্মকর্তার সাথে যোগাযোগ করুন।"]
-            cites = [hits[0].chunk.id] if hits else []
-        return {
-            "summary_bn": (
-                f"{'ছবিটি দেখে' if from_photo else 'আপনার বর্ণনা থেকে'} মনে হচ্ছে এটি "
-                f"{names['bn']} হতে পারে। "
-                "নিচের ধাপগুলো ব্রি-এর ফ্যাক্ট শীট থেকে হুবহু নেয়া।"
-            ),
-            "steps_bn": steps,
-            "chemical": None,
-            "safety_bn": SAFETY_BN,
-            "citations": cites,
-        }
+        return fallback_cards.disease_card(
+            self.kb.diseases[disease]["bn"],
+            [h.chunk for h in hits],
+            SAFETY_BN,
+            from_photo=from_photo,
+        )
+
+    def healthy_card(self) -> dict[str, Any]:
+        """Cited general-care steps for a healthy leaf (CC-07)."""
+        return fallback_cards.general_card(
+            fallback_cards.HEALTHY_SUMMARY, self.kb.by_id(), SAFETY_BN
+        )
 
     def citations_view(self, chunk_ids: list[str]) -> list[dict[str, Any]]:
         """Resolved citations for ids (unknown ids are dropped)."""
         return [c for c in (self._citation_view(i) for i in chunk_ids) if c]
+
+    async def retrieve(self, disease: str, question: str | None = None) -> list[kb_search.Hit]:
+        """Up to 8 chunks for a disease; [] means no advice may be written.
+
+        With the hybrid retriever, a failed gate is a real answer (no usable passage, e.g. the
+        document was retired) and is returned as []. Errors fail closed the same way; only a
+        database without the kb tables (0007 not applied, so nothing can be retired) uses the
+        bundled search."""
+        if self.retriever is not None:
+            names = self.kb.diseases[disease]
+            try:
+                found = await self.retriever.retrieve(
+                    disease=disease,
+                    disease_bn=names["bn"],
+                    disease_en=names["en"],
+                    question=question or "",
+                )
+            except Exception as exc:  # type only: messages may carry SQL parameters
+                missing = tables_missing(exc)
+                log.warning("retriever_degraded", error=type(exc).__name__, legacy=missing)
+                if not missing:
+                    return []
+            else:
+                if not found.gate.passed:
+                    await self._record_gap(disease, found)
+                    return []
+                by_id = self.kb.by_id()
+                hits = [
+                    kb_search.Hit(by_id[cid], 1.0 / rank)
+                    for rank, cid in enumerate(found.ids, start=1)
+                    if cid in by_id
+                ]
+                if len(hits) != len(found.ids):  # the database and the bundled KB have diverged
+                    log.warning("kb_drift", unknown=len(found.ids) - len(hits))
+                return hits
+        return kb_search.search(self.kb.chunks, disease=disease, k=kb_search.MAX_K)
+
+    async def _record_gap(self, disease: str, found: Retrieval) -> None:
+        """`kb.gap` audit event (spec 10.4): disease code and counts, never the question."""
+        log.info("kb_gap", disease=disease, support=found.gate.disease_support)
+        try:
+            async with system_scope(self.engine) as db:
+                await events.record(
+                    db,
+                    action="kb.gap",
+                    actor_role="system",
+                    object_type="disease",
+                    object_id=disease,
+                    after={"mode": found.mode, "support": found.gate.disease_support},
+                )
+        except Exception as exc:  # losing the event must not lose the farmer's result
+            log.warning("kb_gap_not_recorded", error=type(exc).__name__)
 
     async def make_advice(
         self, disease: str, question: str | None = None, *, from_photo: bool = True
     ) -> tuple[dict[str, Any], list[str], str]:
         """Validated advice for a disease. `question` (voice agent, already scrubbed) only lets the
         farmer's words order the steps; scans call this without it (behaviour unchanged)."""
-        hits = kb_search.search(self.kb.chunks, disease=disease, k=kb_search.MAX_K)
+        hits = await self.retrieve(disease, question)
         if not hits:
             return {}, [], "none"
         retrieved = {h.chunk.id: h.chunk.text for h in hits}
@@ -320,6 +367,14 @@ class ScanService:
             log.info("advice_rejected", disease=disease, errors=errors)
         card = self.static_card(disease, hits, from_photo=from_photo)
         return card, card["citations"], "static_card"
+
+    async def _advice_for(self, result: decision.Decision) -> tuple[dict[str, Any], list[str], str]:
+        if result.status == "diagnosed" and result.disease:
+            return await self.make_advice(result.disease)
+        if result.status == "healthy":
+            card = self.healthy_card()
+            return card, list(card["citations"]), "static_card"
+        return {}, [], "none"
 
     # -- create --------------------------------------------------------------------------------
     async def create(
@@ -361,11 +416,7 @@ class ScanService:
                 result = decision.Decision(status="not_sure", reason="model_error")
         crop = result.crop
 
-        advice: dict[str, Any] = {}
-        citations: list[str] = []
-        advice_source = "none"
-        if result.status == "diagnosed" and result.disease:
-            advice, citations, advice_source = await self.make_advice(result.disease)
+        advice, citations, advice_source = await self._advice_for(result)
         latency_ms = int((utcnow() - started).total_seconds() * 1000)
         if triage is not None:  # audit trail of what the model actually said (staff-visible only)
             advice = {**advice, "triage": triage}

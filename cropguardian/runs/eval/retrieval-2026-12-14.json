@@ -1,0 +1,712 @@
+{
+ "label": "team-authored, not expert-validated",
+ "golden_version": "2026-12-14",
+ "kb": "kb-brri-rice-2026-11-20",
+ "commit": "da4a7ad6f8f64c3b31ff123cc49d92b3ff5c18af+uncommitted",
+ "run_at": "2026-12-14T10:02:24+00:00",
+ "target_recall_at_8": 0.9,
+ "note": "Team-authored questions over 39 chunks. Not advice quality, not field outcomes.",
+ "results": {
+  "legacy": {
+   "known_disease": {
+    "n": 62,
+    "recall_at_8": 1.0,
+    "hit_at_3": 0.9355,
+    "mrr_at_8": 0.7608,
+    "by_style": {
+     "banglish": {
+      "n": 6,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.9167
+     },
+     "bn": {
+      "n": 52,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.734
+     },
+     "en": {
+      "n": 4,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.875
+     }
+    },
+    "by_type": {
+     "action": {
+      "n": 30,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.8333
+     },
+     "cause": {
+      "n": 9,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.5278
+     },
+     "overview": {
+      "n": 9,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.4907
+     },
+     "prevention": {
+      "n": 5,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.8
+     },
+     "symptom": {
+      "n": 9,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 1.0
+     }
+    },
+    "incomplete_at_8": []
+   },
+   "open": {
+    "n": 62,
+    "recall_at_8": 0.6371,
+    "hit_at_3": 0.4516,
+    "mrr_at_8": 0.4772,
+    "by_style": {
+     "banglish": {
+      "n": 6,
+      "recall_at_8": 0.0,
+      "mrr_at_8": 0.0
+     },
+     "bn": {
+      "n": 52,
+      "recall_at_8": 0.7596,
+      "mrr_at_8": 0.569
+     },
+     "en": {
+      "n": 4,
+      "recall_at_8": 0.0,
+      "mrr_at_8": 0.0
+     }
+    },
+    "by_type": {
+     "action": {
+      "n": 30,
+      "recall_at_8": 0.5333,
+      "mrr_at_8": 0.4028
+     },
+     "cause": {
+      "n": 9,
+      "recall_at_8": 0.7778,
+      "mrr_at_8": 0.3317
+     },
+     "overview": {
+      "n": 9,
+      "recall_at_8": 0.5,
+      "mrr_at_8": 0.2798
+     },
+     "prevention": {
+      "n": 5,
+      "recall_at_8": 0.6,
+      "mrr_at_8": 0.6
+     },
+     "symptom": {
+      "n": 9,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 1.0
+     }
+    },
+    "incomplete_at_8": [
+     "g01",
+     "g02",
+     "g04",
+     "g07",
+     "g09",
+     "g11",
+     "g19",
+     "r04",
+     "r05",
+     "r07",
+     "r08",
+     "r10",
+     "r15",
+     "r18",
+     "r19",
+     "r21",
+     "r22",
+     "r24",
+     "r27",
+     "r28",
+     "r33",
+     "r36",
+     "r37",
+     "r42"
+    ]
+   }
+  },
+  "keyword_only_max2_per_page": {
+   "known_disease": {
+    "n": 62,
+    "recall_at_8": 0.6371,
+    "hit_at_3": 0.629,
+    "mrr_at_8": 0.4798,
+    "by_style": {
+     "banglish": {
+      "n": 6,
+      "recall_at_8": 0.5,
+      "mrr_at_8": 0.2083
+     },
+     "bn": {
+      "n": 52,
+      "recall_at_8": 0.6635,
+      "mrr_at_8": 0.5224
+     },
+     "en": {
+      "n": 4,
+      "recall_at_8": 0.5,
+      "mrr_at_8": 0.3333
+     }
+    },
+    "by_type": {
+     "action": {
+      "n": 30,
+      "recall_at_8": 0.5333,
+      "mrr_at_8": 0.3222
+     },
+     "cause": {
+      "n": 9,
+      "recall_at_8": 0.2778,
+      "mrr_at_8": 0.1944
+     },
+     "overview": {
+      "n": 9,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.8889
+     },
+     "prevention": {
+      "n": 5,
+      "recall_at_8": 0.6,
+      "mrr_at_8": 0.3667
+     },
+     "symptom": {
+      "n": 9,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.9444
+     }
+    },
+    "incomplete_at_8": [
+     "g04",
+     "g05",
+     "g06",
+     "g07",
+     "g08",
+     "g09",
+     "g11",
+     "g12",
+     "g13",
+     "g15",
+     "g16",
+     "g17",
+     "r02",
+     "r10",
+     "r12",
+     "r15",
+     "r17",
+     "r21",
+     "r24",
+     "r26",
+     "r28",
+     "r30",
+     "r32",
+     "r33",
+     "r39"
+    ]
+   },
+   "open": {
+    "n": 62,
+    "recall_at_8": 0.5323,
+    "hit_at_3": 0.3871,
+    "mrr_at_8": 0.3137,
+    "by_style": {
+     "banglish": {
+      "n": 6,
+      "recall_at_8": 0.1667,
+      "mrr_at_8": 0.0278
+     },
+     "bn": {
+      "n": 52,
+      "recall_at_8": 0.5769,
+      "mrr_at_8": 0.3549
+     },
+     "en": {
+      "n": 4,
+      "recall_at_8": 0.5,
+      "mrr_at_8": 0.2083
+     }
+    },
+    "by_type": {
+     "action": {
+      "n": 30,
+      "recall_at_8": 0.3667,
+      "mrr_at_8": 0.1595
+     },
+     "cause": {
+      "n": 9,
+      "recall_at_8": 0.3889,
+      "mrr_at_8": 0.1806
+     },
+     "overview": {
+      "n": 9,
+      "recall_at_8": 0.7222,
+      "mrr_at_8": 0.4676
+     },
+     "prevention": {
+      "n": 5,
+      "recall_at_8": 0.6,
+      "mrr_at_8": 0.2
+     },
+     "symptom": {
+      "n": 9,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.8704
+     }
+    },
+    "incomplete_at_8": [
+     "g01",
+     "g02",
+     "g03",
+     "g04",
+     "g05",
+     "g06",
+     "g07",
+     "g08",
+     "g09",
+     "g11",
+     "g12",
+     "g13",
+     "g15",
+     "g17",
+     "r02",
+     "r04",
+     "r05",
+     "r07",
+     "r08",
+     "r09",
+     "r10",
+     "r15",
+     "r17",
+     "r19",
+     "r21",
+     "r24",
+     "r26",
+     "r27",
+     "r30",
+     "r33",
+     "r36"
+    ]
+   }
+  },
+  "hybrid_max2_per_page": {
+   "known_disease": {
+    "n": 62,
+    "recall_at_8": 0.8468,
+    "hit_at_3": 0.8065,
+    "mrr_at_8": 0.6694,
+    "by_style": {
+     "banglish": {
+      "n": 6,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.5
+     },
+     "bn": {
+      "n": 52,
+      "recall_at_8": 0.8173,
+      "mrr_at_8": 0.6827
+     },
+     "en": {
+      "n": 4,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.75
+     }
+    },
+    "by_type": {
+     "action": {
+      "n": 30,
+      "recall_at_8": 0.8,
+      "mrr_at_8": 0.5639
+     },
+     "cause": {
+      "n": 9,
+      "recall_at_8": 0.6111,
+      "mrr_at_8": 0.4259
+     },
+     "overview": {
+      "n": 9,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 1.0
+     },
+     "prevention": {
+      "n": 5,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.75
+     },
+     "symptom": {
+      "n": 9,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.8889
+     }
+    },
+    "incomplete_at_8": [
+     "g04",
+     "g06",
+     "g07",
+     "g11",
+     "g13",
+     "g15",
+     "g17",
+     "r12",
+     "r17",
+     "r21",
+     "r26"
+    ]
+   },
+   "open": {
+    "n": 62,
+    "recall_at_8": 0.6129,
+    "hit_at_3": 0.5323,
+    "mrr_at_8": 0.5019,
+    "by_style": {
+     "banglish": {
+      "n": 6,
+      "recall_at_8": 0.5,
+      "mrr_at_8": 0.1222
+     },
+     "bn": {
+      "n": 52,
+      "recall_at_8": 0.6346,
+      "mrr_at_8": 0.5612
+     },
+     "en": {
+      "n": 4,
+      "recall_at_8": 0.5,
+      "mrr_at_8": 0.3
+     }
+    },
+    "by_type": {
+     "action": {
+      "n": 30,
+      "recall_at_8": 0.5667,
+      "mrr_at_8": 0.3678
+     },
+     "cause": {
+      "n": 9,
+      "recall_at_8": 0.1667,
+      "mrr_at_8": 0.2222
+     },
+     "overview": {
+      "n": 9,
+      "recall_at_8": 0.8333,
+      "mrr_at_8": 0.7315
+     },
+     "prevention": {
+      "n": 5,
+      "recall_at_8": 0.6,
+      "mrr_at_8": 0.6
+     },
+     "symptom": {
+      "n": 9,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.9444
+     }
+    },
+    "incomplete_at_8": [
+     "g01",
+     "g02",
+     "g03",
+     "g04",
+     "g06",
+     "g07",
+     "g08",
+     "g11",
+     "g12",
+     "g13",
+     "g17",
+     "r02",
+     "r04",
+     "r05",
+     "r07",
+     "r10",
+     "r12",
+     "r15",
+     "r17",
+     "r19",
+     "r21",
+     "r26",
+     "r27",
+     "r30",
+     "r35",
+     "r36"
+    ]
+   }
+  },
+  "keyword_only_max5_per_page": {
+   "known_disease": {
+    "n": 62,
+    "recall_at_8": 1.0,
+    "hit_at_3": 0.8065,
+    "mrr_at_8": 0.5737,
+    "by_style": {
+     "banglish": {
+      "n": 6,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.3306
+     },
+     "bn": {
+      "n": 52,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.609
+     },
+     "en": {
+      "n": 4,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.4792
+     }
+    },
+    "by_type": {
+     "action": {
+      "n": 30,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.4372
+     },
+     "cause": {
+      "n": 9,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.3981
+     },
+     "overview": {
+      "n": 9,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.8889
+     },
+     "prevention": {
+      "n": 5,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.4733
+     },
+     "symptom": {
+      "n": 9,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.9444
+     }
+    },
+    "incomplete_at_8": []
+   },
+   "open": {
+    "n": 62,
+    "recall_at_8": 0.5806,
+    "hit_at_3": 0.3871,
+    "mrr_at_8": 0.3208,
+    "by_style": {
+     "banglish": {
+      "n": 6,
+      "recall_at_8": 0.1667,
+      "mrr_at_8": 0.0278
+     },
+     "bn": {
+      "n": 52,
+      "recall_at_8": 0.6346,
+      "mrr_at_8": 0.3632
+     },
+     "en": {
+      "n": 4,
+      "recall_at_8": 0.5,
+      "mrr_at_8": 0.2083
+     }
+    },
+    "by_type": {
+     "action": {
+      "n": 30,
+      "recall_at_8": 0.4,
+      "mrr_at_8": 0.1643
+     },
+     "cause": {
+      "n": 9,
+      "recall_at_8": 0.6111,
+      "mrr_at_8": 0.213
+     },
+     "overview": {
+      "n": 9,
+      "recall_at_8": 0.7222,
+      "mrr_at_8": 0.4676
+     },
+     "prevention": {
+      "n": 5,
+      "recall_at_8": 0.6,
+      "mrr_at_8": 0.2
+     },
+     "symptom": {
+      "n": 9,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.8704
+     }
+    },
+    "incomplete_at_8": [
+     "g01",
+     "g02",
+     "g03",
+     "g04",
+     "g05",
+     "g06",
+     "g07",
+     "g08",
+     "g09",
+     "g11",
+     "g12",
+     "g13",
+     "g15",
+     "r04",
+     "r05",
+     "r07",
+     "r08",
+     "r09",
+     "r10",
+     "r15",
+     "r17",
+     "r19",
+     "r24",
+     "r26",
+     "r27",
+     "r30",
+     "r33",
+     "r36"
+    ]
+   }
+  },
+  "hybrid_max5_per_page": {
+   "known_disease": {
+    "n": 62,
+    "recall_at_8": 1.0,
+    "hit_at_3": 0.8387,
+    "mrr_at_8": 0.7043,
+    "by_style": {
+     "banglish": {
+      "n": 6,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.5
+     },
+     "bn": {
+      "n": 52,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.7244
+     },
+     "en": {
+      "n": 4,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.75
+     }
+    },
+    "by_type": {
+     "action": {
+      "n": 30,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.6083
+     },
+     "cause": {
+      "n": 9,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.5185
+     },
+     "overview": {
+      "n": 9,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 1.0
+     },
+     "prevention": {
+      "n": 5,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.75
+     },
+     "symptom": {
+      "n": 9,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.8889
+     }
+    },
+    "incomplete_at_8": []
+   },
+   "open": {
+    "n": 62,
+    "recall_at_8": 0.7419,
+    "hit_at_3": 0.5645,
+    "mrr_at_8": 0.5293,
+    "by_style": {
+     "banglish": {
+      "n": 6,
+      "recall_at_8": 0.5,
+      "mrr_at_8": 0.1222
+     },
+     "bn": {
+      "n": 52,
+      "recall_at_8": 0.7885,
+      "mrr_at_8": 0.5939
+     },
+     "en": {
+      "n": 4,
+      "recall_at_8": 0.5,
+      "mrr_at_8": 0.3
+     }
+    },
+    "by_type": {
+     "action": {
+      "n": 30,
+      "recall_at_8": 0.6167,
+      "mrr_at_8": 0.3734
+     },
+     "cause": {
+      "n": 9,
+      "recall_at_8": 0.7778,
+      "mrr_at_8": 0.3556
+     },
+     "overview": {
+      "n": 9,
+      "recall_at_8": 0.9444,
+      "mrr_at_8": 0.7685
+     },
+     "prevention": {
+      "n": 5,
+      "recall_at_8": 0.6,
+      "mrr_at_8": 0.6
+     },
+     "symptom": {
+      "n": 9,
+      "recall_at_8": 1.0,
+      "mrr_at_8": 0.9444
+     }
+    },
+    "incomplete_at_8": [
+     "g01",
+     "g02",
+     "g03",
+     "g04",
+     "g06",
+     "g07",
+     "g11",
+     "g13",
+     "g17",
+     "r04",
+     "r05",
+     "r07",
+     "r10",
+     "r15",
+     "r17",
+     "r19",
+     "r27"
+    ]
+   }
+  },
+  "best_cosine_open": {
+   "golden": {
+    "n": 62,
+    "min": 0.8003,
+    "max": 0.9036
+   },
+   "off_topic": {
+    "n": 6,
+    "min": 0.8076,
+    "max": 0.861
+   }
+  }
+ }
+}

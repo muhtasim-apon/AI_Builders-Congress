@@ -822,6 +822,158 @@
         ]
       }
     },
+    "/api/v1/admin/kb/documents": {
+      "get": {
+        "operationId": "list_documents_api_v1_admin_kb_documents_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response List Documents Api V1 Admin Kb Documents Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Documents",
+        "tags": [
+          "admin-kb"
+        ]
+      }
+    },
+    "/api/v1/admin/kb/documents/{source_id}/activate": {
+      "post": {
+        "operationId": "activate_document_api_v1_admin_kb_documents__source_id__activate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Activate Document Api V1 Admin Kb Documents  Source Id  Activate Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activate Document",
+        "tags": [
+          "admin-kb"
+        ]
+      }
+    },
+    "/api/v1/admin/kb/documents/{source_id}/retire": {
+      "post": {
+        "operationId": "retire_document_api_v1_admin_kb_documents__source_id__retire_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Retire Document Api V1 Admin Kb Documents  Source Id  Retire Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retire Document",
+        "tags": [
+          "admin-kb"
+        ]
+      }
+    },
+    "/api/v1/admin/kb/gaps": {
+      "get": {
+        "operationId": "list_gaps_api_v1_admin_kb_gaps_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response List Gaps Api V1 Admin Kb Gaps Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Gaps",
+        "tags": [
+          "admin-kb"
+        ]
+      }
+    },
+    "/api/v1/admin/kb/reindex": {
+      "post": {
+        "operationId": "reindex_api_v1_admin_kb_reindex_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Reindex Api V1 Admin Kb Reindex Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Reindex",
+        "tags": [
+          "admin-kb"
+        ]
+      }
+    },
     "/api/v1/admin/simulations": {
       "delete": {
         "operationId": "clear_simulations_api_v1_admin_simulations_delete",

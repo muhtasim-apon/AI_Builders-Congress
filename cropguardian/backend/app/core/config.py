@@ -109,6 +109,12 @@ class Settings(BaseSettings):
     embedder_dir: str = ""
     embedder_threads: int = Field(default=1, ge=1, le=4)
 
+    # --- KB retrieval for advice (spec 10.4; DECISIONS D-060). legacy = in-memory search over the
+    # bundled BRRI chunks. hybrid = Postgres (needs migration 0007 + `ingest load`). Only a database
+    # without the kb tables falls back to legacy; any other error gives no advice, so a retired
+    # document can never come back through an outage (CC-44). Stays legacy until the cut-over.
+    retriever: Literal["legacy", "hybrid"] = "legacy"
+
     # --- weather for outbreak drafts (Open-Meteo, no key; DECISIONS D-055) ----------------------
     weather_enabled: bool = True
     weather_base_url: str = "https://api.open-meteo.com"

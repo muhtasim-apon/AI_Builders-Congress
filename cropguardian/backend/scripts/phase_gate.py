@@ -738,6 +738,38 @@ def steps_for(phase: int, offline: bool, db_url: str | None) -> list:
             name, "PASS" if code == 0 else "FAIL", time.time() - t0, "" if code == 0 else note
         )
 
+    def p5_kb_data() -> Step:
+        """Sources metadata, banned list, card citations, recorded Recall@8 (spec 20, P5 gate)."""
+        t0 = time.time()
+        code, note = run([PY, "scripts/check_kb.py"], BACKEND, timeout=120)
+        return Step(
+            "P5 KB data + recorded Recall@8",
+            "PASS" if code == 0 else "FAIL",
+            time.time() - t0,
+            note,
+        )
+
+    def p5_kb() -> Step:
+        return focused_suite(
+            "P5 extraction, chunking, embedder, fusion, RLS, SSRF, PDF limits, admin KB",
+            [
+                "tests/unit/test_kb_sources.py",
+                "tests/unit/test_kb_text.py",
+                "tests/unit/test_ingest.py",
+                "tests/unit/test_ingest_fetch.py",
+                "tests/unit/test_embedder.py",
+                "tests/unit/test_kb_store.py",
+                "tests/unit/test_rag_fusion.py",
+                "tests/unit/test_golden_retrieval.py",
+                "tests/unit/test_fallback_cards.py",
+                "tests/unit/test_banned.py",
+                "tests/unit/test_scan_retrieval.py",
+                "tests/integration/test_kb_store.py",
+                "tests/integration/test_retriever.py",
+                "tests/api/test_admin_kb_api.py",
+            ],
+        )
+
     def p6_agent() -> Step:
         return focused_suite(
             "P6 agent: fallback, budget, SSE, feedback",
@@ -831,6 +863,7 @@ def steps_for(phase: int, offline: bool, db_url: str | None) -> list:
             hosted_health,
             hosted_ready,
         ],
+        5: [p5_kb_data, p5_kb],
         6: [p6_agent, p6_golden_eval],
         8: [p8_alerts],
         11: [p11_hardening, p11_manual_assets],

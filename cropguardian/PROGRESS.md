@@ -10,7 +10,7 @@ Nothing in this repository has been committed or pushed by the assistant (owner'
 | P1 Identity, sessions, tenancy | Apon + team | **GATE PASS** 2026-10-21 (full run, not `--offline`); R12 closed by the owner (attested); one flaky failure seen earlier, see below; `/security-review` and CI run still pending | `make gate PHASE=1` → `PHASE 1 GATE: PASS` |
 | P2 Design system, shells, landing | Sara + Raisa (solo build) | **IN PROGRESS** — Block 1 of 4 DONE 2026-10-21 (primitives, tooling, gate scaffolding, 3 defects fixed); Blocks 2-3 (shells, landing, 3D) not started; target gate Fri 23 Oct (D-024) | `make gate PHASE=2` → FAIL only on not-yet-built items (see Phase 2 section) |
 | P3 ML data (17 Oct part) | Taeen | day-1 scope DONE | gate not run |
-| P5 KB (17-19 Oct parts) | Salwa (done by Claude for Apon, 14 Dec) | 17 + 18 + 19 Oct scope DONE | gate not run (P5 steps arrive 22 Oct) |
+| P5 KB and retrieval | Salwa (done by Claude for Apon, 14 Dec) | 17-22 Oct scope built; **gate not PASS yet** | every P5 step passes; `make gate PHASE=5` stops at step 1 because no Phase 0 report is stored on this laptop |
 | P4, P6–P12 | — | not started | — |
 
 ## Daily log
@@ -134,3 +134,12 @@ NOT done: ZAP (disk full; Docker Desktop stopped), chaos drill (3-replica stack)
   Owner: commit + push; nothing to run in Supabase/Render yet. "Review Apon's P1 PRs": P1 merged long ago and has
   `docs/security-reviews/phase-01.md`; run `/security-review` on this diff before commit. Next: 20 Oct (hybrid
   retriever, RRF, gate, golden 40, Recall@8).
+- gate phase 5: FAIL (step 1 environment) at 2026-12-14T10:31:59.428418+00:00
+
+## 14 Dec 2026 - Salwa P5, 20-22 Oct scope: retriever, cards, banned list, admin KB API, gate (D-060, D-061)
+- 20-22 Oct Salwa (done by Claude): **BUILT, gate not PASS.** Full `--keep-going` run: 17 of 19 steps passed, including
+  the full backend suite. The two failures: no stored Phase 0 report (its compose build needs a wheelhouse and more
+  free disk than this laptop has), and one gitleaks false positive (a public checksum), since pinned and re-scanned clean.
+  Recall@8 recorded: 1.00 with the disease known, 0.74 hybrid / 0.64 legacy without. Live app stays on legacy.
+  Needs a person: compare a citation page with the BRRI PDF, find the full official banned list, check the English cards,
+  independent `/security-review`, Phase 0 gate then `make gate PHASE=5`.

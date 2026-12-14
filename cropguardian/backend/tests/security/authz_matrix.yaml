@@ -176,3 +176,17 @@ routes:
     ok: [200]
     destructive: true
     overrides: {admin: 404}
+  # --- knowledge base (D-061): real admins only, the demo admin gets 404 -------------------------
+  "GET /api/v1/admin/kb/documents": {kind: admin_only, ok: [200], overrides: {demo_admin: 404}}
+  "GET /api/v1/admin/kb/gaps": {kind: admin_only, ok: [200], overrides: {demo_admin: 404}}
+  "POST /api/v1/admin/kb/reindex": {kind: admin_only, ok: [200], overrides: {demo_admin: 404}}
+  "POST /api/v1/admin/kb/documents/{source_id}/retire":
+    kind: admin_only
+    ok: [404]  # unknown document: authz passes first, nothing is written
+    path: {source_id: "zz_missing"}
+    overrides: {demo_admin: 404}
+  "POST /api/v1/admin/kb/documents/{source_id}/activate":
+    kind: admin_only
+    ok: [404]
+    path: {source_id: "zz_missing"}
+    overrides: {demo_admin: 404}

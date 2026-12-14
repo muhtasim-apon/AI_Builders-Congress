@@ -9,6 +9,7 @@ refused (404, like the rest of the admin area); nothing here can touch real data
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from typing import Any
 
@@ -19,7 +20,7 @@ from app.core.authz import Principal, authorize
 from app.core.clock import utcnow
 from app.core.errors import AppError
 from app.db.session import system_scope
-from app.domain import simulation
+from app.domain import kb_search, simulation
 from app.services import events
 from app.services.demo import DEMO_USERS
 from app.services.scans import ScanService
@@ -97,12 +98,21 @@ class SimulationService:
             if int(active) >= MAX_ACTIVE_RUNS:
                 raise AppError(409, "simulation_limit")
             for i, report in enumerate(reports):
+                card = (
+                    self.scans.static_card(
+                        report.disease,
+                        kb_search.search(self.scans.kb.chunks, disease=report.disease),
+                    )
+                    if report.disease
+                    else self.scans.healthy_card()
+                )
                 await db.execute(
                     text(
                         "INSERT INTO scans (tenant_id, user_id, idempotency_key, image_sha256, "
-                        "region_code, status, crop, disease, confidence_band, advice_source, "
-                        "synthetic, sim_run, created_at) VALUES ('demo', CAST(:u AS uuid), :k, "
-                        ":h, :r, :st, 'rice', :d, :cb, 'none', true, :run, :at)"
+                        "region_code, status, crop, disease, confidence_band, advice, citations, "
+                        "advice_source, synthetic, sim_run, created_at) VALUES ('demo', "
+                        "CAST(:u AS uuid), :k, :h, :r, :st, 'rice', :d, :cb, "
+                        "CAST(:adv AS jsonb), :cites, 'static_card', true, :run, :at)"
                     ),
                     {
                         "u": DEMO_FARMER_ID,
@@ -112,6 +122,8 @@ class SimulationService:
                         "st": "diagnosed" if report.disease else "healthy",
                         "d": report.disease,
                         "cb": "high" if report.disease else None,
+                        "adv": json.dumps(card, ensure_ascii=False),
+                        "cites": card["citations"],
                         "run": rid,
                         "at": report.at,
                     },

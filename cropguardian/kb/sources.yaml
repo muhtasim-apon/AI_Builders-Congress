@@ -312,9 +312,27 @@ documents:
     language: "bn"
     licence_note: "Official government site; reuse terms not read."
     retrieved_at: "2026-10-21"
-    role: "official cancelled/expired pesticide registrations (primary lead for kb/banned_pesticides.yaml)"
+    role: "official cancelled/expired product registrations; NOT a banned-ingredient list"
     status: "candidate_not_downloaded"
-    notes: "JavaScript page with CSV/PDF export. Needs a manual export; the site also has an 'Acts and rules' (আইন ও বিধিমালা) section to check for the banned list. Not downloaded."
+    notes: "Opened in a browser on 2026-12-14: 8321 cancelled or expired registrations, by product. A cancelled registration is not a ban. Not downloaded."
+
+  - id: bd_moa_carbofuran_ban_2023
+    title: "Bangladesh Gazette, Extraordinary, 18 January 2023: order No. 12.00.0000.026.39.001.23.33 on prohibiting the use of carbofuran (কার্বোফুরানের ব্যবহার নিষিদ্ধ করা প্রসঙ্গে)"
+    publisher: "Ministry of Agriculture, Government of Bangladesh (via DAE Plant Protection Wing)"
+    url: "https://ppw.krishi.gov.bd/storage/uploads/event//57.pdf"
+    page_url: "https://ppw.krishi.gov.bd/"
+    edition_date: "2023-01-18 (gazette); order dated 2023-01-12"
+    language: "bn"
+    licence_note: "Official government gazette on an official government site; reuse terms not read. Cite with attribution."
+    retrieved_at: "2026-12-14"
+    sha256: "0cfe582fc774881ebd7316f4de5d5ea257798b6e5f909e715e4ebb70d12a55f9"
+    bytes: 712622
+    pages: 1
+    text_layer: false
+    extraction: "needs_ocr"
+    role: "regulation: source for kb/banned_pesticides.yaml"
+    status: "downloaded"
+    notes: "Scanned page, read from the image by Claude on 2026-12-14. Not a disease-advice source. pdfplumber finds no pages in this file, so `ingest add` refuses it."
 
 # --- known GAPS (not yet sourced; do not pretend otherwise) -----------------------------------
 gaps:
@@ -323,7 +341,7 @@ gaps:
     status: "knowledgebank.irri.org and www.knowledgebank.irri.org did not respond (HTTP 000) from this machine on 2026-10-21; retry later or use rice-diseases.irri.org pages"
   - id: gap_bd_banned_pesticide_list
     what: "Official Bangladesh banned/restricted pesticide ingredients, with a primary source for each"
-    status: "NOT FOUND. The 1985 Rules texts contain no banned list. Secondary sources found in search disagree on dates (e.g. DDT, heptachlor) and must not be used. Next step: export the cancelled list from ppw.krishi.gov.bd and read its 'Acts and rules' section; cite the gazette/notification for every ingredient."
+    status: "PARTIAL. On 2026-12-14 the notice, acts, orders and notification lists on ppw.krishi.gov.bd held one ingredient ban: carbofuran (bd_moa_carbofuran_ban_2023). No complete official list was found, and press counts (21 to 40 pesticides) disagree. The acts and the PTAC minutes on that site were not read. Chemical advice stays off. Next step: ask the Plant Protection Wing for the full list with order numbers."
   - id: gap_dae_ipm_leaflets
     what: "DAE/FAO IPM leaflets specific to rice diseases"
     status: "No leaflet found on dae.gov.bd by web search or by reading the publication pages that are linked from the home page. The DAE Extension Manual 2016 (above) may contain rice IPM chapters; read it before declaring a gap."
