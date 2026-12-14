@@ -74,6 +74,7 @@ import { cn } from '../../lib/cn'
 import { formatNumber } from '../../lib/format'
 import { flushOutbox, voiceOutbox, type VoiceOutboxItem } from '../../lib/outbox'
 import { useOnline } from '../../lib/useOnline'
+import { useUiPrefs } from '../../lib/uiPrefs'
 
 type MicState = 'idle' | 'recording' | 'sending'
 type Notice =
@@ -155,15 +156,6 @@ function useBanglaVoice(): boolean | undefined {
   return has
 }
 
-const AUTO_READ_KEY = 'cg.voice.autoRead'
-function readAutoPref(): boolean {
-  try {
-    return window.localStorage.getItem(AUTO_READ_KEY) !== 'off'
-  } catch {
-    return true
-  }
-}
-
 function isNetworkError(err: unknown): boolean {
   return err instanceof ApiError && err.status === 0
 }
@@ -217,16 +209,12 @@ export function VoicePage() {
   const speech = useSpeech()
   const bangla = useBanglaVoice()
   const canRead = speech.supported && bangla !== false
-  const [autoRead, setAutoRead] = useState(readAutoPref)
+  // stored with the other per-device UI preferences (the one module allowed web storage)
+  const [{ voiceAutoRead: autoRead }, setPrefs] = useUiPrefs()
   const toggleAutoRead = () => {
     const next = !autoRead
-    setAutoRead(next)
+    setPrefs({ voiceAutoRead: next })
     if (!next) speech.stop()
-    try {
-      window.localStorage.setItem(AUTO_READ_KEY, next ? 'on' : 'off')
-    } catch {
-      // private mode: the choice lasts until the page closes
-    }
   }
   const announced = useRef<string>()
   const { speak } = speech

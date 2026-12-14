@@ -502,7 +502,16 @@
         "high": "high"
       },
       "newForYou": "{{n}} new alerts for your division.",
-      "markRead": "Mark as read"
+      "markRead": "Mark as read",
+      "settings": {
+        "consent": "Tell me about alerts for my division",
+        "consentHint": "You are told in this app after a reviewer approves an alert. You can turn this off any time.",
+        "phone": "Phone notifications",
+        "phoneHint": "Alerts reach your phone even when the app is closed. Your name and phone number are not sent.",
+        "inAppOnly": "Notifications are not available on this phone right now; alerts show inside the app.",
+        "denied": "Notifications for this site are blocked in your phone settings. Allow them and try again.",
+        "failed": "Could not turn this on. Please try again a little later."
+      }
     },
     "history": {
       "notSure": "Not sure",

@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { ApiError, onUnauthenticated, setCsrfToken } from '../lib/api'
 import { authApi, type AuthState } from '../lib/authApi'
 import { clearScanPhoto } from '../features/scans/preview'
+import { dropPushOnLogout } from '../features/push/push'
 
 interface AuthContextValue {
   state: AuthState | undefined
@@ -39,6 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     try {
+      await dropPushOnLogout() // while the session still exists: a shared phone stops getting alerts
       await authApi.logout()
     } finally {
       clearScanPhoto()

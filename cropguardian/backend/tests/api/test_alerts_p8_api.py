@@ -300,6 +300,41 @@ def test_push_failures_are_counted_and_a_dead_subscription_is_removed(monkeypatc
         ) == [(0,)]
 
 
+def test_a_subscription_the_push_service_reports_gone_is_removed_at_once(monkeypatch):
+    """404/410 from the push service means the browser dropped it: no point in 3 tries."""
+    import sys
+    import types
+
+    class GoneError(Exception):
+        response = types.SimpleNamespace(status_code=410)
+
+    calls: list[int] = []
+    fake = types.ModuleType("pywebpush")
+
+    def webpush(**kw: Any) -> None:
+        calls.append(1)
+        raise GoneError()
+
+    fake.webpush = webpush  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "pywebpush", fake)
+    with voice_app(
+        vapid_public_key="pub", vapid_private_key="priv", vapid_subject="mailto:ops@example.org"
+    ) as (api, _app):
+        farmer = demo(api, "DEMO_FARMER")
+        sub = {"endpoint": "https://web.push.apple.com/x3",
+               "keys": {"p256dh": "B" * 40, "auth": "A" * 22}}  # fmt: skip
+        assert farmer.post("/api/v1/push/subscribe", sub).status_code == 204
+        consent_push(DEMO_FARMER)
+        admin, reviewer = demo(api, "DEMO_ADMIN"), demo(api, "DEMO_REVIEWER")
+        out = run(admin, "S1", seed=7)
+        r = reviewer.post(f"/api/v1/alerts/{out['draft_ids'][0]}/decision", {"decision": "approve"})
+        assert r.status_code == 200 and r.json()["notified"] == 1
+        assert calls == [1]
+        assert sql(
+            "SELECT count(*) FROM push_subscriptions WHERE user_id = %s", (DEMO_FARMER,)
+        ) == [(0,)]
+
+
 def test_stored_simulation_runs_are_capped_globally(monkeypatch):
     from app.services import simulation as sim_service
 

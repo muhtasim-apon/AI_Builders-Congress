@@ -8,6 +8,7 @@ import { bnText, renderApp } from '../../../tests/render'
 import { voiceApi, type ApiTurn } from '../../features/voice/api'
 import { ApiError } from '../../lib/api'
 import { voiceOutbox } from '../../lib/outbox'
+import { getPrefs, setPrefs } from '../../lib/uiPrefs'
 
 // The microphone is controlled per test: jsdom has no MediaRecorder.
 const mic = vi.hoisted(() => ({
@@ -411,7 +412,7 @@ describe('voice page', { timeout: 20_000 }, () => {
     let spoken: string[]
     beforeEach(() => {
       spoken = []
-      window.localStorage.removeItem('cg.voice.autoRead')
+      setPrefs({ voiceAutoRead: true })
       class Utterance {
         text: string
         lang = ''
@@ -469,7 +470,7 @@ describe('voice page', { timeout: 20_000 }, () => {
       const toggle = await screen.findByRole('switch', { name: bnText('voice.read.auto') })
       await user.click(toggle)
       expect(toggle).not.toBeChecked()
-      expect(window.localStorage.getItem('cg.voice.autoRead')).toBe('off')
+      expect(getPrefs().voiceAutoRead).toBe(false)
       await user.type(await textBox(), 'পাতায় দাগ পড়েছে')
       await user.click(screen.getByRole('button', { name: bnText('voice.text.send') }))
       expect(await screen.findByText('দাগগুলো কেমন?')).toBeInTheDocument()

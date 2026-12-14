@@ -9,7 +9,7 @@
       "source": "/api/:path*",
       "destination": "https://cropgurdian-backend.onrender.com/api/:path*"
     },
-    { "source": "/((?!assets/|favicon\\.svg).*)", "destination": "/index.html" }
+    { "source": "/((?!assets/|favicon\\.svg|sw\\.js).*)", "destination": "/index.html" }
   ],
   "headers": [
     {
@@ -28,6 +28,13 @@
         },
         { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
         { "key": "X-Frame-Options", "value": "DENY" }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache" },
+        { "key": "Service-Worker-Allowed", "value": "/" }
       ]
     },
     {

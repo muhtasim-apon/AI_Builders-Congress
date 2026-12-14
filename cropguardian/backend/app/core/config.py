@@ -6,8 +6,11 @@ must refuse to start rather than run insecurely (spec 0.2.3, "fail closed", 16.1
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hmac
 import os
+import re
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from typing import Literal
@@ -27,6 +30,16 @@ def _default_env() -> Literal["development", "production"]:
     the strict validation below runs (and refuses to start) instead of silently running in dev mode
     with /docs enabled and a localhost-only host list."""
     return "production" if os.environ.get("RENDER") else "development"
+
+
+def _b64url_len(value: str) -> int:
+    """Decoded length of a base64url string, or -1 when it is not base64url."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+={0,2}", value):
+        return -1
+    try:
+        return len(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)))
+    except (binascii.Error, ValueError):
+        return -1
 
 
 class ConfigError(RuntimeError):
@@ -208,6 +221,12 @@ class Settings(BaseSettings):
             problems.append("VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT go together")
         if self.vapid_subject and not self.vapid_subject.startswith(("mailto:", "https://")):
             problems.append("VAPID_SUBJECT must be a mailto: or https: contact")
+        # A mistyped key would otherwise fail on every push, silently. Raw base64url keys as
+        # printed by `npx web-push generate-vapid-keys`: public = 65-byte P-256 point, private = 32.
+        if self.vapid_public_key and _b64url_len(self.vapid_public_key) != 65:
+            problems.append("VAPID_PUBLIC_KEY must be a base64url P-256 public key (65 bytes)")
+        if self.vapid_private_key and _b64url_len(self.vapid_private_key) != 32:
+            problems.append("VAPID_PRIVATE_KEY must be a base64url P-256 private key (32 bytes)")
         if self.llm_fallback_model and self.llm_fallback_model == self.llm_model:
             problems.append("LLM_FALLBACK_MODEL must differ from LLM_MODEL")
         problems.extend(self._verification_skip_problems())

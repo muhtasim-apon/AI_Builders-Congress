@@ -36,18 +36,26 @@ Do not tell judges a procedure is tested unless its row says rehearsed.
 ## Backup and restore drill
 Supabase free tier keeps daily backups (no point-in-time recovery). The drill proves we can rebuild
 from our own dump too.
-1. Dump: `pg_dump "$SUPABASE_DB_URL" --format=custom --no-owner --no-privileges -f runs/backup/cg-$(date -u +%F).dump`
+1. Dump: `pg_dump "$SUPABASE_DB_URL" --format=custom --no-owner -f runs/backup/cg-$(date -u +%F).dump`
    (the session-pooler URL from the Supabase dashboard; never commit the dump: it holds personal data).
+   Do **not** add `--no-privileges`: the 2026-12-14 rehearsal showed it drops every GRANT to `cg_app`,
+   so a restored database refuses all app queries even though data, RLS and policies come back.
+   Restoring a Supabase dump prints errors for Supabase-only roles (`anon`, `authenticated`, ...);
+   those are expected. Errors about `cg_*` roles are not.
 2. Restore into a throwaway local database: `docker compose -f docker-compose.test.yml up -d postgres`, then
-   `pg_restore --no-owner -d postgresql://postgres:postgres@127.0.0.1:55432/postgres runs/backup/cg-<date>.dump`.
+   `pg_restore --no-owner -d postgresql://postgres:postgres@127.0.0.1:55432/postgres runs/backup/cg-<date>.dump`
+   (from inside the container: `pg_restore -U postgres ...`; without `-U` it tries the OS user and fails).
 3. Check: `SELECT version_num FROM alembic_version`, row counts of `users`, `scans`, `outbreak_alerts`,
-   and `SELECT audit_verify_chain()` (must return NULL = chain intact).
+   `SELECT audit_verify_chain()` (returns **0** when the chain is intact, otherwise the id of the first
+   broken row), and `SELECT count(*) FROM information_schema.role_table_grants WHERE grantee='cg_app'`
+   (must equal the source database).
 4. Delete the dump and the throwaway database: `docker compose -f docker-compose.test.yml down -v`; `rm runs/backup/*.dump`.
 5. Record the date, duration and the checks above here.
 
 | Drill | Date | Duration | Result |
 |---|---|---|---|
-| pg_dump → local restore → checks | — | — | not rehearsed |
+| pg_dump → local restore → checks, on the **local test DB** (not Supabase) | 2026-12-14 | 2 s (41 users, 207 audit rows, 174 KB) | PASS after fixing the steps: alembic 0006, row counts equal, audit chain 0 = intact, 21 FORCE-RLS tables and 54 policies restored, 77/77 `cg_app` grants once `--no-privileges` was removed |
+| Same drill against the Supabase project | — | — | not rehearsed: needs the database password, run by the owner |
 
 ## Keep-warm
 `.github/workflows/cropguardian-keepwarm.yml` pings `$HOSTED_API_URL/health/ready` every 10 minutes
@@ -62,9 +70,17 @@ Filled in only from a real run of `make load` / `make chaos` (results saved in `
 
 | Stack | Scenario | VUs | Requests/s | p95 (ms) | Unexpected-status rate | 429 rate | Date |
 |---|---|---|---|---|---|---|---|
-| local `make up-prod` (api ×3) | read_mix | — | — | — | — | — | not measured |
-| local `make up-prod` (api ×3) | decision_race | — | — | — | — | — | not measured |
+| laptop, 1 API container (2 uvicorn workers) + docker test Postgres/Redis, TLS, k6 in the same Docker network | smoke | 1 | 2.0 | 9.8 | 0 % | 0 % | 2026-12-14 |
+| same | read_mix (30 s ramp, 2 min hold) | 30 | 41.0 | 7.6 | 0 % (0 / 7,112) | 95 % | 2026-12-14 |
+| same | decision_race (20 reviewers, 1 draft) | 20 | 2.8 | 71.4 | 0 %; exactly 1 approval won | 0 % | 2026-12-14 |
+| local `make up-prod` (api ×3) | read_mix / decision_race | — | — | — | — | — | not measured |
 | local `make up-prod` | chaos: one api killed | — | — | — | — | — | not measured |
 | Render free (1 instance) | — | — | — | — | — | — | never load-tested by policy |
+
+How to read the 2026-12-14 rows: all traffic came from one IP, so the per-IP/per-user limits
+answered 95 % of the read mix with 429 (by design; limits are never raised for a load run). The
+p95 therefore mostly measures the limiter path, not database reads, and the rows say nothing about
+Render or Supabase capacity. The numbers come from `runs/load/*.json` (k6 `--summary-export`).
+The chaos drill (`make chaos`) needs the 3-replica `make up-prod` stack and was not run.
 
 Query counts per list request are fixed and capped at 12 statements (`tests/api/test_query_counts.py`).
