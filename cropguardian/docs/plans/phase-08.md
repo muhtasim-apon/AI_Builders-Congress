@@ -11,7 +11,7 @@ Already done: outbreak rule v1 (≥ 3 reports / division / 7 days), draft → re
 | Concurrent decisions | existing atomic UPDATE proven: 10 parallel → one 200, nine 409, one audit row | `tests/api/test_alerts_p8_api.py` |
 | Fan-out | `services/alert_notify.py`: after approval only, once (`notified_at` claim), to same-tenant farmers who scanned in the division in 30 days and whose latest `push_alerts` consent is yes; in-app notification + Web Push when VAPID + `pywebpush` exist | same file |
 | Notifications / push API | `GET /me/notifications`, `POST /me/notifications/{id}/read`, `GET /push/vapid-key`, `POST /push/subscribe`, `POST /push/unsubscribe` (endpoint host allow-list, encrypted at rest, removed after 3 failures) | same file, authz matrix |
-| Map summary | `GET /map/summary?days=7|30`: own tenant, cells < 5 shown as "<5", totals rounded down to 5 | same file |
+| Map summary | `GET /map/summary?days=7|30`: own tenant, cells < 5 shown as "<5", every other cell and the total rounded down to a multiple of 5 | same file |
 | Simulation | pure `domain/simulation.py` S1–S4 (seeded); `/admin/simulations` run/status/SSE/clear, demo admin only (real admin and anonymous: 404); 10 runs/hour + at most 20 stored runs; `scripts/seed.py --simulate S1` | `tests/unit/test_simulation_domain.py`, API tests |
 | Farmer UI | unread-alert notice + weather band on the alerts page | `frontend/src/app/pages/alerts.test.tsx` |
 | DB | migration 0006 + `infra/supabase/0006_feedback_alerts_sim.sql` (tested on a fresh 0005 DB; schema identical to Alembic) | migration up/down/up |

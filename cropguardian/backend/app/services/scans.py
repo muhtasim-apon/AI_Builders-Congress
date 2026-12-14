@@ -189,8 +189,12 @@ K_ANON = 5
 
 
 def _k_anon(count: int) -> int | str:
-    """0 stays 0 (nothing to hide); 1..K_ANON-1 becomes "<5"."""
-    return count if count == 0 or count >= K_ANON else f"<{K_ANON}"
+    """0 stays 0 (nothing to hide); 1..K_ANON-1 becomes "<5"; K_ANON and above is rounded DOWN to
+    a multiple of K_ANON. Rounding every cell and the total the same way keeps them consistent and
+    stops a hidden small cell being worked out by subtracting exact cells from the total."""
+    if count == 0:
+        return 0
+    return count // K_ANON * K_ANON if count >= K_ANON else f"<{K_ANON}"
 
 
 def _public_weather(raw: Any) -> dict[str, Any] | None:
@@ -521,7 +525,8 @@ class ScanService:
 
         Counts of the caller's own tenant only, never a user, a scan or a location below the
         division. k-anonymity: any count below K_ANON is returned as the string "<5", and so is a
-        division total below it, so a single farmer's scan can never be singled out."""
+        division total below it, so a single farmer's scan can never be singled out; larger counts
+        and totals are rounded down to a multiple of K_ANON so cells and totals stay consistent."""
         authorize(p, "map:read")
         if days not in (7, 30):
             raise AppError(422, "days_invalid")
@@ -549,14 +554,14 @@ class ScanService:
                     "region_bn": bn,
                     "region_en": en,
                     # rounded down to 5s, so total minus the shown cells cannot reveal a hidden one
-                    "total": _k_anon(total) if total < K_ANON else total // K_ANON * K_ANON,
+                    "total": _k_anon(total),
                     "diseases": {d: _k_anon(n) for d, n in sorted(counts[code].items())},
                 }
             )
         return {
             "days": days,
             "k": K_ANON,
-            "totals_rounded_down_to": K_ANON,
+            "rounded_down_to": K_ANON,
             "divisions": divisions,
             "synthetic": p.tenant_id == "demo",
             "note": "Counts of photos diagnosed by the app; not confirmed cases.",
