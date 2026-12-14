@@ -2,6 +2,7 @@
 
     python -m app.rag.ingest add <source_id> [--file PATH] [--no-ocr]
     python -m app.rag.ingest manual [--file PATH]     # the reviewed transcription (D-033)
+    python -m app.rag.ingest fetch <source_id>        # registered source -> kb/raw
     python -m app.rag.ingest status
     python -m app.rag.ingest load [--no-embed]        # into Postgres (DATABASE_URL, system ctx)
 
@@ -22,6 +23,7 @@ Safety decisions:
 from __future__ import annotations
 
 import argparse
+import asyncio
 import hashlib
 import json
 import multiprocessing as mp
@@ -103,6 +105,8 @@ def _extract(data: bytes, language: str, ocr: OcrFn | None) -> list[ExtractedPag
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         if getattr(pdf.doc, "encryption", None):
             raise IngestError("pdf_encrypted")
+        if not pdf.pages:  # a damaged page tree must not count as "ingested, nothing found"
+            raise IngestError("pdf_no_pages")
         if len(pdf.pages) > MAX_PAGES:
             raise IngestError("pdf_too_many_pages", f"{len(pdf.pages)} > {MAX_PAGES}")
         out: list[ExtractedPage] = []
@@ -327,6 +331,43 @@ def cmd_add(  # noqa: PLR0913 - keyword-only options for tests and the CLI
     return write_output(source_id, records, pages, out_dir)
 
 
+async def cmd_fetch(
+    source_id: str, *, kb_dir: Path = KB_DIR, transport: Any = None
+) -> dict[str, Any]:
+    """Download one registered source into kb/raw. SSRF defence: the URL comes only from
+    sources.yaml, its host must be on the allow-list, https only, redirects refused, size capped
+    while streaming, and nothing is kept unless the SHA-256 is the pinned one."""
+    from app.core.http import AllowListedClient, HTTPError, OutboundBlockedError
+
+    registry = kb_sources.load_validated(kb_dir / "sources.yaml")
+    doc = next((d for d in registry["documents"] if d.get("id") == source_id), None)
+    if doc is None:
+        raise IngestError("unknown_source")
+    if doc.get("status") != "downloaded":  # no pinned hash yet: a person must look at it first
+        raise IngestError("source_not_pinned")
+    url = str(doc["url"])
+    if url.startswith("http://"):  # some registry links are http; only ever fetched over https
+        url = "https://" + url.removeprefix("http://")
+    client = AllowListedClient(
+        kb_sources.allowed_hosts(registry), read_timeout=60.0, transport=transport
+    )
+    try:
+        data = await client.download(url, max_bytes=MAX_BYTES)
+    except OutboundBlockedError as exc:
+        raise IngestError("url_blocked", str(exc)) from exc
+    except HTTPError as exc:
+        raise IngestError("fetch_failed", type(exc).__name__) from exc
+    finally:
+        await client.aclose()
+    if hashlib.sha256(data).hexdigest() != doc["sha256"]:
+        raise IngestError("sha256_mismatch")
+    check_bytes(data)
+    raw = kb_dir / "raw"
+    raw.mkdir(parents=True, exist_ok=True)
+    (raw / f"{source_id}.pdf").write_bytes(data)
+    return {"source_id": source_id, "bytes": len(data), "sha256": doc["sha256"]}
+
+
 def cmd_manual(
     *, file: Path = MANUAL_FILE, kb_dir: Path = KB_DIR, out_dir: Path = OUT_DIR
 ) -> dict[str, Any]:
@@ -388,6 +429,16 @@ async def cmd_load(
         await engine.dispose()
 
 
+def _use_system_trust_store() -> None:  # pragma: no cover - depends on the machine
+    """Verify TLS with the operating system's roots when `truststore` is installed (developer
+    laptops behind a scanning proxy). Verification itself is never turned off."""
+    try:
+        import truststore
+    except ImportError:
+        return
+    truststore.inject_into_ssl()
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.rag.ingest")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -395,6 +446,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     add.add_argument("source_id")
     add.add_argument("--file", type=Path)
     add.add_argument("--no-ocr", action="store_true")
+    fetch = sub.add_parser("fetch", help="download one registered, hash-pinned source")
+    fetch.add_argument("source_id")
     manual = sub.add_parser("manual", help="import the reviewed transcription (D-033)")
     manual.add_argument("--file", type=Path, default=MANUAL_FILE)
     sub.add_parser("status", help="show what has been processed")
@@ -402,13 +455,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     load.add_argument("--no-embed", action="store_true", help="keyword search only")
     args = parser.parse_args(argv)
     try:
-        if args.cmd == "add":
+        if args.cmd == "fetch":
+            _use_system_trust_store()
+            result = asyncio.run(cmd_fetch(args.source_id))
+        elif args.cmd == "add":
             result = cmd_add(args.source_id, file=args.file, use_ocr=not args.no_ocr)
         elif args.cmd == "manual":
             result = cmd_manual(file=args.file)
         elif args.cmd == "load":
-            import asyncio
-
             result = asyncio.run(cmd_load(embed=not args.no_embed))
         else:
             result = cmd_status()

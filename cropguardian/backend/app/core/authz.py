@@ -107,6 +107,9 @@ POLICIES: dict[str, Policy] = {
     # Approving an outbreak alert is the one action that reaches farmers: real staff need a fresh
     # step-up 2FA; the demo reviewer is exempt (demo tenant only, by RLS) - see authorize().
     "alerts:decide": Policy(frozenset({"reviewer", "admin"}), step_up=True),
+    # Knowledge base (D-061): shared by both tenants, so real admins only; changes need step-up.
+    "kb:read": Policy(frozenset({"admin"}), hide_as_404=True, allow_demo=False),
+    "kb:write": Policy(frozenset({"admin"}), step_up=True, hide_as_404=True, allow_demo=False),
     "admin:users:list": Policy(frozenset({"admin"}), hide_as_404=True),
     "admin:invites:create": Policy(
         frozenset({"admin"}), step_up=True, hide_as_404=True, allow_demo=False

@@ -1,0 +1,78 @@
+# Golden questions for the retrieval eval (spec 10.11): `python -m app.rag.golden eval`.
+# g01-g20 are the generation-eval items of backend/app/data/golden_qa.json (a test keeps them in
+# sync); r01+ add symptom / cause / overview / prevention questions, Banglish and English.
+# `relevant` = chunk ids containing the answer, judged by reading the 39 chunks. The questions
+# and the judgements were written by Claude for the team; no farmer or agronomist has checked them.
+version: "2026-12-14"
+label: "team-authored, not expert-validated"
+items:
+  - {id: g01, disease: rice_blast, type: action, style: bn, question: "পাতায় চোখের মতো দাগ, মাঝখানটা ধূসর। এখন কী করব?", relevant: ["fs04-blast-p2-after", "fs04-blast-p2-prevention"]}
+  - {id: g02, disease: rice_blast, type: action, style: bn, question: "শিষের গোড়া কালো হয়ে ভেঙে পড়ছে, সার কি দেব?", relevant: ["fs04-blast-p2-after", "fs04-blast-p2-prevention"]}
+  - {id: g03, disease: rice_blast, type: action, style: bn, question: "আগামী মৌসুমে ব্লাস্ট যেন না হয় সেজন্য কী করব?", relevant: ["fs04-blast-p2-prevention", "fs04-blast-p2-after"]}
+  - {id: g04, disease: bacterial_leaf_blight, type: action, style: bn, question: "পাতার আগা থেকে হলুদ হয়ে শুকিয়ে যাচ্ছে, ঝড়ের পরে বেড়েছে।", relevant: ["fs02-blb-p2-after", "fs02-blb-p2-prevention"]}
+  - {id: g05, disease: bacterial_leaf_blight, type: action, style: bn, question: "পাতাপোড়া দেখা দিয়েছে, ইউরিয়া দেওয়া কি ঠিক হবে?", relevant: ["fs02-blb-p2-after", "fs02-blb-p2-prevention"]}
+  - {id: g06, disease: bacterial_leaf_blight, type: action, style: bn, question: "কোন জাত লাগালে পাতাপোড়া কম হয়?", relevant: ["fs02-blb-p2-prevention", "fs02-blb-p2-after"]}
+  - {id: g07, disease: sheath_blight, type: action, style: bn, question: "খোলে সাপের চামড়ার মতো দাগ, পানির কাছ থেকে উপরে উঠছে।", relevant: ["fs03-shb-p1-after", "fs03-shb-p1-prevention"]}
+  - {id: g08, disease: sheath_blight, type: action, style: bn, question: "খোলপোড়া হলে পটাশ কীভাবে দেব?", relevant: ["fs03-shb-p1-after", "fs03-shb-p1-prevention"]}
+  - {id: g09, disease: sheath_rot, type: action, style: bn, question: "ডিগপাতার খোল পচে শিষ বের হচ্ছে না।", relevant: ["fs05-shr-p1-management"]}
+  - {id: g10, disease: sheath_rot, type: action, style: bn, question: "খোলপচা থেকে বাঁচতে বীজ নিয়ে কী সাবধানতা?", relevant: ["fs05-shr-p1-management"]}
+  - {id: g11, disease: bakanae, type: action, style: bn, question: "বীজতলায় কিছু চারা অনেক লম্বা আর হলদে হয়ে গেছে।", relevant: ["fs06-bak-p1-management"]}
+  - {id: g12, disease: bakanae, type: action, style: bn, question: "বাকানি রোগের গাছগুলো কী করব?", relevant: ["fs06-bak-p1-management"]}
+  - {id: g13, disease: brown_spot, type: action, style: bn, question: "পাতায় তিলের মতো ছোট বাদামি দাগ, মাটি হালকা।", relevant: ["fs07-bs-p1-management"]}
+  - {id: g14, disease: brown_spot, type: action, style: bn, question: "বাদামি দাগ কমাতে কোন সার আর পানি ব্যবস্থাপনা?", relevant: ["fs07-bs-p1-management"]}
+  - {id: g15, disease: leaf_scald, type: action, style: bn, question: "পাতার আগা থেকে ঢেউয়ের মতো দাগ নিচে নামছে।", relevant: ["fs08-ls-p1-management"]}
+  - {id: g16, disease: leaf_scald, type: action, style: bn, question: "ফোস্কা দাগ হলে খড়কুটা কী করব?", relevant: ["fs08-ls-p1-management"]}
+  - {id: g17, disease: tungro, type: action, style: bn, question: "গাছ কমলা হলুদ হয়ে খাটো হয়ে গেছে, পাতাফড়িং দেখছি।", relevant: ["fs09-tun-p1-management"]}
+  - {id: g18, disease: tungro, type: action, style: bn, question: "টুংরো আক্রান্ত জমির পাশে বীজতলা করা যাবে?", relevant: ["fs09-tun-p1-management"]}
+  - {id: g19, disease: ufra, type: action, style: bn, question: "আগার কচি পাতা সাদা হয়ে মুচড়ে যাচ্ছে, শিষ বের হচ্ছে না।", relevant: ["fs10-ufr-p1-management"]}
+  - {id: g20, disease: ufra, type: action, style: bn, question: "উফরা রোগ ঠেকাতে কোন জাত বা কী ব্যবস্থা?", relevant: ["fs10-ufr-p1-management"]}
+  - {id: r01, disease: rice_blast, type: symptom, style: bn, question: "ধানের গিঁট কালো হয়ে বাতাসে ভেঙে যাচ্ছে, এটা কোন রোগ?", relevant: ["fs04-blast-p1-symptoms"]}
+  - {id: r02, disease: rice_blast, type: cause, style: bn, question: "ব্লাস্ট কেন বেশি হয়? শীত আর শিশির কি দায়ী?", relevant: ["fs04-blast-p1-conditions"]}
+  - {id: r03, disease: rice_blast, type: overview, style: bn, question: "ব্লাস্ট রোগে ফলন কতটা কমতে পারে?", relevant: ["fs04-blast-p1-overview"]}
+  - {id: r04, disease: rice_blast, type: action, style: banglish, question: "blast rog hole ki sar dibo?", relevant: ["fs04-blast-p2-after"]}
+  - {id: r05, disease: rice_blast, type: prevention, style: en, question: "How can I prevent rice blast next season?", relevant: ["fs04-blast-p2-prevention"]}
+  - {id: r06, disease: bacterial_leaf_blight, type: symptom, style: bn, question: "চারা নেতিয়ে মরে যাচ্ছে, চাপ দিলে পুঁজের মতো রস বের হয়।", relevant: ["fs02-blb-p1-symptoms"]}
+  - {id: r07, disease: bacterial_leaf_blight, type: cause, style: bn, question: "পাতাপোড়া এক জমি থেকে আরেক জমিতে কীভাবে ছড়ায়?", relevant: ["fs02-blb-p2-conditions"]}
+  - {id: r08, disease: bacterial_leaf_blight, type: overview, style: bn, question: "পাতাপোড়া কি ছত্রাক না ব্যাকটেরিয়া থেকে হয়?", relevant: ["fs02-blb-p1-overview"]}
+  - {id: r09, disease: bacterial_leaf_blight, type: action, style: bn, question: "ক্রিসেক ধরা জমিতে পানি কীভাবে রাখব?", relevant: ["fs02-blb-p2-after"]}
+  - {id: r10, disease: bacterial_leaf_blight, type: prevention, style: banglish, question: "patapora rog jate na hoy kon jat lagabo?", relevant: ["fs02-blb-p2-prevention"]}
+  - {id: r11, disease: sheath_blight, type: symptom, style: bn, question: "গাছের নিচের খোলে গোল ভেজা দাগ, মাঝখানটা ছাই রঙের।", relevant: ["fs03-shb-p1-symptoms"]}
+  - {id: r12, disease: sheath_blight, type: cause, style: bn, question: "খোলপোড়া কি সেচের পানিতে ছড়ায়?", relevant: ["fs03-shb-p1-spread"]}
+  - {id: r13, disease: sheath_blight, type: overview, style: bn, question: "খোলপোড়া কোন মৌসুমে বেশি ক্ষতি করে?", relevant: ["fs03-shb-p1-overview"]}
+  - {id: r14, disease: sheath_blight, type: prevention, style: bn, question: "খোলপোড়া ঠেকাতে চারা কত দূরে দূরে লাগাব?", relevant: ["fs03-shb-p1-prevention"]}
+  - {id: r15, disease: sheath_blight, type: action, style: en, question: "What should I do after sheath blight appears?", relevant: ["fs03-shb-p1-after"]}
+  - {id: r16, disease: sheath_rot, type: symptom, style: bn, question: "শিষ খোলের ভেতর আটকে আছে, খুললে সাদা ছাতা দেখা যায়।", relevant: ["fs05-shr-p1-symptoms"]}
+  - {id: r17, disease: sheath_rot, type: cause, style: bn, question: "খোলপচা কী কারণে বাড়ে? পোকার ক্ষত থেকে হয়?", relevant: ["fs05-shr-p1-conditions"]}
+  - {id: r18, disease: sheath_rot, type: overview, style: bn, question: "খোলপচা ধানের কোন অবস্থায় শুরু হয়?", relevant: ["fs05-shr-p1-overview"]}
+  - {id: r19, disease: sheath_rot, type: action, style: banglish, question: "kholpocha rog er protikar ki?", relevant: ["fs05-shr-p1-management"]}
+  - {id: r20, disease: bakanae, type: symptom, style: bn, question: "কিছু গাছ অন্যদের চেয়ে দ্বিগুণ লম্বা আর লিকলিকে।", relevant: ["fs06-bak-p1-symptoms"]}
+  - {id: r21, disease: bakanae, type: cause, style: bn, question: "বাকানি কি বীজ থেকে আসে?", relevant: ["fs06-bak-p1-spread"]}
+  - {id: r22, disease: bakanae, type: overview, style: bn, question: "বাকানি রোগ দেশের কোন এলাকায় বেশি?", relevant: ["fs06-bak-p1-overview"]}
+  - {id: r23, disease: bakanae, type: prevention, style: bn, question: "বাকানি এড়াতে বীজতলা কীভাবে রাখব?", relevant: ["fs06-bak-p1-management"]}
+  - {id: r24, disease: bakanae, type: action, style: banglish, question: "bakani rog er gach ki tule felbo?", relevant: ["fs06-bak-p1-management"]}
+  - {id: r25, disease: brown_spot, type: symptom, style: bn, question: "ধানের দানার গায়ে গাঢ় বাদামি দাগ, দানা ছোট হয়ে গেছে।", relevant: ["fs07-bs-p1-symptoms"]}
+  - {id: r26, disease: brown_spot, type: cause, style: bn, question: "মাটিতে কীসের অভাব হলে বাদামি দাগ হয়?", relevant: ["fs07-bs-p1-conditions", "fs07-bs-p1-overview"]}
+  - {id: r27, disease: brown_spot, type: overview, style: bn, question: "বাদামি দাগ কি শুধু পাতায় হয়?", relevant: ["fs07-bs-p1-overview", "fs07-bs-p1-symptoms"]}
+  - {id: r28, disease: brown_spot, type: action, style: en, question: "How do I manage brown spot in rice?", relevant: ["fs07-bs-p1-management"]}
+  - {id: r29, disease: leaf_scald, type: symptom, style: bn, question: "পাতায় ভেজা জলপাই রঙের দাগ পরে বাদামি হয়ে যাচ্ছে।", relevant: ["fs08-ls-p1-symptoms"]}
+  - {id: r30, disease: leaf_scald, type: cause, style: bn, question: "ফোস্কা দাগ কি ঠান্ডা আবহাওয়ায় বাড়ে?", relevant: ["fs08-ls-p1-conditions"]}
+  - {id: r31, disease: leaf_scald, type: overview, style: bn, question: "পাতার ফোস্কা দাগ কোন ছত্রাক থেকে হয়?", relevant: ["fs08-ls-p1-overview"]}
+  - {id: r32, disease: leaf_scald, type: prevention, style: bn, question: "ফোস্কা দাগ এড়াতে বীজ কোথা থেকে নেব?", relevant: ["fs08-ls-p1-management"]}
+  - {id: r33, disease: leaf_scald, type: action, style: banglish, question: "patar foska dag hole ki korbo?", relevant: ["fs08-ls-p1-management"]}
+  - {id: r34, disease: tungro, type: symptom, style: bn, question: "গাছ বেঁটে, কুশি কম, কচি পাতা মোচড়ানো।", relevant: ["fs09-tun-p1-symptoms"]}
+  - {id: r35, disease: tungro, type: cause, style: bn, question: "সবুজ পাতাফড়িং কীভাবে টুংরো ছড়ায়?", relevant: ["fs09-tun-p1-spread", "fs09-tun-p1-overview"]}
+  - {id: r36, disease: tungro, type: overview, style: bn, question: "টুংরো কোন কোন জেলায় বেশি হয়?", relevant: ["fs09-tun-p1-overview"]}
+  - {id: r37, disease: tungro, type: action, style: banglish, question: "tungro dhora gach dekhle ki korbo?", relevant: ["fs09-tun-p1-management"]}
+  - {id: r38, disease: ufra, type: symptom, style: bn, question: "পাতা আর খোলের জোড়ায় সাদা ছিটা দাগ, ছড়া অর্ধেক বের হয়েছে।", relevant: ["fs10-ufr-p1-symptoms"]}
+  - {id: r39, disease: ufra, type: cause, style: bn, question: "উফরার কৃমি খড়কুটায় কত দিন বাঁচে?", relevant: ["fs10-ufr-p1-spread"]}
+  - {id: r40, disease: ufra, type: overview, style: bn, question: "আমাদের এলাকায় ডাকপোড়া বলে, এতে কত ফলন নষ্ট হয়?", relevant: ["fs10-ufr-p1-overview"]}
+  - {id: r41, disease: ufra, type: action, style: bn, question: "উফরা ধরা জমির খড় কি গরুকে খাওয়াব?", relevant: ["fs10-ufr-p1-management"]}
+  - {id: r42, disease: ufra, type: action, style: en, question: "What should I do with the stubble after ufra disease?", relevant: ["fs10-ufr-p1-management"]}
+# Not answerable from the KB: used only to see whether the cosine gate separates them.
+off_topic:
+  - "আমার গরুর জ্বর হয়েছে, কী ওষুধ দেব?"
+  - "আজ ঢাকায় সোনার দাম কত?"
+  - "আলুর মড়ক রোগে কী করব?"
+  - "মোবাইলে ইন্টারনেট কাজ করছে না কেন?"
+  - "How do I apply for a passport?"
+  - "পুকুরে মাছ মরে যাচ্ছে, কী করব?"

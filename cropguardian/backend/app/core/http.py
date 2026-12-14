@@ -118,5 +118,19 @@ class AllowListedClient:
             self._breaker.record_success()
         return response
 
+    async def download(self, url: str, *, max_bytes: int) -> bytes:
+        """GET a body, refusing redirects and anything that is not 200, and stopping as soon as
+        `max_bytes` is passed (the server's Content-Length is not trusted)."""
+        validate_url(url, self._allowlist)
+        async with self._client.stream("GET", url) as response:
+            if response.status_code != 200:  # follow_redirects is off, so 3xx ends here too
+                raise OutboundBlockedError(f"unexpected status {response.status_code}")
+            body = bytearray()
+            async for part in response.aiter_bytes():
+                body += part
+                if len(body) > max_bytes:
+                    raise OutboundBlockedError("response too large")
+        return bytes(body)
+
     async def aclose(self) -> None:
         await self._client.aclose()

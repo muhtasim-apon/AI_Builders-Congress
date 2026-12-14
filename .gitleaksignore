@@ -21,3 +21,6 @@
 # raisa/voice-agent history (merged in PR #59): fake test values, reviewed 2026-12-13
 177ef7f42ac25547664a92cb822b1f9a7936ef13:cropguardian/backend/tests/unit/test_stt_service.py:generic-api-key:26
 3500664c73b70b1a832658836d353a7421059bdd:cropguardian/backend/tests/integration/test_voice_jobs.py:generic-api-key:33
+# public SHA-256 of the e5 tokenizer.json (TOKENIZER_SHA256), not a secret; reviewed 2026-12-14
+da4a7ad6f8f64c3b31ff123cc49d92b3ff5c18af:cropguardian/backend/app/rag/embedder.py:generic-api-key:38
+backend/app/rag/embedder.py:generic-api-key:38

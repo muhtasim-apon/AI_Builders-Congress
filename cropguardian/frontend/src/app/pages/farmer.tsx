@@ -542,17 +542,31 @@ export function ResultPage() {
       )}
       {s.status === 'diagnosed' ? <Diagnosed scan={s} /> : null}
       {s.status === 'healthy' ? (
-        <Card className="border-success">
-          <div className="flex items-center gap-3">
-            <CircleCheck className="h-10 w-10 text-success" aria-hidden="true" />
-            <div>
-              <p className="text-xl font-semibold">{t('result.healthy')}</p>
-              {s.confidence_band ? <ConfidenceBandChip band={s.confidence_band} /> : null}
+        <>
+          <Card className="border-success">
+            <div className="flex items-center gap-3">
+              <CircleCheck className="h-10 w-10 text-success" aria-hidden="true" />
+              <div>
+                <p className="text-xl font-semibold">{t('result.healthy')}</p>
+                {s.confidence_band ? <ConfidenceBandChip band={s.confidence_band} /> : null}
+              </div>
             </div>
-          </div>
-          <p className="mt-3">{t('cg.result.healthyBody')}</p>
-          <p className="mt-2 text-sm text-muted">{t('cg.result.aiNote')}</p>
-        </Card>
+            <p className="mt-3">{t('cg.result.healthyBody')}</p>
+            <p className="mt-2 text-sm text-muted">{t('cg.result.aiNote')}</p>
+          </Card>
+          {s.advice ? (
+            <>
+              <AdviceCard
+                advice={s.advice}
+                source={s.advice_source}
+                readText={[s.advice.summary_bn, ...s.advice.steps_bn, s.advice.safety_bn].join(
+                  '। ',
+                )}
+              />
+              <CitationsCard citations={s.citations} />
+            </>
+          ) : null}
+        </>
       ) : null}
       {s.status === 'not_sure' ? <NotSure scan={s} /> : null}
 

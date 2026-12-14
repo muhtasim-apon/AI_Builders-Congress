@@ -103,3 +103,30 @@ Parity per-channel int8: min 0.99485 / mean 0.99634 (per-tensor failed 0.978, re
 embeddings; vector top-3 contains the asked disease (tungro, rice_blast, ufra); keyword search finds tungro chunks
 as a farmer. All suites green (see PROGRESS). P1 PR review: P1 shipped earlier with its security review on file.
 
+## 20 Oct section (implemented 14 Dec 2026): hybrid retrieval
+Plan: pure fusion in `app/domain/rag_fusion.py` (RRF k=60, page cap, gate, metrics), SQL in `app/rag/retriever.py`
+(vector top-20 + keyword top-20, filters inside each ranker, at most 3 statements), wired into `ScanService` behind
+`RETRIEVER`; golden set and `python -m app.rag.golden eval`. Deviations: D-060.
+### 20 Oct result: DONE
+RRF, filter, retired-document and gate tests pass. First Recall@8 recorded in `runs/eval/retrieval-2026-12-14.json`:
+
+| Setting | Recall@8 | hit@3 | MRR@8 |
+|---|---|---|---|
+| legacy, disease known (live) | 1.00 | 0.94 | 0.76 |
+| hybrid, disease known | 1.00 | 0.84 | 0.70 |
+| legacy, no disease | 0.64 | 0.45 | 0.48 |
+| hybrid, no disease | 0.74 | 0.56 | 0.53 |
+
+Questions are team-authored, not expert-validated. The live app stays on legacy.
+
+## 21 Oct section (implemented 14 Dec 2026): banned list, fallback cards, golden set, eval CLI
+### 21 Oct result: DONE, with one gap
+- Golden set: 62 questions + 6 off-topic. Every fallback-card citation resolves (9 diseases, healthy, general; bn + en).
+- Banned list: carbofuran only. A complete official list was not found, so chemical advice stays off (D-061).
+
+## 22 Oct section (implemented 14 Dec 2026): gate, SSRF, admin KB API
+Built: `ingest fetch`, admin KB endpoints (documents, retire, activate, reindex, gaps), P5 gate steps,
+`docs/security-reviews/phase-05.md`. Validator V1-V10 on the same Gantt row belongs to P6 and is not done here.
+Manual check, query "ব্লাস্ট" at stage "কুশি": the top 5 chunks are all from the BRRI blast factsheet, pages 1-2.
+**Still needs a person:** comparing a citation's page with the PDF. BRRI's site now shows automated downloads a
+bot-check page, so open the PDF in a browser. The gate result is in PROGRESS.md.
