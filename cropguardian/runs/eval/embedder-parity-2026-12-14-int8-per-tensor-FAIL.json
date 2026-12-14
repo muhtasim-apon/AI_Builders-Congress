@@ -1,0 +1,12 @@
+{
+ "measured_at": "2026-12-14T09:10:23+00:00",
+ "commit": "41fafc87c41ee8736c99399c4bdf0cfd87d667b1",
+ "model_int8_sha256": "8da4c9ba0ad59f58e8566839425d7fd6339d31414d0ce5cba2d7d0afb75dd8b6",
+ "reference": "fp32 ONNX export of intfloat/multilingual-e5-small (publisher's file)",
+ "sentences": 50,
+ "threshold": 0.99,
+ "min_cosine": 0.97755,
+ "mean_cosine": 0.98527,
+ "below_threshold": 43,
+ "passed": false
+}

@@ -10,7 +10,7 @@ Nothing in this repository has been committed or pushed by the assistant (owner'
 | P1 Identity, sessions, tenancy | Apon + team | **GATE PASS** 2026-10-21 (full run, not `--offline`); R12 closed by the owner (attested); one flaky failure seen earlier, see below; `/security-review` and CI run still pending | `make gate PHASE=1` → `PHASE 1 GATE: PASS` |
 | P2 Design system, shells, landing | Sara + Raisa (solo build) | **IN PROGRESS** — Block 1 of 4 DONE 2026-10-21 (primitives, tooling, gate scaffolding, 3 defects fixed); Blocks 2-3 (shells, landing, 3D) not started; target gate Fri 23 Oct (D-024) | `make gate PHASE=2` → FAIL only on not-yet-built items (see Phase 2 section) |
 | P3 ML data (17 Oct part) | Taeen | day-1 scope DONE | gate not run |
-| P5 KB (17-18 Oct parts) | Salwa (done by Claude for Apon, 14 Dec) | 17 + 18 Oct scope DONE | gate not run (P5 steps arrive 22 Oct) |
+| P5 KB (17-19 Oct parts) | Salwa (done by Claude for Apon, 14 Dec) | 17 + 18 + 19 Oct scope DONE | gate not run (P5 steps arrive 22 Oct) |
 | P4, P6–P12 | — | not started | — |
 
 ## Daily log
@@ -120,3 +120,17 @@ NOT done: ZAP (disk full; Docker Desktop stopped), chaos drill (3-replica stack)
   detection + OCR path (Tesseract `ben`, conf >= 70, else excluded), normalisation, heading-aware chunker, tagger
   from `kb/taxonomy_synonyms.yaml`; PDF limits + 60 s isolated parser. Exit check (Unicode vs legacy-font fixtures)
   green; 867 unit tests pass. Not measured: real OCR quality. Next: 19 Oct scope (e5-small ONNX + pgvector).
+
+## 14 Dec 2026 (night) - Salwa P5, 19 Oct scope: embedder + kb tables + loader (D-059)
+- 19 Oct Salwa (done by Claude): **DONE** - e5-small int8 ONNX export (`ml/cg_ml/export/embedder.py`, pinned revision
+  + sha256s); parity vs fp32 ONNX on 50 bn/en sentences: per-tensor FAILED (min 0.978, kept on record), per-channel
+  PASSES (min cosine 0.99485, `runs/eval/embedder-parity-2026-12-14.json`). `app/rag/embedder.py` (lazy, fail-closed to
+  keyword_only, shown on `/health`). Migration 0007 (kb_documents/kb_chunks/kb_versions, FORCE RLS, HNSW + GIN;
+  up/down/up clean) + `infra/supabase/0007_kb.sql` (tested on a fresh 0006 DB: schema identical, guard stops re-run).
+  `python -m app.rag.ingest load`: 39 chunks embedded, re-run idempotent. Exit check: chunks searchable by vector
+  and keyword from a farmer's context (integration tests). Found + fixed: a demo admin could have edited the shared
+  KB. Tests: unit 895 passed; integration + API + security 722 passed; ruff, mypy, bandit, check_forbidden/layers/
+  honesty/rls, openapi check clean; pip-audit clean. Not live: the live app still uses the JSON KB until stage 6.
+  Owner: commit + push; nothing to run in Supabase/Render yet. "Review Apon's P1 PRs": P1 merged long ago and has
+  `docs/security-reviews/phase-01.md`; run `/security-review` on this diff before commit. Next: 20 Oct (hybrid
+  retriever, RRF, gate, golden 40, Recall@8).
