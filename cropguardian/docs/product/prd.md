@@ -7,7 +7,7 @@ reaches their field.
 
 ## 2. Problem
 See SDD §1. Short: diagnosis is slow, advice is biased or unavailable, outbreaks are noticed late,
-and there is no national field-level disease data [S4].
+and we have not found any public national field-level disease data.
 
 ## 3. Target users
 Farmer (primary), admin (operator — the team). Personas: `personas.md`.

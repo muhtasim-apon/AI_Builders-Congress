@@ -16,10 +16,14 @@ from sqlalchemy import event
 
 from tests.api.identity_support import Api, needs_services, sql
 from tests.api.test_alerts_p8_api import SIM, clean_demo, demo  # noqa: F401 (fixture)
+from tests.api.test_scans_api import BLAST, leaf_jpeg, stub, upload
+from tests.api.test_scans_api import demo as demo_session
 from tests.api.test_voice_api import voice_app
+from tests.security.test_authz_matrix import staff_browser
 
 pytestmark = [pytest.mark.integration, needs_services]
 CEILING = 12  # statements per request, including session + RLS context setup
+SCAN_CEILING = 15  # one scan: session, idempotency check, insert, outbreak refresh
 
 
 @contextmanager
@@ -71,3 +75,32 @@ def test_list_endpoints_do_not_grow_with_rows(role: str, path: str) -> None:
         large = count(user, app, path)
         assert small == large, f"{path}: {small} statements with few rows, {large} with many"
         assert large <= CEILING, f"{path}: {large} statements"
+
+
+def test_admin_kb_lists_run_a_fixed_number_of_statements() -> None:
+    with voice_app() as (api, app):
+        admin = staff_browser(api.spawn(), "ADMIN", step_up=False)
+        for path in ("/api/v1/admin/kb/documents", "/api/v1/admin/kb/gaps"):
+            small = count(admin, app, path)
+            sql(
+                "INSERT INTO audit_log (action, actor_role, tenant_id, object_type, object_id, "
+                "after) SELECT 'advice.rejected', 'system', 'real', 'disease', 'zz' || n, "
+                """'{"rules": ["V1_shape"]}' FROM generate_series(1, 20) n"""
+            )
+            assert count(admin, app, path) == small <= CEILING, path
+
+
+def test_a_scan_runs_the_same_number_of_statements_as_history_grows() -> None:
+    started = sql("SELECT clock_timestamp()")[0][0]
+    with voice_app() as (api, app):
+        stub(api, vision=BLAST)
+        me = demo_session(api, "DEMO_FARMER")
+        seen = []
+        for seed in range(5):
+            with counting(app) as statements:
+                assert upload(me, leaf_jpeg(seed)).status_code == 201
+            seen.append(len(statements))
+    sql("DELETE FROM outbreak_alerts WHERE created_at >= %s", (started,))
+    # the third report of one disease in a division adds an alert draft; after that: constant
+    assert len(set(seen[2:])) == 1, seen
+    assert max(seen) <= SCAN_CEILING, seen

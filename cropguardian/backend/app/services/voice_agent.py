@@ -63,6 +63,7 @@ MAX_TRANSCRIPT_CHARS = 1_800  # ~2 min of speech; still fits transcript_enc (800
 SEGMENT_SECONDS = 28
 MAX_TEXT_CHARS = 500
 STALE_AFTER = timedelta(minutes=3)  # a turn still running after this is reported as timed out
+SHUTDOWN_GRACE_S = 15.0  # below gunicorn's graceful_timeout (20 s)
 MAX_PARALLEL_TURNS = 4  # protects the small free instance
 LIST_LIMIT = 30
 _UUID = re.compile(r"[0-9a-fA-F-]{36}")
@@ -179,6 +180,7 @@ class VoiceAgent:
         self.bank = bank or load_bank(self.diseases)
         self._slots = asyncio.Semaphore(MAX_PARALLEL_TURNS)
         self._pending: set[asyncio.Task[None]] = set()
+        self._running: dict[asyncio.Task[None], str] = {}  # task -> turn id
 
     # --- gates ----------------------------------------------------------------------------------
     def _enabled(self, p: Principal | None) -> Principal:
@@ -597,16 +599,28 @@ class VoiceAgent:
         task = asyncio.create_task(self._run(job), name=f"voice-turn-{job.turn_id}")
         self._pending.add(task)
         task.add_done_callback(self._pending.discard)
+        self._running[task] = job.turn_id
+        task.add_done_callback(lambda done: self._running.pop(done, None))
 
     async def drain(self) -> None:
         """Wait for running turns (tests and graceful shutdown)."""
         while self._pending:
             await asyncio.gather(*list(self._pending), return_exceptions=True)
 
-    async def aclose(self) -> None:
-        for task in list(self._pending):
+    async def aclose(self, grace_s: float = SHUTDOWN_GRACE_S) -> None:
+        """Let running answers finish, then stop the rest and say so. Workers are recycled about
+        every 1,000 requests, so cancelling at once lost farmers' questions (load run, D-063)."""
+        if self._pending:
+            await asyncio.wait(list(self._pending), timeout=grace_s)
+        left = dict(self._running)
+        for task in left:
             task.cancel()
-        await asyncio.gather(*list(self._pending), return_exceptions=True)
+        await asyncio.gather(*left, return_exceptions=True)
+        for turn_id in left.values():
+            try:  # the phone stops waiting and offers to try again
+                await self._fail(turn_id, "timeout", only_if_running=True)
+            except Exception as exc:  # no database either: STALE_AFTER closes the turn later
+                log.warning("voice_turn_not_closed", error_type=type(exc).__name__)
 
     async def _run(self, job: TurnJob) -> None:
         async with self._slots:

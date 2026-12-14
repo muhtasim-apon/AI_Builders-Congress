@@ -220,3 +220,16 @@ def test_llm_call_log_keys_survive_redaction():
     line = redact({"duration_ms": 812, "usage_in": 1200, "usage_out": 300, "cost_usd": 0.0028})
     assert REDACTED not in line.values()
     assert redact({"tokens_in": 1})["tokens_in"] == REDACTED  # why the keys were renamed
+
+
+@pytest.mark.parametrize("cap", [1, 2, 3, 5])
+async def test_retries_count_against_the_daily_cap(cap: int) -> None:
+    """A failing provider must never receive more calls than the cap (found under load, D-063)."""
+    svc, seen = service(
+        {"primary-model": httpx.Response(503), "fallback-model": httpx.Response(503)},
+        llm_daily_call_cap=cap,
+    )
+    for _ in range(4):
+        with pytest.raises(LlmUnavailableError):
+            await ask(svc)
+    assert len(seen) <= cap

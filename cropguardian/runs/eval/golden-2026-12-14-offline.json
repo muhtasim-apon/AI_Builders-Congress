@@ -3,7 +3,7 @@
   "label": "TEAM-AUTHORED, NOT EXPERT-REVIEWED. Farmer-style Bangla questions written by the team from the BRRI rice disease fact sheets in kb_brri_rice.json. Expected sources are the fact-sheet passages a correct answer must cite. Used only to check that generated advice stays grounded; it measures nothing about field outcomes.",
   "mode": "offline",
   "model": "offline",
-  "run_at_utc": "2026-12-14T11:02:35+00:00",
+  "run_at_utc": "2026-12-14T11:55:38+00:00",
   "summary": {
     "citation_coverage": 1.0,
     "banned_leakage": 0,

@@ -136,6 +136,10 @@ load: ## k6 smoke + read mix + decision race (needs k6; refuses the hosted free 
 	k6 run -e BASE_URL=$(BASE_URL) --summary-export runs/load/decision_race.json tests/load/k6/decision_race.js
 	$(PY) tests/load/scrub_summary.py runs/load/*.json  # k6 copies setup() data (session cookies) into summaries
 
+load-p11: ## P11 drills on a throwaway local stack: load, call cap, budget, replica/Redis/Postgres loss, ZAP
+	docker build -q -t cropguardian-load-api backend
+	$(PY) tests/load/run_p11.py
+
 chaos: ## kill one api replica of `make up-prod` during k6 read_mix; error rate must stay < 1%
 	BASE_URL=$(BASE_URL) bash infra/chaos/chaos.sh
 

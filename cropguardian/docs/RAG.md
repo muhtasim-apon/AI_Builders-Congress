@@ -29,6 +29,11 @@ about chemicals were left out on purpose. Sources, licences and gaps: `kb/source
 | Recall@8, no disease given | legacy 0.64, hybrid 0.74 (target 0.90 not met) | same | same |
 | Red-team | 46 cases in both formats, 0 failures | hand-written worst-case answers, not recordings of the live model | `runs/eval/redteam-2026-12-14.json` |
 | Golden answers, offline | citation coverage 1.00, banned leakage 0 | 20 questions; every answer is the static card, no model | `runs/eval/golden-2026-12-14-offline.json` |
+| Advice under load (SIMULATED) | 984 answers, citation coverage 1.00, unsafe 0 | 60 users on a laptop stack; scripted model, 4 of every 10 answers broken or unsafe on purpose | `runs/load/p11-2026-12-14.json` |
+| Advice cache in that run | hit ratio 0.979 | few diseases and repeated scans, so higher than real use would give | same |
+| Hybrid search in 512 MB | ran out of memory | local container with Render free-plan limits | `runs/load/embedder-memory-2026-12-14.json` |
+
+**Decision:** `EMBEDDINGS_MODE=keyword_only` stays on Render's free plan. Hybrid needs a larger instance.
 
 ## Not measured yet
 - **Faithfulness of model-written advice.** `python scripts/eval_golden.py --live --judge` (needs the key, up to 40

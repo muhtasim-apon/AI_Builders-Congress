@@ -73,14 +73,34 @@ Filled in only from a real run of `make load` / `make chaos` (results saved in `
 | laptop, 1 API container (2 uvicorn workers) + docker test Postgres/Redis, TLS, k6 in the same Docker network | smoke | 1 | 2.0 | 9.8 | 0 % | 0 % | 2026-12-14 |
 | same | read_mix (30 s ramp, 2 min hold) | 30 | 41.0 | 7.6 | 0 % (0 / 7,112) | 95 % | 2026-12-14 |
 | same | decision_race (20 reviewers, 1 draft) | 20 | 2.8 | 71.4 | 0 %; exactly 1 approval won | 0 % | 2026-12-14 |
-| local `make up-prod` (api ×3) | read_mix / decision_race | — | — | — | — | — | not measured |
-| local `make up-prod` | chaos: one api killed | — | — | — | — | — | not measured |
+| P11 stack (below) | scans + questions + reads, scripted model | 60 | 57.2 | 53.8 (reads) | 0.0 % | 0 % | 2026-12-14 |
+| P11 stack (below) | one of 3 API copies killed | 30 | 39.8 | 23.0 (reads) | 0.0 % | 0 % | 2026-12-14 |
+| P11 stack (below) | Redis restarted | 30 | 40.2 | 49.0 (reads) | 0.0 % | 0 % | 2026-12-14 |
+| P11 stack (below) | Postgres restarted | 30 | 29.4 | 40.3 (reads) | 0.8 % (5 × 503, 29 × 502/504 or no answer, none after recovery) | 0 % | 2026-12-14 |
 | Render free (1 instance) | — | — | — | — | — | — | never load-tested by policy |
 
 How to read the 2026-12-14 rows: all traffic came from one IP, so the per-IP/per-user limits
 answered 95 % of the read mix with 429 (by design; limits are never raised for a load run). The
 p95 therefore mostly measures the limiter path, not database reads, and the rows say nothing about
 Render or Supabase capacity. The numbers come from `runs/load/*.json` (k6 `--summary-export`).
-The chaos drill (`make chaos`) needs the 3-replica `make up-prod` stack and was not run.
+
+**P11 stack** (`make load-p11`, `runs/load/p11-2026-12-14.json`): SIMULATED. Three API copies behind nginx on the laptop that also
+ran k6, a scripted model with added delay and deliberately unsafe answers, seeded farmers, production rate limits. In the
+mixed run: 619 scans (p95 794 ms), 468 questions (p95 4.2 s),
+984 answers checked, all cited, none unsafe. These times say nothing about the real model, Render or Supabase.
+Daily call cap 40: the model received exactly 40 calls. Daily budget $1.00: stopped at $1.125 (made-up prices),
+because calls already running when the budget is reached still finish. Set the live budget a little below the real limit.
+The cap, budget, replica, Redis and ZAP steps ran just before the last two fixes of D-063; load and Postgres ran after them.
+
+### What happens when a part fails
+| Part lost | Farmer gets | Forced by |
+|---|---|---|
+| Main model | second model, once | `tests/unit/test_degradation_ladder.py` |
+| Both models, the cap or the budget | saved advice, else the card copied from BRRI passages | same; drills `cap`, `budget` |
+| Embedder or hybrid search | keyword search, then the file in the image | same; `tests/unit/test_embedder.py` |
+| Redis | reads keep working; model calls stop | drill `redis`; `tests/unit/test_llm_fallback.py` |
+| Postgres | 503 "try again" with `Retry-After`; recovers by itself | drill `postgres`; `tests/unit/test_database_unavailable.py` |
+| Weather service | alert draft with an unknown weather risk | `tests/unit/test_alert_weather.py` |
+| Photo storage | not applicable: photos are not stored (D-032) | - |
 
 Query counts per list request are fixed and capped at 12 statements (`tests/api/test_query_counts.py`).

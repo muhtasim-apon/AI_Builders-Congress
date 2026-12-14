@@ -94,5 +94,5 @@ def build_container(settings: Settings, engine: AsyncEngine) -> Container:
     return Container(
         settings, engine, redis, sessions, limiter, captcha, notifier, auth, UsersService(engine),
         llm, scans, voice, FeedbackService(engine), AlertNotifier(settings, engine),
-        SimulationService(engine, scans), KbAdminService(engine, settings.retriever),
+        SimulationService(engine, scans), KbAdminService(engine, settings.retriever, scans.cache),
     )  # fmt: skip

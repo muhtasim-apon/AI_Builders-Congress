@@ -233,6 +233,9 @@ class LlamaService:
         }
         last = "unknown"
         for attempt in range(2):  # one retry
+            # a retry is a real call to the provider, so it needs its own place under the cap
+            if attempt and not await self._within_cap():
+                break
             try:
                 response = await self.client.request("POST", url, headers=headers, json=body)
             except (OutboundBlockedError, CircuitOpenError) as exc:

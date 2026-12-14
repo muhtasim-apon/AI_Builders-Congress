@@ -8,12 +8,14 @@ Nothing here has been reviewed by an agronomist; every answer says so.
    the Meta Model API vision model (prompt `vision_v2`). This is the photo exception recorded in
    D-031/D-040; no name, phone or location is sent with it. Low confidence → "not sure", no advice.
 2. **Retrieval** (`domain/kb_search.py`): up to 8 chunks for the diagnosed disease from the versioned
-   BRRI/DAE knowledge-base file. No vector store, no user-writable content.
+   BRRI knowledge-base file (39 passages from 9 factsheets). No user-writable content. Hybrid search in
+   Postgres is built but not live (`RETRIEVER=legacy`).
 3. **Advice** (`services/llm.py`, prompt `advice_v1`, or `advice_v2` with the farmer's scrubbed
    question): JSON only, temperature 0.1, max 2,000 tokens. The chunks are passed as data.
 4. **Validation** (`domain/advice_validator.py`): the reply must cite only retrieved chunks, carry no
-   chemical/dose (`BLOCKED_TERMS`), and match the schema. Any failure → **static card** built from
-   the same chunks (`advice_source = static_card`). The farmer always gets cited, chemical-free advice.
+   chemical/dose (`BLOCKED_TERMS`), link or phone number, use only numbers found in a cited chunk, and
+   match the schema. A refused answer is asked for once more, naming the failed rules; then a **static
+   card** built from the same chunks (`advice_source = static_card`). The farmer always gets cited, chemical-free advice.
 5. **Voice turns** (`services/voice_agent.py`, `domain/voice_policy.py`): speech → text (Sarvam),
    PII scrub, intent (`intent_v1`, 400 tokens) as a *suggestion*; the code decides the action
    (ask one of the bank questions, advise, or hand over to an officer). At most 2 questions.

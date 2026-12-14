@@ -841,9 +841,31 @@ def steps_for(phase: int, offline: bool, db_url: str | None) -> list:
             ["tests/api/test_query_counts.py", "tests/security/test_authz_matrix.py"],
         )
 
+    def p11_ladder() -> Step:
+        return focused_suite(
+            "P11 degradation ladder + provider switch",
+            [
+                "tests/unit/test_degradation_ladder.py",
+                "tests/unit/test_llm_fallback.py",
+                "tests/unit/test_advice_cache.py",
+            ],
+        )
+
+    def p11_load_report() -> Step:
+        """The newest recorded run of tests/load/run_p11.py must hold every drill, all passed.
+        The gate does not run the drills itself (15 minutes, needs Docker and a lot of memory)."""
+        name = "P11 load, budget cap, chaos, ZAP (recorded run)"
+        found = sorted((REPO / "runs" / "load").glob("p11-*.json"))
+        if not found:
+            return Step(name, "FAIL", 0.0, "no report: run tests/load/run_p11.py")
+        steps = json.loads(found[-1].read_text(encoding="utf-8")).get("steps", {})
+        wanted = ("load", "cap", "budget", "replica", "redis", "postgres", "zap")
+        bad = [s for s in wanted if steps.get(s, {}).get("passed") is not True]
+        note = f"{found[-1].name}: " + (f"missing or failed: {bad}" if bad else "all passed")
+        return Step(name, "FAIL" if bad else "PASS", 0.0, note)
+
     def p11_manual_assets() -> Step:
-        """k6 / chaos / ZAP are run by a person on a local stack; the gate checks they exist and
-        never reports their results (RUNBOOK capacity table stays 'not measured' until then)."""
+        """The original `make load/chaos/zap` assets must stay in the repo."""
         for rel in (
             "tests/load/k6/read_mix.js",
             "tests/load/k6/decision_race.js",
@@ -857,7 +879,7 @@ def steps_for(phase: int, offline: bool, db_url: str | None) -> list:
             "P11 load/chaos/ZAP assets",
             "PASS",
             0.0,
-            "present; results only from make load/chaos/zap",
+            "present; results come from run_p11.py",
         )
 
     common = [
@@ -898,7 +920,7 @@ def steps_for(phase: int, offline: bool, db_url: str | None) -> list:
         5: [p5_kb_data, p5_kb],
         6: [p6_agent, p6_validator_coverage, p6_redteam, p6_golden_eval],
         8: [p8_alerts],
-        11: [p11_hardening, p11_manual_assets],
+        11: [p11_hardening, p11_ladder, p11_load_report, p11_manual_assets],
     }.get(phase, [])
     return [*common, *phase_specific]
 
