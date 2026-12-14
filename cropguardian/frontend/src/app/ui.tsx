@@ -8,7 +8,6 @@ import {
   AtmosphericGradient,
   BotanicalGrowth,
   LivingFieldContours,
-  MotionToggle,
 } from '../components/app/LivingEarth'
 import { AppBackdrop } from '../components/app/AppBackdrop'
 import { AnimatedOutlet } from '../components/app/PageTransition'
@@ -272,7 +271,6 @@ export function Shell() {
                 <BookOpen aria-hidden="true" />
                 {t('cg.more.trust')}
               </NavLink>
-              <MotionToggle />
             </nav>
           </aside>
         ) : null}
@@ -317,9 +315,6 @@ export function Shell() {
               <p className="mt-3">
                 <a href="/media/credits.html">{t('earth.credits')}</a>
               </p>
-              <div className="mt-4">
-                <MotionToggle />
-              </div>
             </div>
           </div>
         </footer>

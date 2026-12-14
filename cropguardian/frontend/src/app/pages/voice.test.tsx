@@ -241,6 +241,16 @@ describe('voice page', { timeout: 20_000 }, () => {
     expect(await axe(container)).toHaveNoViolations()
   })
 
+  it('shows three different example questions drawn from the per-disease pool', async () => {
+    voiceServer({ script: [] })
+    renderApp('/app/ask')
+    await textBox()
+    const pool = [...'abcdefghi'].map((k) => bnText(`voice.examples.${k}`))
+    expect(new Set(pool).size).toBe(9)
+    const shown = pool.filter((label) => screen.queryByText(label))
+    expect(shown).toHaveLength(3)
+  })
+
   it('polls a queued turn through "transcribed" until it is done', async () => {
     const id = '22222222-2222-4222-8222-222222222222'
     let polls = 0
@@ -596,7 +606,7 @@ describe('voice page', { timeout: 20_000 }, () => {
     const dialog = await screen.findByRole('alertdialog')
     expect(deleted).toBe(false)
     await user.click(within(dialog).getByRole('button', { name: bnText('voice.delete.confirm') }))
-    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app'))
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app/ask'))
     expect(deleted).toBe(true)
   })
 

@@ -17,7 +17,6 @@ import {
   HERO_VIDEO_SOURCES,
   IntelligenceNetwork,
   LivingFieldContours,
-  MotionToggle,
   ResponsiveVideo,
   SectionReveal,
 } from '../../components/app/LivingEarth'
@@ -55,7 +54,6 @@ export function Landing() {
               <WifiOff aria-hidden="true" />
               {t('earth.offline')}
             </span>
-            <MotionToggle />
           </div>
         </div>
       </section>
@@ -105,7 +103,6 @@ export function Landing() {
               <ArrowRight aria-hidden="true" />
             </Link>
           </div>
-          <p className="mt-5 text-sm text-muted">{t('landing.demoNotice')}</p>
         </div>
       </SectionReveal>
       <section className="earth-section earth-editorial">

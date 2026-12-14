@@ -47,6 +47,8 @@ export interface Scan {
   kb_version: string
   reviewed_by_agronomist: false
   synthetic: boolean
+  /** The farmer's own answer to "was this useful?"; only on the single-scan response. */
+  my_feedback?: boolean | null
 }
 
 export interface OutbreakAlert {
@@ -142,6 +144,16 @@ export function useScan(id: string) {
   return useQuery({
     queryKey: scanKeys.one(id),
     queryFn: () => api.get<Scan>(`/api/v1/scans/${encodeURIComponent(id)}`),
+  })
+}
+
+export function useScanFeedback(id: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (helpful: boolean) =>
+      api.post(`/api/v1/scans/${encodeURIComponent(id)}/feedback`, { helpful }),
+    onSuccess: (_data, helpful) =>
+      client.setQueryData<Scan>(scanKeys.one(id), (s) => s && { ...s, my_feedback: helpful }),
   })
 }
 

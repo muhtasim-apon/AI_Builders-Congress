@@ -8,6 +8,7 @@ over to a person on risk words, dose questions, a request for a human, non-rice 
 
 from __future__ import annotations
 
+import random
 import re
 import unicodedata
 from collections.abc import Callable, Mapping
@@ -24,6 +25,7 @@ EscalationReason = Literal[
 CLARIFY_BUDGET = 2  # at most two questions per conversation (database CHECK agrees)
 NOT_SURE_LIMIT = 2  # the second "not sure" hands over to a person
 MAX_TEXT_CHARS = 500
+MAX_PHRASINGS = 4
 INTENTS: frozenset[str] = frozenset(get_args(Intent))
 _ID = re.compile(r"[a-z0-9_]{1,60}")
 _OPTION_ID = re.compile(r"[a-z0-9_.]{1,80}")
@@ -49,18 +51,27 @@ class Question:
     text_bn: str
     text_en: str
     options: tuple[Option, ...]
+    also: tuple[tuple[str, str], ...] = ()  # reviewed rephrasings (bn, en) of the same question
 
     def option(self, option_id: str) -> Option | None:
         return next((o for o in self.options if o.id == option_id), None)
 
-    def view(self) -> dict[str, Any]:
+    def view(self, seed: int | None = None) -> dict[str, Any]:
+        """With a seed: one of the reviewed phrasings and the answers in a shuffled order, so the
+        same question does not read identically every time. 'I don't know' always stays last."""
+        text_bn, text_en = self.text_bn, self.text_en
+        options = list(self.options)
+        if seed is not None:
+            rng = random.Random(seed)  # noqa: S311 - wording variety, not security
+            text_bn, text_en = rng.choice(((self.text_bn, self.text_en), *self.also))
+            known = [o for o in options if o.points_to is not None]
+            rng.shuffle(known)
+            options = known + [o for o in options if o.points_to is None]
         return {
             "id": self.id,
-            "text_bn": self.text_bn,
-            "text_en": self.text_en,
-            "options": [
-                {"id": o.id, "text_bn": o.text_bn, "text_en": o.text_en} for o in self.options
-            ],
+            "text_bn": text_bn,
+            "text_en": text_en,
+            "options": [{"id": o.id, "text_bn": o.text_bn, "text_en": o.text_en} for o in options],
         }
 
 
@@ -68,6 +79,7 @@ class Question:
 class QuestionBank:
     version: str
     questions: tuple[Question, ...]
+    cues: tuple[tuple[str, tuple[str, ...]], ...] = ()  # (disease, BRRI symptom phrases)
 
     def get(self, question_id: str | None) -> Question | None:
         return next((q for q in self.questions if q.id == question_id), None)
@@ -113,15 +125,54 @@ def parse_bank(raw: Mapping[str, Any], diseases: frozenset[str]) -> QuestionBank
             raise BankError(f"{qid}: needs 2-4 options")
         if all(o.points_to is not None for o in options):
             raise BankError(f"{qid}: needs an 'I don't know' option (points_to null)")
+        also_raw = item.get("also") or []
+        if not isinstance(also_raw, list) or len(also_raw) > MAX_PHRASINGS:
+            raise BankError(f"{qid}: 'also' must be a list of at most {MAX_PHRASINGS} phrasings")
+        also = tuple((_text(a, "text_bn"), _text(a, "text_en")) for a in also_raw)
         questions.append(
-            Question(qid, targets, _text(item, "text_bn"), _text(item, "text_en"), tuple(options))
+            Question(
+                qid, targets, _text(item, "text_bn"), _text(item, "text_en"), tuple(options), also
+            )
         )
     if not questions:
         raise BankError("the bank has no questions")
     version = raw.get("version")
     if not isinstance(version, str) or not version:
         raise BankError("version is required")
-    return QuestionBank(version, tuple(questions))
+    return QuestionBank(version, tuple(questions), _parse_cues(raw.get("cues") or {}, diseases))
+
+
+def _parse_cues(raw: Any, diseases: frozenset[str]) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    if not isinstance(raw, Mapping):
+        raise BankError("cues must map disease codes to phrase lists")
+    cues: list[tuple[str, tuple[str, ...]]] = []
+    for disease, phrases in raw.items():
+        if disease not in diseases:
+            raise BankError(f"cues: unknown disease {disease!r}")
+        if not isinstance(phrases, list) or not phrases:
+            raise BankError(f"cues: {disease} needs a non-empty phrase list")
+        clean: list[str] = []
+        for p in phrases:
+            if not isinstance(p, str) or not 2 <= len(p.strip()) <= 40:
+                raise BankError(f"cues: {disease} phrases must be 2-40 characters")
+            clean.append(_fold(p))
+        cues.append((disease, tuple(dict.fromkeys(clean))))
+    return tuple(cues)
+
+
+def _fold(text: str) -> str:
+    return unicodedata.normalize("NFC", text).casefold().strip()
+
+
+def symptom_candidates(text: str, bank: QuestionBank) -> tuple[str, ...]:
+    """Diseases whose BRRI symptom phrases appear in the farmer's words, most matches first (max 3).
+    Only narrows which question to ask; never enough on its own to settle a diagnosis."""
+    words = _fold(text)
+    if not words:
+        return ()
+    scores = [(sum(p in words for p in phrases), i, d) for i, (d, phrases) in enumerate(bank.cues)]
+    ranked = sorted((s for s in scores if s[0] > 0), key=lambda s: (-s[0], s[1]))
+    return tuple(d for _, _, d in ranked[:MAX_CANDIDATES])
 
 
 # --- the model's classification, checked ------------------------------------------------------
@@ -255,6 +306,7 @@ class TurnState:
     not_sure_count: int = 0
     asked: frozenset[str] = field(default_factory=frozenset)
     known_disease: str | None = None  # already settled earlier in this conversation
+    seed: int = 0  # from the turn id: breaks ties between equally good questions, replay-stable
 
 
 @dataclass(frozen=True)
@@ -296,10 +348,19 @@ def _pick_question(state: TurnState, bank: QuestionBank, diseases: frozenset[str
     suggested = bank.get(state.suggested_question)
     if suggested and suggested in open_qs and (not pool or pool & set(suggested.for_diseases)):
         return suggested.id
-    ranked = sorted(open_qs, key=lambda q: -len(pool & set(q.for_diseases)))
     if pool:
-        ranked = [q for q in ranked if pool & set(q.for_diseases)]
-    return ranked[0].id if ranked else None
+        open_qs = [q for q in open_qs if pool & set(q.for_diseases)]
+    if not open_qs:
+        return None
+
+    def score(q: Question) -> tuple[int, float]:
+        # most suspected diseases separated first, then the most focused question
+        hits = len(pool & set(q.for_diseases))
+        return hits, hits / len(q.for_diseases)
+
+    best = max(score(q) for q in open_qs)
+    ties = [q for q in open_qs if score(q) == best]
+    return random.Random(state.seed).choice(ties).id  # noqa: S311 - not security
 
 
 _GUARDS: tuple[tuple[Callable[[TurnState], bool], Decision], ...] = (

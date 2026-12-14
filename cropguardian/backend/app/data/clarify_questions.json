@@ -1,13 +1,28 @@
 {
-  "version": "clarify-v1",
+  "version": "clarify-v2",
   "label": "team-authored, not expert-reviewed",
-  "review": "Bangla wording to be reviewed by Raisa (sync plan S2). Signs follow the BRRI symptom text in kb_brri_rice.json.",
+  "review": "Bangla wording to be reviewed by Raisa (sync plan S2). Signs, rephrasings and cue words follow the BRRI symptom text in kb_brri_rice.json.",
+  "cues": {
+    "rice_blast": ["চোখের মত", "চোখের মতো", "মাঝখানটা ধূসর", "মাঝখান ধূসর", "নীলচে", "গিঁট", "গিট", "শিষের গোড়া", "শীষের গোড়া", "শিষ ভেঙে", "শীষ ভেঙে", "চিটা", "দানা নেই", "ব্লাস্ট", "eye-shaped", "eye shaped", "grey centre", "gray center", "node", "neck", "empty grain", "blast"],
+    "brown_spot": ["বাদামি দাগ", "বাদামী দাগ", "তিলের", "ছোট ছোট দাগ", "sesame", "brown spot", "small spots"],
+    "bacterial_leaf_blight": ["পাতার আগা", "আগা হলুদ", "আগা শুকিয়ে", "কিনারা", "কিনারায়", "ঝলসে", "খড়ের মত", "খড়ের মতো", "পুঁজ", "নেতিয়ে", "পাতাপোড়া", "পাতা পোড়া", "leaf tip", "edges", "scorched", "wilting", "straw-coloured", "leaf blight"],
+    "leaf_scald": ["পাতার আগা", "ঢেউ", "জলপাই", "আড়াআড়ি", "ফোস্কা", "wave", "olive", "scald"],
+    "sheath_blight": ["নিচের দিকের খোল", "নিচের খোল", "ছাই রঙ", "ছাই রং", "পানির কাছে", "খোলপোড়া", "খোল পোড়া", "lower sheath", "ash-coloured", "ash coloured", "water line", "sheath blight"],
+    "sheath_rot": ["ডিগপাতা", "ডিগ পাতা", "শিষ বের", "শীষ বের", "চিটা", "দানা নেই", "খোলপচা", "খোল পচা", "flag leaf", "not emerging", "empty grain", "sheath rot"],
+    "bakanae": ["লম্বা হয়ে", "অস্বাভাবিক লম্বা", "লিকলিকে", "ফ্যাকাশে সবুজ", "শিকড় গজা", "গোলাপি", "বাকানি", "বাকানী", "tall", "pale green", "bakanae"],
+    "tungro": ["হলদে", "কমলা", "খাটো", "বেঁটে", "বসে গেছে", "বসে যায়", "মোচড়", "নুয়ে", "টুংরো", "orange", "stunted", "short", "twisted", "tungro"],
+    "ufra": ["সাদা ছিটা", "ছিটা-ফোটা", "ছিটা ফোটা", "সাদা দাগ", "কৃমি", "ডিগপাতা সাদা", "ডিগ পাতা সাদা", "দানা নেই", "চিটা", "উফরা", "white speck", "white spot", "nematode", "worm", "ufra"]
+  },
   "questions": [
     {
       "id": "spot_shape",
       "for": ["brown_spot", "rice_blast"],
       "text_bn": "দাগগুলো কি গোল বা তিলের বীজের মতো, নাকি চোখের মতো লম্বাটে আর মাঝখানটা ধূসর?",
       "text_en": "Are the spots round like sesame seeds, or long and eye-shaped with a grey centre?",
+      "also": [
+        {"text_bn": "দাগগুলো দেখতে কেমন — ছোট, গোল, তিলের দানার মতো, নাকি লম্বাটে চোখের মতো যার মাঝখানটা ধূসর?", "text_en": "What do the spots look like — small and round like sesame seeds, or long and eye-shaped with a grey centre?"},
+        {"text_bn": "দাগের আকার একটু খেয়াল করুন: ছোট গোল বাদামি, নাকি লম্বাটে — মাঝখানটা ধূসর আর কিনারা বাদামি?", "text_en": "Look closely at the spots: small, round and brown, or elongated with a grey centre and a brown edge?"}
+      ],
       "options": [
         {"id": "spot_shape.round_brown", "points_to": "brown_spot", "text_bn": "গোল বা তিলের মতো, বাদামি", "text_en": "Round or sesame-like, brown"},
         {"id": "spot_shape.eye_grey", "points_to": "rice_blast", "text_bn": "চোখের মতো লম্বাটে, মাঝখান ধূসর", "text_en": "Long and eye-shaped, grey centre"},
@@ -19,6 +34,10 @@
       "for": ["leaf_scald", "bacterial_leaf_blight"],
       "text_bn": "দাগ কি পাতার আগা থেকে শুরু হয়ে নিচের দিকে নামছে? দেখতে কেমন?",
       "text_en": "Does the damage start at the leaf tip and move down? What does it look like?",
+      "also": [
+        {"text_bn": "পাতার আগা থেকে কি দাগ নিচের দিকে নামছে? দাগটা কেমন দেখাচ্ছে?", "text_en": "Is the damage spreading down from the leaf tip? How does it look?"},
+        {"text_bn": "পাতা কি আগা বা কিনারা থেকে নষ্ট হতে শুরু করেছে? কোনটার সাথে বেশি মেলে?", "text_en": "Has the leaf started dying from the tip or the edges? Which looks closer?"}
+      ],
       "options": [
         {"id": "leaf_tip.wavy_bands", "points_to": "leaf_scald", "text_bn": "হ্যাঁ, ঢেউয়ের মতো বাদামি দাগ", "text_en": "Yes, wave-like brown bands"},
         {"id": "leaf_tip.yellow_edges", "points_to": "bacterial_leaf_blight", "text_bn": "হ্যাঁ, কিনারা ধরে হলুদ হয়ে শুকিয়ে যাচ্ছে", "text_en": "Yes, yellowing and drying along the edges"},
@@ -30,6 +49,10 @@
       "for": ["sheath_blight", "sheath_rot", "brown_spot", "rice_blast"],
       "text_bn": "দাগ কোথায় বেশি দেখছেন?",
       "text_en": "Where do you see the spots most?",
+      "also": [
+        {"text_bn": "গাছের কোন অংশে দাগ বেশি — পাতায়, নাকি খোলে?", "text_en": "Which part of the plant has the most spots — the leaves or the sheath?"},
+        {"text_bn": "দাগগুলো গাছের কোথায় সবচেয়ে বেশি চোখে পড়ছে?", "text_en": "Where on the plant do the spots stand out most?"}
+      ],
       "options": [
         {"id": "where_on_plant.lower_sheath", "points_to": "sheath_blight", "text_bn": "গাছের নিচের দিকের খোলে, পানির কাছে", "text_en": "On the lower sheath, near the water"},
         {"id": "where_on_plant.flag_sheath", "points_to": "sheath_rot", "text_bn": "ডিগপাতার খোলে, শিষ বের হওয়ার জায়গায়", "text_en": "On the flag-leaf sheath, where the panicle comes out"},
@@ -41,6 +64,10 @@
       "for": ["tungro", "bakanae"],
       "text_bn": "আক্রান্ত গাছের রং আর উচ্চতা কেমন?",
       "text_en": "What colour and height are the affected plants?",
+      "also": [
+        {"text_bn": "আক্রান্ত গাছগুলো কি আশেপাশের সুস্থ গাছের চেয়ে খাটো, নাকি লম্বা? রং কেমন?", "text_en": "Are the affected plants shorter or taller than the healthy ones around them? What colour are they?"},
+        {"text_bn": "সুস্থ গাছের পাশে আক্রান্ত গাছের উচ্চতা আর রং কেমন দেখায়?", "text_en": "Next to a healthy plant, how do the affected plants' height and colour look?"}
+      ],
       "options": [
         {"id": "plant_height.short_yellow", "points_to": "tungro", "text_bn": "হলদে বা কমলা, খাটো হয়ে বসে গেছে", "text_en": "Yellow or orange, short and stunted"},
         {"id": "plant_height.tall_pale", "points_to": "bakanae", "text_bn": "অস্বাভাবিক লম্বা, লিকলিকে, ফ্যাকাশে সবুজ", "text_en": "Unusually tall, thin, pale green"},
@@ -52,9 +79,29 @@
       "for": ["ufra"],
       "text_bn": "কচি পাতা আর খোলের জোড়ায় কি সাদা ছিটা-ফোটা দাগ আছে?",
       "text_en": "Are there white specks where the young leaf meets the sheath?",
+      "also": [
+        {"text_bn": "কচি পাতা যেখানে খোলের সাথে জোড়া লেগেছে, সেখানে কি সাদা ছিটা-ফোটা দাগ দেখছেন?", "text_en": "Where the young leaf joins the sheath, do you see white specks?"},
+        {"text_bn": "গাছের আগার কচি পাতা আর খোলের সংযোগে কি সাদা সাদা ছিটা দাগ আছে?", "text_en": "Are there white specks where the young leaves at the top meet the sheath?"}
+      ],
       "options": [
         {"id": "white_patches.yes", "points_to": "ufra", "text_bn": "হ্যাঁ, সাদা ছিটা-ফোটা দাগ", "text_en": "Yes, white specks"},
         {"id": "white_patches.no", "points_to": null, "text_bn": "না / জানি না", "text_en": "No / I don't know"}
+      ]
+    },
+    {
+      "id": "panicle",
+      "for": ["rice_blast", "sheath_rot", "ufra"],
+      "text_bn": "শিষে বা ডিগপাতায় কী দেখছেন? কোনটার সাথে বেশি মেলে?",
+      "text_en": "What do you see on the panicle or flag leaf? Which is closest?",
+      "also": [
+        {"text_bn": "শিষের অবস্থা কেমন? নিচের কোনটা মিলছে?", "text_en": "How do the panicles look? Which of these matches?"},
+        {"text_bn": "শিষ আর ডিগপাতা একটু দেখুন — কোনটা আপনার জমির সাথে মেলে?", "text_en": "Check the panicle and the flag leaf — which matches your field?"}
+      ],
+      "options": [
+        {"id": "panicle.neck_breaks", "points_to": "rice_blast", "text_bn": "শিষের গোড়ায় বাদামি দাগ, গোড়া পচে শিষ ভেঙে পড়ছে", "text_en": "Brown patch at the base of the panicle; it rots and the panicle breaks"},
+        {"id": "panicle.sheath_stuck", "points_to": "sheath_rot", "text_bn": "ডিগপাতার খোলে বাদামি থেকে ধূসর দাগ, শিষ খোল থেকে পুরো বের হচ্ছে না", "text_en": "Brown to grey patches on the flag-leaf sheath; the panicle does not fully come out"},
+        {"id": "panicle.white_flag", "points_to": "ufra", "text_bn": "ডিগপাতা সাদা হয়ে গেছে বা কচি পাতায় সাদা ছিটা-ফোটা দাগ", "text_en": "The flag leaf has turned white, or white specks on the young leaves"},
+        {"id": "panicle.unknown", "points_to": null, "text_bn": "জানি না", "text_en": "I don't know"}
       ]
     }
   ]

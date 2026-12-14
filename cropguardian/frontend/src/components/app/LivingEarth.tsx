@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
-import { Pause, Play } from 'lucide-react'
 import { useUiPrefs } from '../../lib/uiPrefs'
 import { cn } from '../../lib/cn'
 
@@ -170,22 +168,6 @@ export function SectionReveal({
 }) {
   return (
     <AtmosphericGradient className={cn('earth-reveal', className)}>{children}</AtmosphericGradient>
-  )
-}
-
-export function MotionToggle() {
-  const { t } = useTranslation()
-  const [prefs, setPrefs] = useUiPrefs()
-  return (
-    <button
-      type="button"
-      className="earth-motion"
-      aria-pressed={prefs.reducedMotion}
-      onClick={() => setPrefs({ reducedMotion: !prefs.reducedMotion })}
-    >
-      {prefs.reducedMotion ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
-      {t(prefs.reducedMotion ? 'earth.motionResume' : 'earth.motionPause')}
-    </button>
   )
 }
 

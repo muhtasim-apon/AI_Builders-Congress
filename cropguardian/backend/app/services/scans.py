@@ -619,9 +619,19 @@ class ScanService:
                 .mappings()
                 .first()
             )
+            # the caller's own answer only: reviewers may read every row of their tenant (RLS)
+            mine = (
+                await db.execute(
+                    text(
+                        "SELECT helpful FROM advice_feedback WHERE scan_id = CAST(:i AS uuid) "
+                        "AND user_id = CAST(:u AS uuid)"
+                    ),
+                    {"i": scan_id, "u": p.user_id},
+                )
+            ).scalar_one_or_none()
         if row is None:  # RLS hides other users' rows: indistinguishable from missing
             raise AppError(404, "not_found")
-        return self.view(dict(row))
+        return {**self.view(dict(row)), "my_feedback": mine}
 
     async def stats(self, p: Principal, days: int = 30) -> dict[str, Any]:
         """Scan counts per division and outcome for the reviewer chart. Counts only: no user ids,
