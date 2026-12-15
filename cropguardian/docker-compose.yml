@@ -91,8 +91,8 @@ services:
       TRUSTED_HOSTS: '["localhost","127.0.0.1","api"]'
       # Identity (Phase 1). Local stack only: console providers print codes/links to the API log;
       # production refuses them (Settings). The public origin is the Nginx HTTPS address.
-      APP_BASE_URL: https://localhost
-      API_BASE_URL: https://localhost
+      APP_BASE_URL: ${CG_EDGE_ORIGIN:-https://localhost}
+      API_BASE_URL: ${CG_EDGE_ORIGIN:-https://localhost}
       TRUSTED_PROXY_HOPS: "1"
       SMS_PROVIDER: console
       EMAIL_PROVIDER: console
@@ -124,7 +124,8 @@ services:
 
   nginx:
     image: nginxinc/nginx-unprivileged:1.27-alpine
-    ports: ["80:8080", "443:8443"]
+    # CG_HTTP_PORT / CG_HTTPS_PORT: run beside another stack that holds 80/443 (D-070)
+    ports: ["${CG_HTTP_PORT:-80}:8080", "${CG_HTTPS_PORT:-443}:8443"]
     volumes:
       - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./infra/nginx/security-headers.conf:/etc/nginx/conf.d/security-headers.conf:ro
