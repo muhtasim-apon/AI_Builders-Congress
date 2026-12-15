@@ -8,6 +8,8 @@ const LAYOUT_SPECS = /(a11y|layout|shells|visual|gallery)\.spec\.ts$/
 export default defineConfig({
   testDir: './journeys',
   retries: 0,
+  // PW_WORKERS caps parallel browsers on small machines (a 6 GB laptop ran out of memory)
+  workers: process.env.PW_WORKERS ? Number(process.env.PW_WORKERS) : undefined,
   // snapshots live next to the specs, one folder per project, so baselines never collide
   snapshotPathTemplate: '{testDir}/__screenshots__/{projectName}/{testFilePath}/{arg}{ext}',
   use: {

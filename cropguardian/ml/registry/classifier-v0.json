@@ -1,0 +1,23 @@
+{
+  "name": "kaktarua-leaf-classifier",
+  "version": "0.1.0",
+  "file": "classifier.fp32.onnx",
+  "bytes": 11905211,
+  "sha256": "2959b967c6deeae61315435fa1a33ec9a07154ab6bd4f5911a4d39104a126e74",
+  "backbone": "mobilenet_v3_large",
+  "backbone_weights": "torchvision IMAGENET1K_V2 (ImageNet)",
+  "input": "float32 [N,3,224,224]; shorter side 256, centre crop 224, ImageNet mean/std",
+  "output": "temperature-calibrated logits; softmax gives probabilities",
+  "classes": [
+    "healthy",
+    "bacterial_leaf_blight",
+    "brown_spot",
+    "narrow_brown_spot",
+    "blast",
+    "sheath_blight",
+    "tungro"
+  ],
+  "tau": 0.6856,
+  "report": "ml/reports/eval/classifier-v0.json",
+  "licence": "weights: BSD-3-Clause (torchvision); data: CC BY 4.0 (D1, D2)"
+}

@@ -29,3 +29,5 @@ frontend/src/app/pages/auth.test.tsx:generic-api-key:448
 # public SHA-256 of the e5 tokenizer.json (TOKENIZER_SHA256), not a secret; reviewed 2026-12-14
 da4a7ad6f8f64c3b31ff123cc49d92b3ff5c18af:cropguardian/backend/app/rag/embedder.py:generic-api-key:38
 backend/app/rag/embedder.py:generic-api-key:38
+backend/tests/api/test_identity_flows.py:generic-api-key:504
+backend/tests/api/test_identity_flows.py:generic-api-key:509

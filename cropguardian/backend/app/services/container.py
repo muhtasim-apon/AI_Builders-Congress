@@ -13,6 +13,7 @@ from app.core.platform_settings import defaults
 from app.core.ratelimit import RateLimiter
 from app.core.redis import make_redis
 from app.core.sessions import SessionStore
+from app.ml.leaf_classifier import get_classifier
 from app.rag.retriever import Retriever
 from app.services.advice_cache import AdviceCache
 from app.services.alert_notify import AlertNotifier
@@ -81,6 +82,7 @@ def build_container(settings: Settings, engine: AsyncEngine) -> Container:
     scans = ScanService(engine, llm, settings.max_upload_mb)
     scans.weather = WeatherService(settings, redis)
     scans.advice_v3 = settings.advice_format == "v3"
+    scans.classifier = get_classifier(settings.leaf_classifier_mode, settings.leaf_classifier_dir)
     if redis is not None:
         scans.cache = AdviceCache(redis)
     if settings.retriever == "hybrid":

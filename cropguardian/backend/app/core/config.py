@@ -114,6 +114,12 @@ class Settings(BaseSettings):
     # without the kb tables falls back to legacy; any other error gives no advice, so a retired
     # document can never come back through an outage (CC-44). Stays legacy until the cut-over.
     retriever: Literal["legacy", "hybrid"] = "legacy"
+    # --- local leaf classifier (DECISIONS D-066). shadow = its guess is stored in the staff-only
+    # triage record next to the vision model's; it never changes a farmer's result. Needs numpy +
+    # onnxruntime (requirements-embed.txt) and LEAF_CLASSIFIER_DIR/classifier.fp32.onnx with the
+    # pinned SHA-256 (app/ml/leaf_classifier.py). Any load failure -> off, logged and on /health.
+    leaf_classifier_mode: Literal["off", "shadow"] = "off"
+    leaf_classifier_dir: str = ""
     # Advice answer format (D-062). v1 = the measured live prompts. v3 = a citation for every step,
     # English text and rules V1-V10; longer answers, so switch only after `eval_golden.py --live`.
     advice_format: Literal["v1", "v3"] = "v1"

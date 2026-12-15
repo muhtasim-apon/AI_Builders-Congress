@@ -1,0 +1,30 @@
+{
+  "url": "https://localhost:8444/",
+  "at": "2026-12-15T14:43:30.800Z",
+  "runs": {
+    "mobile": {
+      "scores": {
+        "performance": 87,
+        "accessibility": 100,
+        "best-practices": 96,
+        "seo": 100,
+        "agentic-browsing": 50
+      },
+      "lcp_ms": 3480,
+      "cls": 0,
+      "problems": []
+    },
+    "desktop": {
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 50
+      },
+      "lcp_ms": 721,
+      "cls": 0,
+      "problems": []
+    }
+  }
+}

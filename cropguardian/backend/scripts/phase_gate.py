@@ -25,6 +25,13 @@ from urllib.parse import urlsplit
 
 REPO = Path(__file__).resolve().parents[2]  # cropguardian/
 BACKEND = REPO / "backend"
+# Same variables as docker-compose.yml: the edge may sit on other ports when 80/443 are taken.
+_HTTP_PORT = os.environ.get("CG_HTTP_PORT", "80")
+_HTTPS_PORT = os.environ.get("CG_HTTPS_PORT", "443")
+EDGE_HTTP = "http://localhost" + ("" if _HTTP_PORT == "80" else f":{_HTTP_PORT}")
+EDGE_HTTPS = "https://localhost" + ("" if _HTTPS_PORT == "443" else f":{_HTTPS_PORT}")
+os.environ.setdefault("CG_EDGE_ORIGIN", EDGE_HTTPS)  # docker-compose.yml: the API's own origin
+os.environ.setdefault("E2E_BASE_URL", EDGE_HTTPS)  # Playwright + frontend lighthouse.mjs
 FRONTEND = REPO / "frontend"
 E2E = REPO / "e2e"
 RUNS = REPO / "runs" / "gates"
@@ -495,7 +502,7 @@ def steps_for(phase: int, offline: bool, db_url: str | None) -> list:
             return Step("20 P0 compose stack", "FAIL", time.time() - t0, f"migrate: {note}")
         # 3) edge assertions through the real Nginx (headers, redirect, TRACE, limits, caching)
         code, note = run(
-            [bash, "infra/nginx/verify.sh", "https://localhost", "http://localhost"],
+            [bash, "infra/nginx/verify.sh", EDGE_HTTPS, EDGE_HTTP],
             REPO,
             timeout=300,
         )
@@ -602,7 +609,7 @@ def steps_for(phase: int, offline: bool, db_url: str | None) -> list:
         run(["docker", "compose", "restart", "nginx"], REPO, timeout=60)
         time.sleep(3)
         code, note = run(
-            [PY, "scripts/p1_smoke.py", "--insecure-loopback"], BACKEND, timeout=300,
+            [PY, "scripts/p1_smoke.py", "--insecure-loopback", "--base", EDGE_HTTPS], BACKEND, timeout=300,
             env={"PYTHONPATH": str(BACKEND)},
         )  # fmt: skip
         return Step(

@@ -7,6 +7,8 @@ TEST_COMPOSE := docker compose -f docker-compose.test.yml
 export TEST_SUPER_DATABASE_URL ?= postgresql://postgres:test-only-password@127.0.0.1:55432/cropguardian
 export TEST_API_DATABASE_URL ?= postgresql://cg_api:dev-api-pw@127.0.0.1:55432/cropguardian
 export MIGRATION_DATABASE_URL ?= postgresql://cg_migrator:dev-migrator-pw@127.0.0.1:55432/cropguardian
+# CI sets this too; without it the Redis-backed identity/rate-limit tests are silently skipped
+export TEST_REDIS_URL ?= redis://127.0.0.1:56379/0
 
 .PHONY: web dev budgets a11y visual visual-update lighthouse gallery help env certs up down logs up-prod migrate test test-unit test-backend test-frontend security \
         gate lock wheelhouse openapi lint fmt test-db test-db-down deps-update stubs
@@ -157,6 +159,10 @@ zap: ## OWASP ZAP baseline + OpenAPI scan of the local stack -> runs/zap/ (infra
 advice-warm: ## fill the advice cache (dry run; ARGS=--run calls the model and needs the key)
 	cd backend && PYTHONPATH=. ../$(PY) scripts/advice_warm.py $(ARGS)
 
+ml-train: ## leaf classifier: verify data, prepare, split, train, evaluate, export (CPU; ml/README.md)
+	cd ml && .venv/bin/python -m cg_ml data verify \
+	  && .venv/bin/python -m cg_ml data prepare && .venv/bin/python -m cg_ml data split && .venv/bin/python -m cg_ml model train
+
 rag-eval: ## offline gates: retrieval (legacy), red-team, golden answers
 	cd backend && PYTHONPATH=. ../$(PY) -m app.rag.golden eval
 	cd backend && PYTHONPATH=. ../$(PY) -m app.rag.redteam
@@ -166,7 +172,7 @@ rag-eval: ## offline gates: retrieval (legacy), red-team, golden answers
 
 # Targets from spec 19.7 that belong to later phases fail loudly instead of pretending to work.
 STUB_TARGETS := seed demo-reset create-admin fuzz \
-                readiness kb-ingest ml-prepare ml-train ml-eval \
+                readiness kb-ingest ml-prepare ml-eval \
                 ml-export ml-cards register-model geo backup restore-drill docs
 .PHONY: $(STUB_TARGETS)
 $(STUB_TARGETS):

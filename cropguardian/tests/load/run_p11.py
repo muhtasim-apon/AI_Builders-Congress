@@ -48,11 +48,16 @@ chmod -R a+rX .
 """
 
 
+# Hand the certs back to the host user so the temp dir can be deleted (no-op on Windows).
+OWNER = f"\nchown -R {os.getuid()}:{os.getgid()} .\n" if hasattr(os, "getuid") else ""
+
+
 class Stack:
     def __init__(self, work: Path) -> None:
         self.certs, self.out = work / "certs", work / "out"
         self.certs.mkdir()
         self.out.mkdir()
+        self.out.chmod(0o777)  # k6 runs as non-root; Linux enforces this, Docker Desktop not
         self.env = {
             **os.environ,
             "LOAD_SECRET": secrets.token_hex(24),
@@ -93,7 +98,7 @@ class Stack:
         (self.certs / "nginx.conf").write_text(conf, encoding="utf-8", newline="\n")
         self.run(
             "docker", "run", "--rm", "--user", "0", "--entrypoint", "sh", "-v",
-            f"{self.certs.as_posix()}:/certs", "cropguardian-load-api", "-c", OPENSSL,
+            f"{self.certs.as_posix()}:/certs", "cropguardian-load-api", "-c", OPENSSL + OWNER,
         )  # fmt: skip
         self.compose("up", "-d", "--wait", "postgres", "redis")
         self.tool("python", "-m", "alembic", "upgrade", "head")

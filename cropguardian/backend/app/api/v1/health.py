@@ -18,6 +18,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, generate_latest
 from sqlalchemy import text
 
 from app.core.errors import problem
+from app.ml.leaf_classifier import classifier_status
 from app.rag.embedder import embedder_status
 
 router = APIRouter()
@@ -37,6 +38,7 @@ async def health(request: Request) -> dict[str, object]:
         "embeddings": embedder_status(
             getattr(getattr(request.app.state, "settings", None), "embeddings_mode", None)
         ),
+        "leaf_classifier": classifier_status(),  # off | shadow, with a reason code (D-066)
     }
 
 

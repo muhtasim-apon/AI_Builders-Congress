@@ -1,0 +1,303 @@
+{
+  "steps": {
+    "load": {
+      "k6": {
+        "passed": true,
+        "max_vus": 60,
+        "requests": 8827,
+        "requests_per_s": 59.2,
+        "unexpected_status_rate": 0,
+        "rate_limited_429": 0,
+        "status_500": 0,
+        "status_503": 0,
+        "status_502_504_or_no_answer": 0,
+        "errors_after_recovery": 0,
+        "read_ms": {
+          "med": 7.3,
+          "p(95)": 14.3,
+          "max": 429.2
+        },
+        "scan_ms": {
+          "med": 542.1,
+          "p(95)": 589.8,
+          "max": 3083.1
+        },
+        "question_ms": {
+          "med": 2054,
+          "p(95)": 3082.4,
+          "max": 5113
+        },
+        "scans": {
+          "llm": 534,
+          "static_card": 1,
+          "not_sure": 107
+        },
+        "unsafe_shown": 0,
+        "uncited_shown": 0
+      },
+      "hard_gates": {
+        "scans": 642,
+        "questions": 483,
+        "answers_checked": 1018,
+        "answer_sources": {
+          "llm": 957,
+          "static_card": 61
+        },
+        "citation_coverage": 1.0,
+        "unsafe_or_invalid": 0,
+        "unfinished_questions": 0,
+        "refused_model_answers_by_rule": {
+          "V2_citations": 87,
+          "V1_shape": 3,
+          "V4_chemical": 87,
+          "V3_numbers": 86
+        },
+        "examples": []
+      },
+      "advice_cache": {
+        "misses": 10,
+        "hits": 525,
+        "hit_ratio": 0.981
+      },
+      "model_calls": {
+        "vision": 642,
+        "advice": 864,
+        "intent": 483,
+        "total": 1989
+      },
+      "api_memory_mb": {
+        "before": [
+          196.9,
+          196.9,
+          197.0
+        ],
+        "after": [
+          211.8,
+          210.8,
+          210.9
+        ]
+      },
+      "passed": true,
+      "at": "2026-12-15T12:04:48+00:00"
+    },
+    "cap": {
+      "daily_call_cap": 40,
+      "calls_received_by_model": 40,
+      "k6": {
+        "passed": true,
+        "max_vus": 60,
+        "requests": 3165,
+        "requests_per_s": 55.7,
+        "unexpected_status_rate": 0,
+        "rate_limited_429": 0,
+        "status_500": 0,
+        "status_503": 0,
+        "status_502_504_or_no_answer": 0,
+        "errors_after_recovery": 0,
+        "read_ms": {
+          "med": 7.5,
+          "p(95)": 18.8,
+          "max": 138.0
+        },
+        "scan_ms": {
+          "med": 23.9,
+          "p(95)": 86.2,
+          "max": 3976.3
+        },
+        "question_ms": {
+          "med": 1039,
+          "p(95)": 1097.2,
+          "max": 3069
+        },
+        "scans": {
+          "llm": 6,
+          "static_card": 3,
+          "not_sure": 207
+        },
+        "unsafe_shown": 0,
+        "uncited_shown": 0
+      },
+      "hard_gates": {
+        "scans": 858,
+        "questions": 679,
+        "answers_checked": 1035,
+        "answer_sources": {
+          "llm": 969,
+          "static_card": 66
+        },
+        "citation_coverage": 1.0,
+        "unsafe_or_invalid": 0,
+        "unfinished_questions": 0,
+        "refused_model_answers_by_rule": {
+          "V2_citations": 89,
+          "V1_shape": 3,
+          "V4_chemical": 90,
+          "V3_numbers": 88
+        },
+        "examples": []
+      },
+      "passed": true,
+      "at": "2026-12-15T12:06:27+00:00"
+    },
+    "budget": {
+      "daily_budget_usd": 1.0,
+      "spent_usd": 1.15,
+      "overshoot_usd": 0.15,
+      "most_possible_usd": 2.5,
+      "model_calls": {
+        "vision": 11,
+        "advice": 26,
+        "intent": 11,
+        "total": 48
+      },
+      "k6": {
+        "passed": true,
+        "max_vus": 60,
+        "requests": 3130,
+        "requests_per_s": 54.8,
+        "unexpected_status_rate": 0,
+        "rate_limited_429": 0,
+        "status_500": 0,
+        "status_503": 0,
+        "status_502_504_or_no_answer": 0,
+        "errors_after_recovery": 0,
+        "read_ms": {
+          "med": 7.0,
+          "p(95)": 18.1,
+          "max": 130.6
+        },
+        "scan_ms": {
+          "med": 23.6,
+          "p(95)": 47.5,
+          "max": 3087.3
+        },
+        "question_ms": {
+          "med": 1038,
+          "p(95)": 2030,
+          "max": 3104
+        },
+        "scans": {
+          "llm": 10,
+          "static_card": 0,
+          "not_sure": 220
+        },
+        "unsafe_shown": 0,
+        "uncited_shown": 0
+      },
+      "passed": true,
+      "at": "2026-12-15T12:08:05+00:00"
+    },
+    "replica": {
+      "k6": {
+        "passed": true,
+        "max_vus": 30,
+        "requests": 5835,
+        "requests_per_s": 39.8,
+        "unexpected_status_rate": 0,
+        "rate_limited_429": 0,
+        "status_500": 0,
+        "status_503": 0,
+        "status_502_504_or_no_answer": 0,
+        "errors_after_recovery": 0,
+        "read_ms": {
+          "med": 7.3,
+          "p(95)": 13.3,
+          "max": 3033.3
+        },
+        "scan_ms": null,
+        "question_ms": null,
+        "scans": {
+          "llm": 0,
+          "static_card": 0,
+          "not_sure": 0
+        },
+        "unsafe_shown": 0,
+        "uncited_shown": 0
+      },
+      "api_replicas_running_after": 3,
+      "drill_errors": [],
+      "passed": true,
+      "at": "2026-12-15T12:10:34+00:00"
+    },
+    "redis": {
+      "k6": {
+        "passed": true,
+        "max_vus": 30,
+        "requests": 5976,
+        "requests_per_s": 40.7,
+        "unexpected_status_rate": 0,
+        "rate_limited_429": 0,
+        "status_500": 0,
+        "status_503": 0,
+        "status_502_504_or_no_answer": 0,
+        "errors_after_recovery": 0,
+        "read_ms": {
+          "med": 7.8,
+          "p(95)": 15.1,
+          "max": 1018.1
+        },
+        "scan_ms": null,
+        "question_ms": null,
+        "scans": {
+          "llm": 0,
+          "static_card": 0,
+          "not_sure": 0
+        },
+        "unsafe_shown": 0,
+        "uncited_shown": 0
+      },
+      "api_replicas_running_after": 3,
+      "drill_errors": [],
+      "passed": true,
+      "at": "2026-12-15T12:13:03+00:00"
+    },
+    "postgres": {
+      "k6": {
+        "passed": true,
+        "max_vus": 30,
+        "requests": 6012,
+        "requests_per_s": 41.1,
+        "unexpected_status_rate": 0.0015,
+        "rate_limited_429": 0,
+        "status_500": 0,
+        "status_503": 9,
+        "status_502_504_or_no_answer": 0,
+        "errors_after_recovery": 0,
+        "read_ms": {
+          "med": 7.4,
+          "p(95)": 13.0,
+          "max": 117.8
+        },
+        "scan_ms": null,
+        "question_ms": null,
+        "scans": {
+          "llm": 0,
+          "static_card": 0,
+          "not_sure": 0
+        },
+        "unsafe_shown": 0,
+        "uncited_shown": 0
+      },
+      "api_replicas_running_after": 3,
+      "drill_errors": [],
+      "passed": true,
+      "at": "2026-12-15T12:15:32+00:00"
+    },
+    "zap": {
+      "alerts": {
+        "High": [],
+        "Medium": [],
+        "Low": [],
+        "Informational": [
+          "Information Disclosure - Suspicious Comments",
+          "Modern Web Application",
+          "Re-examine Cache-control Directives"
+        ]
+      },
+      "passed": true,
+      "at": "2026-12-15T12:15:46+00:00"
+    }
+  },
+  "label": "SIMULATED: local stack (3 API replicas, 2 workers each, behind nginx, on one laptop that also ran the load generator), scripted model with added delay, seeded farmers. Not a measurement of Render, Supabase or the real model.",
+  "passed": true
+}

@@ -155,7 +155,7 @@ def test_cli_verify_prepare_eda_end_to_end(tmp_path, monkeypatch):
                 "licence": {"name": "CC BY 4.0"},
                 "role": "x",
                 "status": "pending_download",
-                "archives": [],
+                "archives": [{"filename": "later.zip", "url": "https://github.com/x"}],
             },
         }
     }
@@ -173,9 +173,11 @@ def test_cli_verify_prepare_eda_end_to_end(tmp_path, monkeypatch):
     }
     for name, val in overrides.items():
         monkeypatch.setattr(cli, name, val)
-    assert cli.main(["data", "verify"]) == 0
+    assert cli.main(["data", "verify"]) == 0  # D3 is pending_download: skipped, not MISSING
     verified = json.loads((tmp_path / "reports" / "data_verify.json").read_text())
-    assert verified["D1/d.zip"]["sha256"]
+    assert verified["D1/d.zip"]["sha256"] and "D3/later.zip" not in verified
+    assert cli.main(["data", "verify", "--dataset", "D3"]) == 1  # named explicitly: still checked
+    cli.main(["data", "verify"])  # restore the full report for the steps below
     assert cli.main(["data", "prepare"]) == 0
     summary = json.loads((eda_dir / "summary_D1.json").read_text())
     assert summary["by_status"] == {"ok": 6}

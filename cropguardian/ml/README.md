@@ -29,7 +29,18 @@ python -m pytest --cov --cov-branch
 ```
 
 ## Status
-17 Oct scope done: manifest + checksums, safe download/extract, integrity + normalisation, taxonomy mapping,
-per-image statistics and EDA for D1 and D2 (see `docs/datasheets/EDA-findings.md`). Next: pHash groups and
-`split_v1.csv` (18 Oct), baselines (19 Oct), first ONNX (20 Oct).
-**No model has been trained and no metric exists yet.**
+15 Dec: data pipeline, pHash groups + `configs/split_v1.csv`, and leaf classifier v0 trained and evaluated
+(`cg_ml/train/`, `cg_ml/export/`). Test macro-F1 **0.911 [0.888, 0.932]** (n 699, public datasets only),
+ECE 0.018, coverage 0.90 at tau 0.686 with selective accuracy 0.96. Full report
+`reports/eval/classifier-v0.json`; limits in `../docs/ai/model-cards/disease-classifier.md` (source
+confound, no OOD set, narrow brown spot recall 0.74, int8 failed parity so fp32 ships).
+
+## Train (CPU, about 30 min on a laptop)
+```
+.venv/bin/pip install -r requirements-train.txt --index-url https://download.pytorch.org/whl/cpu \
+  --extra-index-url https://pypi.org/simple
+make -C .. ml-train      # verify -> prepare -> split -> train both backbones -> select -> test once -> ONNX
+```
+Weights land in `data/artifacts/` (gitignored). Copy the file named in `registry/classifier-v0.json`
+into `LEAF_CLASSIFIER_DIR` and set `LEAF_CLASSIFIER_MODE=shadow` (backend needs onnxruntime). The
+backend refuses a file whose SHA-256 differs from the pinned one.

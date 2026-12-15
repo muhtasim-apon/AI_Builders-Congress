@@ -194,6 +194,8 @@ a {
 .earth-main-public {
   max-width: none;
   padding: 0;
+  /* reserve the first screen while the page chunk loads, so the footer does not jump (CLS) */
+  min-height: 100vh;
 }
 .earth-main-farmer {
   max-width: 1240px;

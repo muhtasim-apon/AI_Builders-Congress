@@ -93,6 +93,16 @@ function makeStore<T extends { key: string; createdAt: number }>(
 export const outbox = makeStore<OutboxItem>('cg-outbox', 'photos')
 export const voiceOutbox = makeStore<VoiceOutboxItem>('cg-voice-outbox', 'turns')
 
+type Clearable = { list(): Promise<{ key: string }[]>; remove(key: string): Promise<void> }
+
+/** Sign-out empties both queues: items carry no owner, so on a shared phone the next person to sign
+ * in would otherwise send the previous farmer's photos and voice under their own account. */
+export async function clearOutboxes(
+  stores: Clearable[] = [outbox, voiceOutbox] as unknown as Clearable[],
+): Promise<void> {
+  for (const store of stores) for (const item of await store.list()) await store.remove(item.key)
+}
+
 /** Send every queued item once. Returns how many were sent. Stops at the first network failure. */
 export async function flushOutbox<T extends { key: string; createdAt: number } = OutboxItem>(
   send: (item: T) => Promise<unknown>,
