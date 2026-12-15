@@ -130,9 +130,10 @@ Every number below comes from a committed script, and the result file is in `cro
 | Daily call cap of 40 | the model received exactly 40 calls | same simulated stack |
 | Losing an API copy, Redis or Postgres | the app recovers by itself. During the database restart a few requests answered "try again" | same simulated stack |
 | OWASP ZAP baseline | 0 high, 0 medium, 0 low | local stack |
+| Local leaf classifier v0, macro-F1 (95 % CI) | **0.911 [0.888, 0.932]** | 699 held-out photos from the same two public datasets, leak-free split; narrow brown spot recall 0.74 is below target; result in `cropguardian/ml/reports/eval/`. Runs only as a staff-side second opinion, off by default |
 
 **Not measured yet**, and we never claim them:
-- the accuracy of the vision model on rice photos;
+- the accuracy of the live vision model (Meta) on rice photos, and of any model on farmers' own photos;
 - how faithful the live model's wording is to the passages;
 - Bangla fluency, which three team members still have to rate;
 - any reduction in field losses. That needs a pilot, and its design is pre-registered in

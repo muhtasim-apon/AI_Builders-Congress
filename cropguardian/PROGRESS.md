@@ -1,7 +1,7 @@
 # PROGRESS
 
 Phase status, gate tables, known issues. One line per member per day (DONE / PARTIAL / BLOCKED + reason).
-Nothing in this repository has been committed or pushed by the assistant (owner's instruction).
+Nothing in this repository has been pushed by the assistant (owner's instruction). The 15 Dec ML work is committed locally on `taeen/ml` at Taeen's request, for Taeen to review and push.
 
 ## Phase status
 | Phase | Owner | Status | Gate |
@@ -9,7 +9,7 @@ Nothing in this repository has been committed or pushed by the assistant (owner'
 | P0 Foundations | Apon | **GATE PASS** 2026-10-21 (full run, not `--offline`); R7/R11 closed by the owner (attested); CI run and built-in `/security-review` still pending | `make gate PHASE=0` → `PHASE 0 GATE: PASS` |
 | P1 Identity, sessions, tenancy | Apon + team | **GATE PASS** 2026-10-21 (full run, not `--offline`); R12 closed by the owner (attested); one flaky failure seen earlier, see below; `/security-review` and CI run still pending | `make gate PHASE=1` → `PHASE 1 GATE: PASS` |
 | P2 Design system, shells, landing | Sara + Raisa (solo build) | **IN PROGRESS** — Block 1 of 4 DONE 2026-10-21 (primitives, tooling, gate scaffolding, 3 defects fixed); Blocks 2-3 (shells, landing, 3D) not started; target gate Fri 23 Oct (D-024) | `make gate PHASE=2` → FAIL only on not-yet-built items (see Phase 2 section) |
-| P3 ML data (17 Oct part) | Taeen | day-1 scope DONE | gate not run |
+| P3 ML data + leaf classifier v0 | Taeen (built by Claude, 15 Dec) | data, split, train, eval, ONNX DONE; test macro-F1 0.911 [0.888, 0.932]; shadow mode, off by default (D-066) | no P3 gate step yet; ML tests 71 pass |
 | P5 KB and retrieval | Salwa (done by Claude for Apon, 14 Dec) | 17-22 Oct scope built; **gate not PASS yet** | every P5 step passes; `make gate PHASE=5` stops at step 1 because no Phase 0 report is stored on this laptop |
 | P6 Advisory, validator, red-team | Raisa + Salwa rows (done by Claude for Apon, 14 Dec) | built; **gate not PASS yet** | every P6 step passes; `make gate PHASE=6` stops at step 1 because Phase 5 (and so Phase 0) has no stored PASS on this laptop |
 | P11 Hardening, Salwa rows (done by Claude for Apon, 14 Dec) | Salwa | built; 7 of 7 local drills pass | see the gate line for phase 11 below |
@@ -172,3 +172,14 @@ NOT done: ZAP (disk full; Docker Desktop stopped), chaos drill (3-replica stack)
 
 - **Safety sign-off: OPEN.** Salwa decides, with the list in `docs/plans/phase-12.md`.
 - gate phase 11: FAIL (step 1 environment) at 2026-12-14T12:36:24.386809+00:00
+- gate phase 0: FAIL (step 3 format+lint) at 2026-12-15T11:01:52.374681+00:00
+- gate phase 0: FAIL (step 20 P0 compose stack) at 2026-12-15T11:07:14.667064+00:00
+- gate phase 5: FAIL (step 1 environment) at 2026-12-15T11:11:17.867814+00:00
+- gate phase 6: FAIL (step 1 environment) at 2026-12-15T11:15:20.642489+00:00
+- gate phase 11: FAIL (step 1 environment) at 2026-12-15T11:19:28.367076+00:00
+
+## 15 Dec 2026 - Taeen: leaf classifier v0 and gap fixes (D-066, D-067, D-068; branch `taeen/ml`, committed locally, not pushed)
+- **DONE** D1 + D2 verified against the published SHA-256, prepared (4,710 images), pHash groups + `ml/configs/split_v1.csv` (seed 20261016, 68 mixed-label images excluded). Two frozen backbones + linear head, chosen by a rule fixed before test; test read once. Test macro-F1 **0.911 [0.888, 0.932]**, ECE 0.018, coverage 0.90 at tau 0.686 (selective accuracy 0.96). Below target: narrow brown spot recall 0.74. The source probe tells D1 from D2 at 100 %, so source confound is real. int8 failed parity (65 % agreement), fp32 shipped. Report `ml/reports/eval/classifier-v0.json`, card `docs/ai/model-cards/disease-classifier.md`. Weights gitignored: run `make ml-train` or get the file; SHA pinned in the backend.
+- **DONE** Backend: optional shadow second opinion (`LEAF_CLASSIFIER_MODE=off|shadow`, staff-only triage record, fails off, 4 s cap, reason on `/health`). Outbreak rule counts distinct farmers (D-067). Map summary takes `days` 7-30. Unreferenced browser-agent prompt moved out of the API image. SDD "as built" table added.
+- **Checks** Phase 0 gate with `--keep-going`: 17 of 18 steps PASS (backend full suite, security suite, frontend tests, gitleaks, pip/npm audit, honesty, RLS, migrations). **Step 20 (compose stack) FAIL on this laptop**: a system Apache holds port 80, so nginx cannot start; needs `sudo systemctl stop apache2` and a rerun. Gates 5, 6 and 11: every step after step 1 passes; step 1 fails only because P0 has no stored PASS yet. The gate lines below are from these runs.
+- **Still needs a person:** stop Apache and rerun `make gate PHASE=0` then 5, 6, 11; VAPID keys on Render (Apon); migrations 0005-0007 in Supabase; live golden eval with the Meta key; Bangla fluency rating (3 people); Supabase restore drill and rollback rehearsal; built-in `/security-review` on this branch; agronomist review; farmer-photo and OOD test sets before the classifier is ever shown to farmers.

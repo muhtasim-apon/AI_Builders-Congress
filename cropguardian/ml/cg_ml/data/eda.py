@@ -63,7 +63,9 @@ def make_figures(rows: list[dict[str, str]], out_dir: Path) -> list[Path]:
         fig, ax = plt.subplots(figsize=(8, 4))
         for i, s in enumerate(sources):
             series = [float(r[key]) for r in ok if r["dataset"] == s]
-            ax.hist(series, bins=40, alpha=0.6, label=f"{s} (n={len(series)})", color=PALETTE[i % 7])
+            ax.hist(
+                series, bins=40, alpha=0.6, label=f"{s} (n={len(series)})", color=PALETTE[i % 7]
+            )
         ax.set_xlabel(label)
         ax.set_ylabel("images")
         ax.set_title(f"{label} by source (recomputed from files.csv)")
@@ -78,7 +80,9 @@ def make_figures(rows: list[dict[str, str]], out_dir: Path) -> list[Path]:
     fig, ax = plt.subplots(figsize=(6, 5))
     for i, s in enumerate(sources):
         pts = [(int(r["width"]), int(r["height"])) for r in ok if r["dataset"] == s]
-        ax.scatter([p[0] for p in pts], [p[1] for p in pts], s=6, alpha=0.5, label=s, color=PALETTE[i % 7])
+        ax.scatter(
+            [p[0] for p in pts], [p[1] for p in pts], s=6, alpha=0.5, label=s, color=PALETTE[i % 7]
+        )
     ax.set_xlabel("width (px)")
     ax.set_ylabel("height (px)")
     ax.set_title("Image dimensions after EXIF transpose (recomputed from files.csv)")

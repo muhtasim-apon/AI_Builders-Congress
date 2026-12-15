@@ -3,11 +3,26 @@
 | | |
 |---|---|
 | Version | 1.1 · 16 October 2026 |
-| Status | **Design — not yet built.** The repository is a docs-only template; no figure in this document is a measured result. |
+| Status | **Pre-build design (16 Oct).** The system has since been built and differs in the ways listed under "As built" below. Where they disagree, the build spec (`../CROP_GUARDIAN_BUILD_SPEC.md`) and `DECISIONS.md` win (D-001). |
 | Owners | Apon (overall, backend, DB, deploy) · Taeen (ML) · Salwa & Raisa (AI) · Sara (frontend) |
 | Challenge | AgriSphere AI → **Crop Guardian**: early pest and disease detection from imagery (S1 §6.4) |
 
 Sources are referenced as `[S#]`, `[D#]`, `[R#]` → [`docs/research/sources.md`](../research/sources.md).
+
+## As built (updated 15 Dec 2026)
+| This document says | What was built | Record |
+|---|---|---|
+| ONNX classifier diagnoses the photo | A hosted vision model (Meta Model API) diagnoses it; code abstains below a self-reported 0.60. A local ONNX classifier exists (trained 15 Dec) but runs only in **shadow** mode, staff-visible | D-031, D-040, D-066 |
+| Photos in private Storage, signed URLs | Photos are **not stored**; only a SHA-256 of the re-encoded image | D-032 |
+| Alerts publish automatically, admin may dismiss | Alerts are **drafts** until a reviewer approves with step-up 2FA; 3 distinct farmers (real tenant) in one division within 7 days | D-034, D-055, D-067 |
+| Supabase Auth + JWT, email OTP | Own server-side sessions, Argon2, CSRF, SMS OTP, TOTP for staff, forced RLS | D-018, D-042 |
+| pgvector hybrid RAG live | 39 hand-transcribed BRRI passages, keyword retrieval live; hybrid built but off (512 MB limit) | D-033, D-060, D-063 |
+| Agent with 4 read-only tools | Bounded voice/text agent: the model suggests intent, pure code (`voice_policy.py`) decides | D-044, D-052 |
+| n8n automation plane | In-process arq worker + GitHub Actions | D-001 |
+| Claude as the advice LLM | Meta Model API (`muse-spark-1.3`, fallback `-1.2`) | D-040, D-054 |
+
+Current state and measurements: [`../../../README.md`](../../../README.md), [`../RAG.md`](../RAG.md),
+[`../AGENT.md`](../AGENT.md), [`../ai/model-cards/disease-classifier.md`](../ai/model-cards/disease-classifier.md).
 
 ---
 

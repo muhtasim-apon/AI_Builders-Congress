@@ -41,7 +41,11 @@ def extract_zip(archive: Path, dest: Path) -> int:
             raise UnsafeArchiveError("too many members")
         for info in infos:
             name = info.filename
-            if name.startswith(("/", "\\")) or ".." in Path(name).parts or ":" in name.split("/")[0]:
+            if (
+                name.startswith(("/", "\\"))
+                or ".." in Path(name).parts
+                or ":" in name.split("/")[0]
+            ):
                 raise UnsafeArchiveError(f"unsafe member path: {name!r}")
             mode = info.external_attr >> 16
             if stat.S_ISLNK(mode):
@@ -55,7 +59,11 @@ def extract_zip(archive: Path, dest: Path) -> int:
             total += info.file_size
             if total > MAX_TOTAL_BYTES:
                 raise UnsafeArchiveError("uncompressed size limit exceeded")
-            if info.compress_size and info.file_size / info.compress_size > MAX_RATIO and info.file_size > 10**7:
+            if (
+                info.compress_size
+                and info.file_size / info.compress_size > MAX_RATIO
+                and info.file_size > 10**7
+            ):
                 raise UnsafeArchiveError(f"suspicious compression ratio: {name!r}")
             target.parent.mkdir(parents=True, exist_ok=True)
             with zf.open(info) as src, target.open("wb") as out:
@@ -65,7 +73,9 @@ def extract_zip(archive: Path, dest: Path) -> int:
 
 
 def find_rar_tool() -> str | None:
-    for candidate in ("7z", "7za", "unrar"):
+    # unrar first: Debian/Ubuntu 7z (p7zip) ships without the non-free RAR codec and fails on
+    # every entry ("Unsupported Method"); Windows usually has only 7-Zip, which includes it.
+    for candidate in ("unrar", "7z", "7za"):
         found = shutil.which(candidate)
         if found:
             return found

@@ -2096,13 +2096,15 @@
         "operationId": "map_summary_api_v1_map_summary_get",
         "parameters": [
           {
+            "description": "7 or 30",
             "in": "query",
             "name": "days",
             "required": false,
             "schema": {
               "default": 7,
-              "maximum": 90,
-              "minimum": 1,
+              "description": "7 or 30",
+              "maximum": 30,
+              "minimum": 7,
               "title": "Days",
               "type": "integer"
             }

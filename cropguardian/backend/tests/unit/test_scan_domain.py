@@ -303,6 +303,25 @@ def test_unknown_region_ignored() -> None:
     assert outbreak_rules.clusters([case(0, region="XX")] * 3, NOW) == []
 
 
+def test_one_farmer_photographing_three_times_is_not_an_outbreak() -> None:
+    same = [
+        outbreak_rules.Case("tungro", "BD-C", NOW - timedelta(days=d), "farmer-1")
+        for d in (0, 1, 2)
+    ]
+    assert outbreak_rules.clusters(same, NOW) == []
+    two = [*same, outbreak_rules.Case("tungro", "BD-C", NOW, "farmer-2")]
+    assert outbreak_rules.clusters(two, NOW) == []  # 4 photos, 2 farmers
+
+
+def test_three_farmers_fire_and_the_cluster_reports_photos_and_farmers() -> None:
+    cases = [
+        outbreak_rules.Case("tungro", "BD-C", NOW - timedelta(days=d), who)
+        for d, who in ((0, "a"), (1, "a"), (2, "b"), (3, "c"))
+    ]
+    (found,) = outbreak_rules.clusters(cases, NOW)
+    assert (found.count, found.reporters) == (4, 3)
+
+
 def test_min_cases_must_be_positive() -> None:
     with pytest.raises(ValueError):
         outbreak_rules.clusters([], NOW, min_cases=0)

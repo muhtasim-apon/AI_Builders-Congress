@@ -66,8 +66,12 @@ def load_manifest(path: Path) -> dict[str, Any]:
             raise ManifestError(f"{ds_id}: licence must be recorded before use (spec 9.2)")
         for a in ds["archives"]:
             sha = a.get("sha256_published")
-            if sha is not None and (len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha)):
-                raise ManifestError(f"{ds_id}/{a.get('filename')}: sha256_published is not 64 hex chars")
+            if sha is not None and (
+                len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha)
+            ):
+                raise ManifestError(
+                    f"{ds_id}/{a.get('filename')}: sha256_published is not 64 hex chars"
+                )
             if a.get("url"):
                 validate_download_url(a["url"])
     return data
@@ -80,7 +84,13 @@ def archives(manifest: dict[str, Any], dataset: str | None = None) -> list[Archi
             continue
         for a in ds["archives"]:
             out.append(
-                Archive(ds_id, a["filename"], a.get("url"), a.get("size_bytes"), a.get("sha256_published"))
+                Archive(
+                    ds_id,
+                    a["filename"],
+                    a.get("url"),
+                    a.get("size_bytes"),
+                    a.get("sha256_published"),
+                )
             )
     return out
 
@@ -94,9 +104,7 @@ def load_lock(path: Path) -> dict[str, str]:
     return {str(k): str(v) for k, v in data.items()}
 
 
-def verify_archive(
-    path: Path, archive: Archive, lock_path: Path, *, record: bool = True
-) -> str:
+def verify_archive(path: Path, archive: Archive, lock_path: Path, *, record: bool = True) -> str:
     """Return the computed sha256 or raise ChecksumMismatchError.
 
     Rules: (1) must equal the host-published hash when one is known; (2) must equal our lock from a

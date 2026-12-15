@@ -12,6 +12,7 @@ Pipeline for POST /api/v1/scans:
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import io
 import json
@@ -41,6 +42,7 @@ from app.domain import (
     outbreak_rules,
     validator_rules,
 )
+from app.ml.leaf_classifier import LeafClassifier
 from app.rag.retriever import Retrieval, Retriever
 from app.services import events
 from app.services.advice_cache import ADVICE_TOTAL, AdviceCache, cache_key
@@ -228,6 +230,7 @@ class ScanService:
         self.retriever: Retriever | None = None  # set when RETRIEVER=hybrid (D-060)
         self.cache: AdviceCache | None = None  # set by the container when Redis exists (D-062)
         self.advice_v3 = False  # ADVICE_FORMAT=v3 (D-062)
+        self.classifier: LeafClassifier | None = None  # LEAF_CLASSIFIER_MODE=shadow (D-066)
 
     # -- views ---------------------------------------------------------------------------------
     def _citation_view(self, chunk_id: str) -> dict[str, Any] | None:
@@ -499,6 +502,7 @@ class ScanService:
                 model = f"unavailable:{exc.reason}"[:120]
                 result = decision.Decision(status="not_sure", reason="model_error")
         crop = result.crop
+        triage = await self._with_shadow(triage, processed)
 
         advice, citations, advice_source = await self._advice_for(result)
         latency_ms = int((utcnow() - started).total_seconds() * 1000)
@@ -567,6 +571,28 @@ class ScanService:
             latency_ms=latency_ms,
         )
         return self.view(dict(inserted))
+
+    async def _with_shadow(
+        self, triage: dict[str, Any] | None, processed: ProcessedImage
+    ) -> dict[str, Any] | None:
+        """Add the local classifier's guess to the staff-only triage record (never shown to
+        farmers). Poor photos are not classified: the farmer was already told to retake them."""
+        if processed.quality_issue is not None:
+            return triage
+        local = await self._shadow_opinion(processed.jpeg)
+        return triage if local is None else {**(triage or {}), "local": local}
+
+    async def _shadow_opinion(self, jpeg: bytes) -> dict[str, Any] | None:
+        """The local classifier's guess (D-066), or None. Bounded by a 4 s timeout; any failure is
+        logged by type only and never affects the scan."""
+        if self.classifier is None:
+            return None
+        try:
+            opinion = await asyncio.wait_for(asyncio.to_thread(self.classifier.predict, jpeg), 4.0)
+        except Exception as exc:
+            log.warning("leaf_classifier_failed", error_type=type(exc).__name__)
+            return None
+        return opinion.record()
 
     async def _find(self, ctx: Any, user_id: str, idem: str) -> dict[str, Any] | None:
         async with session_scope(self.engine, ctx) as db:
@@ -723,14 +749,19 @@ class ScanService:
             rows = (
                 await db.execute(
                     text(
-                        "SELECT disease, region_code, created_at FROM scans WHERE tenant_id = :t "
+                        # real farmers count once each (D-067); the demo account is shared by
+                        # every visitor, so there each photo stands for a different person
+                        "SELECT disease, region_code, created_at, CASE WHEN tenant_id = 'demo' "
+                        "THEN id::text ELSE user_id::text END FROM scans WHERE tenant_id = :t "
                         "AND disease = :d AND region_code = :r AND status = 'diagnosed' "
                         "AND created_at >= :since"
                     ),
                     {"t": tenant, "d": disease, "r": region, "since": now - outbreak_rules.WINDOW},
                 )
             ).all()
-        found = outbreak_rules.clusters((outbreak_rules.Case(r[0], r[1], r[2]) for r in rows), now)
+        found = outbreak_rules.clusters(
+            (outbreak_rules.Case(r[0], r[1], r[2], r[3]) for r in rows), now
+        )
         if not found:
             return []
         weather = await self.weather.for_division(region) if self.weather is not None else None

@@ -78,6 +78,6 @@ async def push_unsubscribe(body: PushEndpoint, p: Me, container: deps.Ctn) -> No
 
 @router.get("/map/summary")
 async def map_summary(
-    p: Me, container: deps.Ctn, days: Annotated[int, Query(ge=1, le=90)] = 7
+    p: Me, container: deps.Ctn, days: Annotated[int, Query(ge=7, le=30, description="7 or 30")] = 7
 ) -> dict[str, Any]:
     return await scans_of(container).map_summary(p, days)

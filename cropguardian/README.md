@@ -13,11 +13,13 @@
 | **Preliminary deadline** | **31 October 2026, 12:00 BST** (3-minute video + package, §9.2) |
 | **Congress Day** | 26 December 2026 · Daffodil International University, Ashulia |
 
-> **Status — read this first.** The backend (FastAPI), the React frontend, the database migrations and
-> the identity/session system exist, and the Phase 0 and Phase 1 gates pass; Phase 2 (design system, app
-> shells, landing page) is in progress. See [`PROGRESS.md`](PROGRESS.md) for the live status and gate tables.
-> The static clickable [`prototype/`](prototype/README.md) shows **synthetic** data and says so on every
-> screen. Nothing has been trained; no accuracy or impact figure is claimed (Congress §15, §20.4).
+> **Status — read this first.** The backend (FastAPI), the React frontend, scans with the vision model,
+> Bangla advice with retrieval and the validator, outbreak alerts with human approval, the voice agent and
+> the demo tenant are built. [`PROGRESS.md`](PROGRESS.md) has the live status, gate tables and the steps
+> still waiting for a person. A local leaf classifier (v0, 15 Dec) reaches test macro-F1 0.911
+> [0.888, 0.932] on public datasets only; it runs as a staff-side second opinion and is off by default
+> ([model card](docs/ai/model-cards/disease-classifier.md)). No field accuracy or impact figure is claimed
+> (Congress §15, §20.4). Demo data is labelled **DEMO DATA**.
 
 ### See it running (local)
 

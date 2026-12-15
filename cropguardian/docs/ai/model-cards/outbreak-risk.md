@@ -12,7 +12,7 @@ conservative and the admin can dismiss a wrong alert afterwards (audited).
 ```
 cluster = diagnoses of disease d, not abstained (prob ≥ τ),
           within OUTBREAK_RADIUS_KM (5) of a point, within OUTBREAK_WINDOW_DAYS (7)
-if |cluster| ≥ OUTBREAK_MIN_REPORTS (3):
+if distinct farmers in cluster ≥ OUTBREAK_MIN_REPORTS (3):   # D-067; demo tenant: per photo
     weather_favourable = forecast humidity/rain/temperature in the disease's favourable band
                          (bands taken from cited KB sources, not invented)
     risk = high if (|cluster| ≥ 6 and weather_favourable) else medium if weather_favourable else low
