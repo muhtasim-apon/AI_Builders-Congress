@@ -85,6 +85,26 @@ def clusters(
     return out
 
 
+ESCALATE_FACTOR = 2  # a new draft beside an approved alert only when the photos at least double
+
+
+def needs_new_draft(
+    count: int, approved_count: int | None, *, factor: int = ESCALATE_FACTOR
+) -> bool:
+    """Should a firing cluster become a draft? Not while an approved alert for the same disease
+    and division still covers the window (`approved_count` = its photo count), unless the count
+    has grown by `factor`. Without this, every new photo after an approval re-raised the same
+    outbreak as another alert (handoff T2). An approved alert is never edited: changing what
+    farmers read needs a reviewer again."""
+    if count < 0 or (approved_count is not None and approved_count < 0):
+        raise ValueError("counts must be >= 0")
+    if factor < 2:
+        raise ValueError("factor must be >= 2")
+    if approved_count is None:
+        return True
+    return count >= factor * max(approved_count, 1)
+
+
 # --- weather risk band (Gantt P8 "engine, weather"; DECISIONS D-055) ---------------------------
 # Division head-quarter cities, used ONLY to ask for the division's weather (never a farm location).
 DIVISION_POINTS: dict[str, tuple[float, float]] = {

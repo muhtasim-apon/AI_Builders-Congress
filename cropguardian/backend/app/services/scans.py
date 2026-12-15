@@ -759,9 +759,23 @@ class ScanService:
                     {"t": tenant, "d": disease, "r": region, "since": now - outbreak_rules.WINDOW},
                 )
             ).all()
-        found = outbreak_rules.clusters(
-            (outbreak_rules.Case(r[0], r[1], r[2], r[3]) for r in rows), now
-        )
+            approved = (
+                await db.execute(
+                    text(
+                        "SELECT case_count FROM outbreak_alerts WHERE tenant_id = :t "
+                        "AND disease = :d AND region_code = :r AND status = 'approved' "
+                        "AND window_end >= :since ORDER BY created_at DESC LIMIT 1"
+                    ),
+                    {"t": tenant, "d": disease, "r": region, "since": now - outbreak_rules.WINDOW},
+                )
+            ).scalar_one_or_none()
+        found = [
+            c
+            for c in outbreak_rules.clusters(
+                (outbreak_rules.Case(r[0], r[1], r[2], r[3]) for r in rows), now
+            )
+            if outbreak_rules.needs_new_draft(c.count, approved)
+        ]
         if not found:
             return []
         weather = await self.weather.for_division(region) if self.weather is not None else None
@@ -860,15 +874,27 @@ class ScanService:
     async def list_alerts(self, p: Principal) -> list[dict[str, Any]]:
         authorize(p, "alerts:read")
         ctx = db_context_for(p.user_id, p.role, p.region_codes)
+        now = utcnow()
+        if p.base == "farmer":  # farmers: the latest current alert per disease and division
+            query = (
+                "SELECT * FROM (SELECT DISTINCT ON (disease, region_code) * FROM outbreak_alerts "
+                "WHERE status = 'approved' ORDER BY disease, region_code, created_at DESC) latest "
+                "WHERE window_end >= :fresh ORDER BY created_at DESC LIMIT 50"
+            )
+        else:  # staff keep the history, drafts first
+            query = (
+                "SELECT * FROM outbreak_alerts WHERE created_at >= :since "
+                "ORDER BY (status = 'draft') DESC, created_at DESC LIMIT 50"
+            )
         async with session_scope(self.engine, ctx) as db:
             rows = (
                 (
                     await db.execute(
-                        text(
-                            "SELECT * FROM outbreak_alerts WHERE created_at >= :since "
-                            "ORDER BY (status = 'draft') DESC, created_at DESC LIMIT 50"
-                        ),
-                        {"since": utcnow() - timedelta(days=60)},
+                        text(query),
+                        {
+                            "since": now - timedelta(days=60),
+                            "fresh": now - outbreak_rules.WINDOW,
+                        },
                     )
                 )
                 .mappings()
