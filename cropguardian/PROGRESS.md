@@ -8,11 +8,11 @@ Nothing in this repository has been pushed by the assistant (owner's instruction
 |---|---|---|---|
 | P0 Foundations | Apon | **GATE PASS** 2026-10-21 (full run, not `--offline`); R7/R11 closed by the owner (attested); CI run and built-in `/security-review` still pending | `make gate PHASE=0` → `PHASE 0 GATE: PASS` |
 | P1 Identity, sessions, tenancy | Apon + team | **GATE PASS** 2026-10-21 (full run, not `--offline`); R12 closed by the owner (attested); one flaky failure seen earlier, see below; `/security-review` and CI run still pending | `make gate PHASE=1` → `PHASE 1 GATE: PASS` |
-| P2 Design system, shells, landing | Sara + Raisa (solo build) | **IN PROGRESS** — Block 1 of 4 DONE 2026-10-21 (primitives, tooling, gate scaffolding, 3 defects fixed); Blocks 2-3 (shells, landing, 3D) not started; target gate Fri 23 Oct (D-024) | `make gate PHASE=2` → FAIL only on not-yet-built items (see Phase 2 section) |
+| P2 Design system, shells, landing | Sara + Raisa (solo build) | **GATE PASS** 2026-12-15 (layout/shells/visual specs, Lighthouse, stills check built 15 Dec; D-070) | `make gate PHASE=2` → FAIL only on not-yet-built items (see Phase 2 section) |
 | P3 ML data + leaf classifier v0 | Taeen (built by Claude, 15 Dec) | data, split, train, eval, ONNX DONE; test macro-F1 0.911 [0.888, 0.932]; shadow mode, off by default (D-066) | no P3 gate step yet; ML tests 71 pass |
-| P5 KB and retrieval | Salwa (done by Claude for Apon, 14 Dec) | 17-22 Oct scope built; **gate not PASS yet** | every P5 step passes; `make gate PHASE=5` stops at step 1 because no Phase 0 report is stored on this laptop |
-| P6 Advisory, validator, red-team | Raisa + Salwa rows (done by Claude for Apon, 14 Dec) | built; **gate not PASS yet** | every P6 step passes; `make gate PHASE=6` stops at step 1 because Phase 5 (and so Phase 0) has no stored PASS on this laptop |
-| P11 Hardening, Salwa rows (done by Claude for Apon, 14 Dec) | Salwa | built; 7 of 7 local drills pass | see the gate line for phase 11 below |
+| P5 KB and retrieval | Salwa (done by Claude for Apon, 14 Dec) | **GATE PASS** 2026-12-15 | every P5 step passes; `make gate PHASE=5` stops at step 1 because no Phase 0 report is stored on this laptop |
+| P6 Advisory, validator, red-team | Raisa + Salwa rows (done by Claude for Apon, 14 Dec) | **GATE PASS** 2026-12-15 | every P6 step passes; `make gate PHASE=6` stops at step 1 because Phase 5 (and so Phase 0) has no stored PASS on this laptop |
+| P11 Hardening, Salwa rows (done by Claude for Apon, 14 Dec) | Salwa | **GATE PASS** 2026-12-15; P11 drills 7/7 (D-069) | see the gate line for phase 11 below |
 | P12 Salwa rows (done by Claude for Apon, 14 Dec) | Salwa | documents done; **human sign-off open** | no separate gate run |
 | P4, P7–P10, rest of P12 | — | see the dated entries below | — |
 
@@ -183,4 +183,31 @@ NOT done: ZAP (disk full; Docker Desktop stopped), chaos drill (3-replica stack)
 - **DONE** Backend: optional shadow second opinion (`LEAF_CLASSIFIER_MODE=off|shadow`, staff-only triage record, fails off, 4 s cap, reason on `/health`). Outbreak rule counts distinct farmers (D-067). Map summary takes `days` 7-30. Unreferenced browser-agent prompt moved out of the API image. SDD "as built" table added.
 - **Checks** Phase 0 gate with `--keep-going`: 17 of 18 steps PASS (backend full suite, security suite, frontend tests, gitleaks, pip/npm audit, honesty, RLS, migrations). **Step 20 (compose stack) FAIL on this laptop**: a system Apache holds port 80, so nginx cannot start; needs `sudo systemctl stop apache2` and a rerun. Gates 5, 6 and 11: every step after step 1 passes; step 1 fails only because P0 has no stored PASS yet. The gate lines below are from these runs.
 - **P11 drills rerun on Linux (D-069):** two causes of HTTP 500 during a Postgres restart fixed (DNS failure, broken pooled connection); runner fixed for Linux permissions. `runs/load/p11-2026-12-15.json`: 7 of 7 PASS, 0 x 500, ZAP 0 high/medium/low. SIMULATED stack, scripted model.
+- **All gates 0-12 PASS (15 Dec 2026, full runs, not `--offline`)** on this laptop beside DevSync, with the edge on 8081/8444 (`CG_HTTP_PORT`/`CG_HTTPS_PORT`, D-070) and `HOSTED_HEALTH_URL` set to the Render API. Fixed on the way: TOTP replay test race (replays the spent code), shifted gitleaks fingerprints, landing CLS 0.42 -> 0, offline outboxes cleared on sign-out; security reviews for P2/P4/P7/P9/P10 written. Reports in `runs/gates/` (local).
 - **Still needs a person:** stop Apache and rerun `make gate PHASE=0` then 5, 6, 11; VAPID keys on Render (Apon); migrations 0005-0007 in Supabase; live golden eval with the Meta key; Bangla fluency rating (3 people); Supabase restore drill and rollback rehearsal; built-in `/security-review` on this branch; agronomist review; farmer-photo and OOD test sets before the classifier is ever shown to farmers.
+- gate phase 0: FAIL (step 20 P0 hosted /health) at 2026-12-15T13:22:09.116767+00:00
+- gate phase 0: PASS at 2026-12-15T13:26:35.128430+00:00
+- gate phase 5: PASS at 2026-12-15T13:30:31.581231+00:00
+- gate phase 6: PASS at 2026-12-15T13:34:32.358285+00:00
+- gate phase 11: FAIL (step 1 environment) at 2026-12-15T13:34:32.411001+00:00
+- gate phase 1: PASS at 2026-12-15T13:41:44.932179+00:00
+- gate phase 3: PASS at 2026-12-15T13:45:36.237514+00:00
+- gate phase 4: FAIL (step 6 security review) at 2026-12-15T13:49:21.066787+00:00
+- gate phase 2: FAIL (step 6 security review) at 2026-12-15T13:53:50.558926+00:00
+- gate phase 7: FAIL (step 1 environment) at 2026-12-15T13:57:57.364513+00:00
+- gate phase 8: PASS at 2026-12-15T14:01:51.537071+00:00
+- gate phase 9: FAIL (step 6 security review) at 2026-12-15T14:05:39.498516+00:00
+- gate phase 4: FAIL (step 3 ruff format) at 2026-12-15T14:21:12.824622+00:00
+- gate phase 2: FAIL (step 3 ruff format) at 2026-12-15T14:27:08.843147+00:00
+- gate phase 7: FAIL (step 1 environment) at 2026-12-15T14:31:08.811756+00:00
+- gate phase 9: FAIL (step 3 ruff format) at 2026-12-15T14:34:59.652767+00:00
+- gate phase 4: FAIL (step 10 security suite) at 2026-12-15T14:38:00.416681+00:00
+- gate phase 2: PASS at 2026-12-15T14:43:45.118660+00:00
+- gate phase 4: FAIL (step 5 gitleaks) at 2026-12-15T14:48:01.321217+00:00
+- gate phase 7: FAIL (step 5 gitleaks) at 2026-12-15T14:53:00.661076+00:00
+- gate phase 4: PASS at 2026-12-15T14:58:02.511208+00:00
+- gate phase 7: PASS at 2026-12-15T15:02:02.579643+00:00
+- gate phase 9: PASS at 2026-12-15T15:05:58.048485+00:00
+- gate phase 10: PASS at 2026-12-15T15:09:47.951386+00:00
+- gate phase 11: PASS at 2026-12-15T15:14:21.303797+00:00
+- gate phase 12: PASS at 2026-12-15T15:18:18.453674+00:00
