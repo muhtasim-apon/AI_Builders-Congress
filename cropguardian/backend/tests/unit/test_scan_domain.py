@@ -355,3 +355,28 @@ def test_context_is_optional_for_old_kb_files() -> None:
         {"id": "abc", "source_id": "s", "page": 1, "disease": "d", "topic": "overview", "text": "t"}
     ]
     assert kb_search.parse_chunks(raw)[0].context == ""
+
+
+# --- handoff T2: no second alert for an outbreak that is already approved ----------------------
+@pytest.mark.parametrize(
+    ("count", "approved", "expected"),
+    [
+        (3, None, True),  # nothing approved yet: the rule's own draft
+        (8, 5, False),  # three more photos after approval: same outbreak, no new alert
+        (9, 5, False),  # just under double
+        (10, 5, True),  # doubled: a new level, a reviewer looks again
+        (2, 0, True),  # an approved alert with 0 photos never blocks
+    ],
+)
+def test_a_new_draft_beside_an_approved_alert_needs_the_count_to_double(
+    count: int, approved: int | None, expected: bool
+) -> None:
+    assert outbreak_rules.needs_new_draft(count, approved) is expected
+
+
+@pytest.mark.parametrize(
+    ("count", "approved", "factor"), [(-1, None, 2), (3, -1, 2), (3, 1, 1), (3, 1, 0)]
+)
+def test_needs_new_draft_refuses_impossible_input(count: int, approved: int | None, factor: int):
+    with pytest.raises(ValueError):
+        outbreak_rules.needs_new_draft(count, approved, factor=factor)

@@ -350,3 +350,46 @@ def test_stored_simulation_runs_are_capped_globally(monkeypatch):
         assert r.status_code == 409 and r.json()["code"] == "simulation_limit"
         assert admin.delete(SIM).status_code == 200  # clearing frees the space
         run(admin, "S4", seed=3)
+
+
+def test_one_outbreak_stays_one_visible_alert_after_approval():
+    """Handoff T2: photos after an approval do not re-raise the same outbreak; farmers see only
+    the latest current alert per disease and division; staff keep the history."""
+    with voice_app() as (api, app):
+        admin, reviewer = demo(api, "DEMO_ADMIN"), demo(api, "DEMO_REVIEWER")
+        first = run(admin, "S1", seed=1)["draft_ids"][0]  # 5 brown spot photos in Dhaka
+        r = reviewer.post(f"/api/v1/alerts/{first}/decision", {"decision": "approve"})
+        assert r.status_code == 200, r.text
+        sql(  # three more brown spot photos in Dhaka, each its own demo reporter
+            "INSERT INTO scans (tenant_id, user_id, idempotency_key, image_sha256, region_code, "
+            "status, crop, disease, confidence_band, advice, citations, advice_source, synthetic, "
+            "sim_run, created_at) SELECT tenant_id, user_id, idempotency_key || '-more', "
+            "md5(idempotency_key) || md5(idempotency_key || 'x'), region_code, status, crop, "
+            "disease, confidence_band, advice, citations, advice_source, synthetic, sim_run, now() "
+            "FROM scans WHERE sim_run = 'S1-00000001' AND disease = 'brown_spot' "
+            "ORDER BY idempotency_key LIMIT 3"
+        )
+        refresh = app.state.container.scans.refresh_outbreak
+        assert api.shared.portal.call(refresh, "demo", "brown_spot", "BD-C") == []
+        farmer = demo(api, "DEMO_FARMER")
+        assert [a["id"] for a in farmer.get("/api/v1/alerts").json()["alerts"]] == [first]
+        # 5 -> 13 photos is more than double: a new draft for a reviewer, never an edited alert
+        second = run(admin, "S1", seed=2)["draft_ids"][0]
+        assert second != first
+        assert sql("SELECT case_count, status FROM outbreak_alerts WHERE id = %s", (first,)) == [
+            (5, "approved")
+        ]
+        assert [a["id"] for a in farmer.get("/api/v1/alerts").json()["alerts"]] == [first]
+        r = reviewer.post(f"/api/v1/alerts/{second}/decision", {"decision": "approve"})
+        assert r.status_code == 200, r.text
+        seen = farmer.get("/api/v1/alerts").json()["alerts"]
+        assert [(a["id"], a["case_count"]) for a in seen] == [(second, 13)]
+        staff = {a["id"] for a in reviewer.get("/api/v1/alerts").json()["alerts"]}
+        assert {first, second} <= staff
+        # an alert whose window ended more than 7 days ago is no longer shown to farmers
+        sql(
+            "UPDATE outbreak_alerts SET window_start = now() - interval '9 days', "
+            "window_end = now() - interval '8 days' WHERE id = %s",
+            (second,),
+        )
+        assert farmer.get("/api/v1/alerts").json()["alerts"] == []
