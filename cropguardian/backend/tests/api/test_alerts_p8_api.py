@@ -42,7 +42,10 @@ def clean_demo() -> Any:
 def demo(api: Api, role: str) -> Api:
     other = api.spawn()
     other.c.post("/api/v1/__test__/reset-limits")  # many demo sessions from one test address
-    r = other.post("/api/v1/demo/session", {"role": role})
+    if role == "DEMO_ADMIN":  # hidden from the public demo; tests open it via the test router
+        r = other.post("/api/v1/__test__/demo-admin-session", {})
+    else:
+        r = other.post("/api/v1/demo/session", {"role": role})
     assert r.status_code == 201, r.text
     other.refresh_csrf()
     return other
