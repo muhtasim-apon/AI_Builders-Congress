@@ -31,7 +31,7 @@ _HTTPS_PORT = os.environ.get("CG_HTTPS_PORT", "443")
 EDGE_HTTP = "http://localhost" + ("" if _HTTP_PORT == "80" else f":{_HTTP_PORT}")
 EDGE_HTTPS = "https://localhost" + ("" if _HTTPS_PORT == "443" else f":{_HTTPS_PORT}")
 os.environ.setdefault("CG_EDGE_ORIGIN", EDGE_HTTPS)  # docker-compose.yml: the API's own origin
-os.environ.setdefault("E2E_BASE_URL", EDGE_HTTPS)  # Playwright specs + frontend/scripts/lighthouse.mjs
+os.environ.setdefault("E2E_BASE_URL", EDGE_HTTPS)  # Playwright + frontend lighthouse.mjs
 FRONTEND = REPO / "frontend"
 E2E = REPO / "e2e"
 RUNS = REPO / "runs" / "gates"
