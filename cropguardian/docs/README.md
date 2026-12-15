@@ -14,6 +14,7 @@ Where older documents here disagree with it, the spec wins ([DECISIONS.md](../DE
 | Retrieval and advice | [RAG](RAG.md) |
 | Models | [model cards](ai/model-cards/README.md): [disease classifier](ai/model-cards/disease-classifier.md) · [advisory LLM](ai/model-cards/advisory-llm.md) · [outbreak risk](ai/model-cards/outbreak-risk.md) |
 | Deployment and operations | [DEPLOYMENT](DEPLOYMENT.md) · [RUNBOOK](RUNBOOK.md) · [zero to deployment](deployment/00-zero-to-deploy.md) · [other platforms](deployment/03-other-platforms-guide.md) |
+| KPIs | [definitions, formulas, owners and the report script](kpis.md) |
 | Phase plans | [`plans/`](plans/): one plan per phase, written before the work |
 | Security reviews | [`security-reviews/`](security-reviews/): one review per phase |
 | Hand-overs | [RAG (Salwa)](HANDOFF_RAG_SALWA.md) · [testing](HANDOFF_TESTING.md) |
