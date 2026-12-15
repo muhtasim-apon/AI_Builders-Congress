@@ -24,6 +24,11 @@ DEMO_USERS = {
         "00000000-0000-7000-8000-00000000d003", "ডেমো প্রশাসক", "demo-admin@demo.invalid"
     ),
 }  # fmt: skip
+# Roles anyone may open with one click. The demo admin is NOT public (owner decision, 15 Dec 2026):
+# the admin area stays hidden, so a public request for it gets the same 404 as any unknown admin
+# route. Tests reach it only through the test-only router (CG_ENV=test); the team uses a real staff
+# admin account (scripts/create_admin.py + 2FA).
+PUBLIC_DEMO_ROLES = frozenset({"DEMO_FARMER", "DEMO_REVIEWER"})
 
 
 async def seed_demo_users(engine: AsyncEngine) -> int:
@@ -47,10 +52,17 @@ async def seed_demo_users(engine: AsyncEngine) -> int:
 
 
 async def start_demo_session(
-    engine: AsyncEngine, sessions: SessionStore, ctx: RequestCtx, role: str
+    engine: AsyncEngine,
+    sessions: SessionStore,
+    ctx: RequestCtx,
+    role: str,
+    *,
+    allow_hidden: bool = False,
 ) -> tuple[str, SessionData]:
     if role not in DEMO_USERS:
         raise AppError(422, "role_invalid")
+    if role not in PUBLIC_DEMO_ROLES and not allow_hidden:
+        raise AppError(404, "not_found")  # hidden admin: do not reveal that the role exists
     async with system_scope(engine) as db:
         row = (
             await db.execute(

@@ -21,10 +21,10 @@ export function EntryPage() {
   return <Landing />
 }
 
+// The admin demo is hidden (not public): the admin area is for staff accounts only.
 const DEMO_ROLES = [
   { role: 'DEMO_FARMER', label: 'demoPicker.farmer' },
   { role: 'DEMO_REVIEWER', label: 'demoPicker.reviewer' },
-  { role: 'DEMO_ADMIN', label: 'demoPicker.admin' },
 ] as const
 
 export function DemoPickerPage() {

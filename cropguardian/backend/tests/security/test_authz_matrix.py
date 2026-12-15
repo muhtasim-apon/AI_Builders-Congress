@@ -96,7 +96,11 @@ def build(world: Api, name: str) -> Api:
         staff_browser(api, "ADMIN", step_up=True)
     else:
         role = name.upper()
-        assert api.post("/api/v1/demo/session", {"role": role}).status_code == 201
+        path = "/api/v1/__test__/demo-admin-session" if role == "DEMO_ADMIN" else None
+        if path:  # hidden from the public demo (services/demo.py)
+            assert api.post(path, {}).status_code == 201
+        else:
+            assert api.post("/api/v1/demo/session", {"role": role}).status_code == 201
     return api
 
 

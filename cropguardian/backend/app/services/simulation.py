@@ -27,8 +27,9 @@ from app.services.scans import ScanService
 
 DEMO_FARMER_ID = DEMO_USERS["DEMO_FARMER"][0]
 _RUN = re.compile(r"^S[1-4]-[0-9a-f]{8}$")
-# Anyone can open a public demo-admin session, so stored simulation data is capped globally (not
-# only per user): at most this many runs exist at once; "clear" frees the space.
+# The demo admin is no longer public (services/demo.py), but the cap stays as defence in depth:
+# stored simulation data is capped globally (not only per user): at most this many runs exist at
+# once; "clear" frees the space.
 MAX_ACTIVE_RUNS = 20
 _LOCK = 0x5C51_0006  # pg advisory lock id: serialises the cap check with the insert
 
