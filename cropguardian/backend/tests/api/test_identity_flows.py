@@ -300,7 +300,8 @@ def test_staff_forced_totp_setup_replay_and_recovery(app_client: Api):
         app_client.post("/api/v1/auth/totp/confirm", {"code": "000000"}).json()["code"]
         == "totp_invalid"
     )
-    confirm = app_client.post("/api/v1/auth/totp/confirm", {"code": totp.now()})
+    spent = totp.now()  # replayed below: re-reading now() could cross a 30 s step under load
+    confirm = app_client.post("/api/v1/auth/totp/confirm", {"code": spent})
     assert confirm.status_code == 200
     codes = confirm.json()["recovery_codes"]
     assert len(codes) == 10 and len(set(codes)) == 10
@@ -312,8 +313,8 @@ def test_staff_forced_totp_setup_replay_and_recovery(app_client: Api):
     app_client.post("/api/v1/auth/logout")
     app_client.refresh_csrf()
     assert staff_login(app_client, email).json()["next"] == "totp"
-    replay = app_client.post("/api/v1/auth/login/totp", {"code": totp.now()})
-    assert replay.status_code == 400  # the confirm code (same 30 s step) is spent
+    replay = app_client.post("/api/v1/auth/login/totp", {"code": spent})
+    assert replay.status_code == 400  # the confirm code is spent
     fresh = app_client.post(
         "/api/v1/auth/login/totp", {"code": totp.at(__import__("time").time() + 30)}
     )
