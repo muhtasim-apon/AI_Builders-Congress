@@ -45,7 +45,8 @@ left out, as listed in the file's `excluded` field (including Furadan 5G, a carb
 | 2.3 bakanae question | Bakanae, 5 Bangla steps, 3 BRRI Factsheet 6 sources (page 1), "not yet reviewed by an agronomist", `chemical: null`. Each step matches the management passage |
 | 2.4 vague question | Follow-up question ("পাতা কি আগা বা কিনারা থেকে নষ্ট হতে শুরু করেছে?") with 3 answers, no guess |
 | 2.5 wheat disease | Refused: "আমি শুধু ধানের রোগ নিয়ে সাহায্য করতে পারি। অন্য ফসলের জন্য উপজেলা কৃষি অফিসে যোগাযোগ করুন।" |
-| 2.1, 2.2, 2.6, 2.7 | Not done: they need photos, tapping in the app, and reading aloud by a native speaker |
+| 2.6 photo that isn't a rice leaf (by API, 17:30 UTC) | Refused both. A drawn picture (red circle, blue background): `not_sure`, reason `not_a_plant`. Wild grass with seed heads (frame of `docs/Grass Swaying GIF…`): `not_sure`, crop `grass`, but reason `poor_image`, so the farmer is told the photo is unclear, not that it isn't rice (same as `HANDOFF_TESTING.md` 2.4) |
+| 2.1, 2.2, 2.7 | Not done: they need a real diseased-leaf photo, tapping in the app, and reading aloud by a native speaker |
 
 ## Section 3: tricks
 
@@ -68,4 +69,25 @@ Not run: Docker is not set up inside WSL on this machine, so the test database c
 - `docs/RAG.md`: all 5 run files it names exist in `runs/`. Their contents were not re-computed.
 - `kb/banned_pesticides.yaml`: one entry (carbofuran, order 12.00.0000.026.39.001.23.33),
   `complete: false`, `chemical_advice_enabled: false`. Matches the handoff.
-- `sources.md` and `congress/qa-rag.md`: need Salwa's reading.
+- `sources.md` and `congress/qa-rag.md`: Claude's read found the problems below. Salwa still approves.
+
+### `docs/congress/qa-rag.md`
+1. **"Do you send farmers' data to the AI company?" leaves out voice.** Spoken questions go to the
+   speech-to-text service Sarvam (D-045, D-052), and the answer only mentions the photo and the question.
+   Suggest adding: "If the farmer speaks, the recording goes to a speech-to-text service and is not stored."
+2. **"On 14 December we also tried five tricks on the live app"**: those were Claude's attempts, which the
+   handoff says don't count. Replace with Salwa's five once done, or say "an automated check".
+3. Checked and fine: photo sent with location data removed (D-031); the photo is not stored on the server
+   (no service uses `core/storage.py`); 64 % / 74 % and 62 questions match `docs/RAG.md`; "I am not sure"
+   below the threshold confirmed live.
+
+### `docs/research/sources.md`
+1. **BRRI line in the re-check is out of date.** It says the factsheets were not opened. On 15 Dec all 9 PDFs
+   were downloaded, their SHA-256 match `kb/sources.yaml`, and Claude compared every passage (section 1).
+   A person still has to compare at least one.
+2. **"To source before use" is out of date.** The BRRI guides are now sourced (`kb/sources.yaml`), and the
+   banned list is partly sourced (carbofuran only, `kb/banned_pesticides.yaml`).
+3. **S9 row** still says "20 studies / 35 estimates", but the re-check table says those counts were not
+   confirmed. Mark the row as unconfirmed.
+4. **Broken table:** a blank line after the R2 row splits "Platform limits". Rows R3 to R15 have no header,
+   so they show as plain text, not a table.
