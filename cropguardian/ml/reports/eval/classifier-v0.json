@@ -1,0 +1,337 @@
+{
+  "model": "kaktarua-leaf-classifier",
+  "version": "0.1.0",
+  "split": "ml/configs/split_v1.csv",
+  "classes": [
+    "healthy",
+    "bacterial_leaf_blight",
+    "brown_spot",
+    "narrow_brown_spot",
+    "blast",
+    "sheath_blight",
+    "tungro"
+  ],
+  "selection_rule": "Train, select, calibrate and evaluate the leaf classifier (vision-model.md, adapted to CPU).\n\nWhy frozen backbones + a linear head (DECISIONS D-066): no GPU on the team laptop and about 4.7k\nimages. ImageNet features from two small CNNs are extracted once (train images also get augmented\nviews), then a class-weighted multinomial logistic regression is fitted per backbone.\n\nSelection rule, fixed before the test split is read (vision-model.md sec 3, shortened):\n  1. rank backbones by validation macro-F1;\n  2. if the runner-up's val macro-F1 is inside the leader's 95 % bootstrap CI, prefer lower val ECE\n     (after temperature scaling), then the smaller model;\n  3. evaluate ONLY the chosen model on test, once. Losers are reported on val only.\nAbstention threshold tau: lowest confidence with selective accuracy >= TARGET_ACC on val.\n",
+  "candidates_val": [
+    {
+      "backbone": "mobilenet_v3_large",
+      "weights": "IMAGENET1K_V2",
+      "C_grid": [
+        {
+          "C": 0.01,
+          "val_macro_f1": 0.9098
+        },
+        {
+          "C": 0.03,
+          "val_macro_f1": 0.9179
+        },
+        {
+          "C": 0.1,
+          "val_macro_f1": 0.9161
+        },
+        {
+          "C": 0.3,
+          "val_macro_f1": 0.9096
+        },
+        {
+          "C": 1.0,
+          "val_macro_f1": 0.9127
+        },
+        {
+          "C": 3.0,
+          "val_macro_f1": 0.9101
+        }
+      ],
+      "C": 0.03,
+      "temperature": 1.1797985208465722,
+      "tau": 0.6855536094064253,
+      "val": {
+        "macro_f1": [
+          0.9179,
+          0.8933,
+          0.939
+        ],
+        "ece_before_T": 0.0355,
+        "ece_after_T": 0.0229,
+        "nll_after_T": 0.231,
+        "at_tau": {
+          "tau": 0.6855536094064253,
+          "coverage": 0.9179856115107914,
+          "selective_accuracy": 0.9498432601880877
+        },
+        "n": 695
+      },
+      "seconds": 187.8
+    },
+    {
+      "backbone": "efficientnet_b0",
+      "weights": "IMAGENET1K_V1",
+      "C_grid": [
+        {
+          "C": 0.01,
+          "val_macro_f1": 0.9008
+        },
+        {
+          "C": 0.03,
+          "val_macro_f1": 0.9002
+        },
+        {
+          "C": 0.1,
+          "val_macro_f1": 0.9041
+        },
+        {
+          "C": 0.3,
+          "val_macro_f1": 0.9068
+        },
+        {
+          "C": 1.0,
+          "val_macro_f1": 0.9031
+        },
+        {
+          "C": 3.0,
+          "val_macro_f1": 0.9055
+        }
+      ],
+      "C": 0.3,
+      "temperature": 2.2157573491079203,
+      "tau": 0.6759523701257493,
+      "val": {
+        "macro_f1": [
+          0.9068,
+          0.8836,
+          0.9282
+        ],
+        "ece_before_T": 0.058,
+        "ece_after_T": 0.0272,
+        "nll_after_T": 0.2843,
+        "at_tau": {
+          "tau": 0.6759523701257493,
+          "coverage": 0.9035971223021583,
+          "selective_accuracy": 0.9506369426751592
+        },
+        "n": 695
+      },
+      "seconds": 278.9
+    }
+  ],
+  "chosen": "mobilenet_v3_large",
+  "temperature": 1.1798,
+  "tau": 0.6856,
+  "tau_rule": "lowest confidence with val selective accuracy >= 0.95",
+  "test": {
+    "n": 699,
+    "macro_f1": [
+      0.9108,
+      0.8877,
+      0.9317
+    ],
+    "accuracy": [
+      0.9213,
+      0.8999,
+      0.9399
+    ],
+    "balanced_accuracy": 0.906,
+    "top3_accuracy": 1.0,
+    "ece": 0.0176,
+    "aurc": 0.0138,
+    "at_tau": {
+      "tau": 0.6856,
+      "coverage": 0.9027,
+      "selective_accuracy": 0.9635
+    },
+    "per_class": {
+      "healthy": {
+        "support": 162,
+        "precision": 0.9162,
+        "recall": 0.9444,
+        "recall_ci95": [
+          0.9068,
+          0.9762
+        ],
+        "f1": 0.9301
+      },
+      "bacterial_leaf_blight": {
+        "support": 61,
+        "precision": 0.9032,
+        "recall": 0.918,
+        "recall_ci95": [
+          0.8448,
+          0.9833
+        ],
+        "f1": 0.9106
+      },
+      "brown_spot": {
+        "support": 53,
+        "precision": 0.9583,
+        "recall": 0.8679,
+        "recall_ci95": [
+          0.7692,
+          0.9535
+        ],
+        "f1": 0.9109
+      },
+      "narrow_brown_spot": {
+        "support": 70,
+        "precision": 0.8125,
+        "recall": 0.7429,
+        "recall_ci95": [
+          0.6438,
+          0.8462
+        ],
+        "f1": 0.7761
+      },
+      "blast": {
+        "support": 108,
+        "precision": 0.945,
+        "recall": 0.9537,
+        "recall_ci95": [
+          0.9107,
+          0.99
+        ],
+        "f1": 0.9493
+      },
+      "sheath_blight": {
+        "support": 94,
+        "precision": 0.9479,
+        "recall": 0.9681,
+        "recall_ci95": [
+          0.9307,
+          1.0
+        ],
+        "f1": 0.9579
+      },
+      "tungro": {
+        "support": 151,
+        "precision": 0.9346,
+        "recall": 0.947,
+        "recall_ci95": [
+          0.9054,
+          0.9799
+        ],
+        "f1": 0.9408
+      }
+    },
+    "confusion": [
+      [
+        153,
+        0,
+        0,
+        9,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        56,
+        1,
+        0,
+        0,
+        0,
+        4
+      ],
+      [
+        1,
+        1,
+        46,
+        0,
+        0,
+        0,
+        5
+      ],
+      [
+        9,
+        0,
+        0,
+        52,
+        5,
+        4,
+        0
+      ],
+      [
+        3,
+        0,
+        0,
+        1,
+        103,
+        0,
+        1
+      ],
+      [
+        1,
+        0,
+        0,
+        1,
+        1,
+        91,
+        0
+      ],
+      [
+        0,
+        5,
+        1,
+        1,
+        0,
+        1,
+        143
+      ]
+    ],
+    "per_source_recall": {
+      "healthy": {
+        "D1": {
+          "n": 38,
+          "recall": 1.0
+        },
+        "D2": {
+          "n": 124,
+          "recall": 0.9274
+        }
+      },
+      "tungro": {
+        "D1": {
+          "n": 77,
+          "recall": 0.9221
+        },
+        "D2": {
+          "n": 74,
+          "recall": 0.973
+        }
+      }
+    }
+  },
+  "source_probe_shared_classes": {
+    "accuracy": 1.0,
+    "n_val": 312,
+    "chance": 0.6346
+  },
+  "export": {
+    "torch_vs_onnx_fp32": {
+      "top1_agreement": 1.0,
+      "macro_f1_drop": 0.0,
+      "max_abs_logit_diff": 6e-05,
+      "passes": true
+    },
+    "int8_vs_fp32": {
+      "top1_agreement": 0.6504,
+      "macro_f1_drop": 0.3279,
+      "max_abs_logit_diff": 13.15445,
+      "passes": false
+    },
+    "shipped": "classifier.fp32.onnx"
+  },
+  "environment": {
+    "python": "3.13.3",
+    "torch": "2.15.0+cpu",
+    "torchvision": "0.29.2+cpu",
+    "sklearn": "1.10.0",
+    "numpy": "2.5.4",
+    "machine": "x86_64 CPU, no GPU"
+  },
+  "synthetic": false,
+  "limitations": [
+    "Test images come from the same two public datasets (Sylhet, Dhaka, Savar); no farmer photos.",
+    "5 of 7 classes come from one source only, so disease and source are entangled.",
+    "No out-of-distribution set: non-rice photos are NOT rejected by this model.",
+    "Covers 6 of the app's 9 knowledge-base diseases (+ narrow brown spot, not in the KB)."
+  ]
+}

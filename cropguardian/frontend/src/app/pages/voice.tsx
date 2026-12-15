@@ -32,7 +32,6 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { SimulatedBadge } from '../../components/ui/badge'
 import { useMotionPolicy } from '../../design/useMotion'
 import { Button } from '../../components/ui/button'
 import { Textarea } from '../../components/ui/input'
@@ -398,7 +397,7 @@ export function VoicePage() {
     client.setQueryData<VoiceConfig>(voiceKeys.config, (c) => c && { ...c, consent_granted: false })
   }
 
-  const deleteAll = async () => {
+  const deleteConversation = async () => {
     if (!id) return
     setDeleting(true)
     try {
@@ -407,7 +406,7 @@ export function VoicePage() {
         if (item.conversationId === id) await voiceOutbox.remove(item.key)
       }
       client.removeQueries({ queryKey: voiceKeys.conversation(id) })
-      navigate('/app', { replace: true })
+      navigate('/app/ask', { replace: true })
     } catch (err) {
       setNotice({ kind: 'error', code: err instanceof ApiError ? err.code : 'generic' })
     } finally {
@@ -454,13 +453,10 @@ export function VoicePage() {
       />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,12fr)_minmax(0,13fr)] xl:gap-8">
-        <div className={cn(GLASS, 'flex flex-col p-5 sm:p-8')}>
+        <div className={cn(GLASS, 'flex flex-col p-4 sm:p-8')}>
           <Sheen />
           <header className="relative space-y-2">
-            <div className="flex items-start justify-between gap-3">
-              <h1>{t('voice.title')}</h1>
-              {conv?.synthetic ? <SimulatedBadge /> : null}
-            </div>
+            <h1>{t('voice.title')}</h1>
             <p className="text-muted">{t('voice.intro')}</p>
             {scanId || conv?.scan_id ? (
               <p className="flex items-center gap-2 text-sm text-muted">
@@ -601,7 +597,7 @@ export function VoicePage() {
         title={t('voice.delete.title')}
         description={t('voice.delete.body')}
         confirmLabel={t('voice.delete.confirm')}
-        onConfirm={() => void deleteAll()}
+        onConfirm={() => void deleteConversation()}
         loading={deleting}
       />
     </section>
@@ -682,7 +678,7 @@ function ChoiceList({
             disabled={busy}
             onClick={() => onPick(item.id)}
             lang={lang}
-            className="group flex min-h-14 w-full items-center justify-between gap-3 px-5 py-3 text-start text-lg transition-[background-color,box-shadow] duration-base ease-standard hover:bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] hover:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_28%,transparent)] active:bg-[color-mix(in_srgb,var(--primary)_16%,transparent)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="group flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-start text-base sm:px-5 sm:text-lg transition-[background-color,box-shadow] duration-base ease-standard hover:bg-[color-mix(in_srgb,var(--primary)_10%,transparent)] hover:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--primary)_28%,transparent)] active:bg-[color-mix(in_srgb,var(--primary)_16%,transparent)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {item.label}
             <ChevronRight
@@ -697,13 +693,22 @@ function ChoiceList({
   )
 }
 
+/** One example per BRRI disease; a different three each visit so the page does not feel canned. */
+const EXAMPLE_KEYS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'] as const
+
+function pickExamples<T>(pool: readonly T[], n: number): T[] {
+  return pool
+    .map((item) => ({ item, key: Math.random() }))
+    .sort((a, b) => a.key - b.key)
+    .slice(0, n)
+    .map(({ item }) => item)
+}
+
 function StartPrompts({ busy, onPick }: { busy: boolean; onPick: (text: string) => void }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const items = (['a', 'b', 'c'] as const).map((k) => ({
-    id: k,
-    label: t(`voice.examples.${k}`),
-  }))
+  const [keys] = useState(() => pickExamples(EXAMPLE_KEYS, 3))
+  const items = keys.map((k) => ({ id: k, label: t(`voice.examples.${k}`) }))
   return (
     <div>
       <AgentLabel icon={MessageCircle}>{t('voice.examples.title')}</AgentLabel>
@@ -930,9 +935,9 @@ function Composer({
       ? t('voice.turn.understanding')
       : t('voice.card')
   return (
-    <div className={cn(GLASS, 'flex flex-col p-5 sm:p-8')}>
+    <div className={cn(GLASS, 'flex flex-col p-4 sm:p-8')}>
       <Sheen />
-      <div className="relative flex items-center gap-4 sm:gap-6">
+      <div className="relative flex flex-col items-center gap-3 text-center sm:flex-row sm:gap-6 sm:text-start">
         <MicControl
           recording={recording}
           processing={processing && !recording}
@@ -951,7 +956,7 @@ function Composer({
               <p className="text-lg">
                 {heard ? t('voice.mic.tapToStop') : t('voice.mic.speakNow')}
               </p>
-              <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted">
+              <p className="flex flex-wrap items-center justify-center gap-x-3 text-sm text-muted sm:justify-start">
                 <span className="tabular-nums" role="timer">
                   {clock(seconds, locale)} / {clock(maxSeconds, locale)}
                 </span>
@@ -972,7 +977,7 @@ function Composer({
       </div>
 
       <form
-        className="relative mt-6 space-y-3 border-t border-[color-mix(in_srgb,var(--text)_10%,transparent)] pt-6"
+        className="relative mt-5 space-y-3 border-t border-[color-mix(in_srgb,var(--text)_10%,transparent)] pt-6"
         onSubmit={(e) => {
           e.preventDefault()
           const value = text.trim()
@@ -1028,7 +1033,6 @@ function Composer({
             id={photoId}
             type="file"
             accept="image/*"
-            capture="environment"
             className="sr-only"
             disabled={busy}
             onChange={(e) => {

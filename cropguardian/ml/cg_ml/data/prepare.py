@@ -64,13 +64,17 @@ def prepare_dataset(
         rel = path.relative_to(extracted_root)
         raw = raw_class_of(rel, dataset, taxonomy)
         if raw is None:
-            records.append(FileRecord(dataset, rel.as_posix(), rel.parent.name, "", "unknown_class"))
+            records.append(
+                FileRecord(dataset, rel.as_posix(), rel.parent.name, "", "unknown_class")
+            )
             continue
         code = taxonomy.map_label(dataset, raw)
         check = check_image(path, min_side)
         if not check.ok:
             records.append(
-                FileRecord(dataset, rel.as_posix(), raw, code, check.reason, check.width, check.height)
+                FileRecord(
+                    dataset, rel.as_posix(), raw, code, check.reason, check.width, check.height
+                )
             )
             continue
         image = normalise_image(path)
@@ -129,7 +133,9 @@ def summarise(
         "by_status": dict(by_status),
         "usable_by_class": dict(ok_by_class),
         "page_vs_found": comparison,
-        "unknown_class_folders": sorted({r.class_raw for r in records if r.status == "unknown_class"}),
+        "unknown_class_folders": sorted(
+            {r.class_raw for r in records if r.status == "unknown_class"}
+        ),
     }
 
 

@@ -1,14 +1,13 @@
 import { CircleCheck, CircleX, Inbox } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Badge, SimulatedBadge } from '../../components/ui/badge'
+import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
 import { ConfirmDialog } from '../../components/ui/modal'
 import { EmptyState, SkeletonCard } from '../../components/ui/states'
 import { useAlerts, useDecideAlert, type OutbreakAlert } from '../../features/scans/api'
 import { formatDate } from '../../lib/format'
 import { isLocale } from '../../i18n'
-import { useAuth } from '../auth'
 import { FormError } from '../ui'
 import { AlertCard } from './farmer'
 import { ScanStatsChart } from './ScanStatsChart'
@@ -22,7 +21,6 @@ import { AtmosphericGradient, LivingFieldContours } from '../../components/app/L
 export function ReviewerAlertsPage() {
   const { t, i18n } = useTranslation()
   const locale = isLocale(i18n.language) ? i18n.language : 'bn'
-  const { state } = useAuth()
   const alerts = useAlerts()
   const decide = useDecideAlert()
   const [pending, setPending] = useState<{ alert: OutbreakAlert; approve: boolean } | null>(null)
@@ -49,10 +47,7 @@ export function ReviewerAlertsPage() {
     <section className="space-y-4">
       <AtmosphericGradient className="earth-staff-cover">
         <LivingFieldContours />
-        <div className="relative flex items-start justify-between gap-2">
-          <h1>{t('cg.review.title')}</h1>
-          {state?.role?.startsWith('DEMO_') ? <SimulatedBadge /> : null}
-        </div>
+        <h1 className="relative">{t('cg.review.title')}</h1>
         <p className="relative">{t('cg.review.intro')}</p>
       </AtmosphericGradient>
       <ScanStatsChart />

@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { ApiError, onUnauthenticated, setCsrfToken } from '../lib/api'
 import { authApi, type AuthState } from '../lib/authApi'
 import { clearScanPhoto } from '../features/scans/preview'
+import { clearOutboxes } from '../lib/outbox'
 import { dropPushOnLogout } from '../features/push/push'
 
 interface AuthContextValue {
@@ -44,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await authApi.logout()
     } finally {
       clearScanPhoto()
+      await clearOutboxes().catch(() => undefined) // storage unavailable: nothing was queued
       client.clear()
       await client.invalidateQueries({ queryKey: AUTH_QUERY_KEY })
       navigate('/', { replace: true })

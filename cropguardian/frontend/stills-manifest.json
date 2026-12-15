@@ -1,0 +1,11 @@
+{
+  "scene": {
+    "file": "src/components/app/LivingEarth.tsx",
+    "sha256": "f24e1fd59dbc21715e7b2bb02ff6c23803535f5e8ba2e731d2c4613860be00ee"
+  },
+  "stills": {
+    "bangladesh-field-1280.webp": "0eb54adace7a875d6124993af8664c16301b8b2e9b7ca93b0e6b9c3ab5803db0",
+    "bangladesh-field-1920.webp": "7f9eb2eca559b94823aad6e86438b2ba589ea8faffd6c61e78fe2e8e357ce235",
+    "bangladesh-field-640.webp": "60f349c58778b5b5fe192ed0db72a7d36f6cadfab98ee844a5db71ff08943ebf"
+  }
+}

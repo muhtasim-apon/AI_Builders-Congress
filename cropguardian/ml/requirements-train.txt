@@ -1,0 +1,17 @@
+# Training/export deps for `make ml-train` (CPU only). Versions are the ones the committed
+# classifier-v0 report was produced with (Python 3.13). Install torch from the CPU index:
+#   pip install -r requirements-train.txt --index-url https://download.pytorch.org/whl/cpu \
+#     --extra-index-url https://pypi.org/simple
+# Install after requirements-dev.txt. It upgrades numpy past requirements.txt's 2.2.1 pin (the
+# version this venv resolved); the data tests pass on both. Not `-r`-included: pip rejects two pins.
+pillow==13.0.0
+pyyaml==6.0.2
+matplotlib==3.10.0
+numpy==2.5.4
+torch==2.15.0+cpu
+torchvision==0.29.2+cpu
+scikit-learn==1.10.0
+scipy==1.18.1
+onnx==1.23.2
+onnxscript==0.7.2
+onnxruntime==1.32.0

@@ -60,8 +60,7 @@
         "title": "Warn the area",
         "text": "When many reports come from one area, an approved alert is sent."
       }
-    },
-    "demoNotice": "This is a demo. Outbreak data shown here is simulated."
+    }
   },
   "scan": {
     "title": "Take a leaf photo",
@@ -94,8 +93,10 @@
     "showHeatmap": "Where the AI looked",
     "otherChances": "Other possibilities",
     "feedback": {
+      "question": "Was this advice useful?",
       "helpful": "This helped",
-      "notHelpful": "This did not help"
+      "notHelpful": "This did not help",
+      "thanks": "Thank you! Your answer is saved."
     }
   },
   "advice": {
@@ -129,8 +130,7 @@
   },
   "demo": {
     "ribbon": "DEMO DATA",
-    "exit": "Exit demo",
-    "simulated": "SIMULATED"
+    "exit": "Exit demo"
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
@@ -522,7 +522,7 @@
     },
     "more": {
       "title": "More",
-      "trust": "Trust Centre: sources and limits",
+      "trust": "Trust Centre",
       "sessions": "My sign-ins",
       "logout": "Sign out",
       "language": "Language"
@@ -646,14 +646,11 @@
     "authBody": "Photos, cited guidance and area alerts. Together in one place, in Bangla.",
     "footer": "For rice farmers in Bangladesh. Published guidance to support decisions; not a substitute for an agronomist.",
     "credits": "Photography and asset credits",
-    "motionPause": "Pause animation",
-    "motionResume": "Enable animation",
     "farmerIntro": "How would you like to care for your rice today?",
     "scanTitle": "Noticed a change in your rice leaves?",
     "scanBody": "Share a clear photograph. Learn about possible disease and next steps.",
     "guidance": "Knowledge sources",
     "accessibility": "Make it comfortable",
-    "motion": "Screen animation",
     "textSize": "Text size",
     "text100": "Standard",
     "text115": "Large",
@@ -687,7 +684,13 @@
       "title": "You could ask",
       "a": "Brown spots on the leaves",
       "b": "Leaf tips turning yellow and drying",
-      "c": "Panicles turning white with empty grains"
+      "c": "Panicles turning white with empty grains",
+      "d": "Eye-shaped spots on the leaves with a grey centre",
+      "e": "Ash-coloured patches on the lower sheath",
+      "f": "Some plants are unusually tall and thin",
+      "g": "Plants turned yellow-orange and stunted",
+      "h": "Wave-like brown bands spreading down from the leaf tip",
+      "i": "White specks on the young leaves"
     },
     "mic": {
       "listening": "Listening…",
@@ -797,7 +800,7 @@
       "unsupported_image_type": "The photo could not be opened. Please try another one."
     },
     "delete": {
-      "button": "Delete all",
+      "button": "Delete this conversation",
       "title": "Delete this conversation?",
       "body": "Your questions and answers will be deleted now. This cannot be undone.",
       "confirm": "Delete"

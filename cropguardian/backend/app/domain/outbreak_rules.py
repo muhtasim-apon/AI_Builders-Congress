@@ -1,8 +1,9 @@
 """Outbreak rule v1 (Gantt P3, Apon step 5). Pure logic: no DB, no clock (now is passed in).
 
-N diagnosed scans of the same disease in the same division inside a rolling window => one DRAFT
-alert. A draft is only a suggestion: a reviewer must approve it before any farmer sees it, and the
-farmer-facing text always says "possible outbreak, unverified".
+Diagnosed scans from N DIFFERENT reporters, same disease, same division, inside a rolling window
+=> one DRAFT alert. One farmer photographing the same field three times is one report, not an
+outbreak (DECISIONS D-067). A draft is only a suggestion: a reviewer must approve it before any
+farmer sees it, and the farmer-facing text always says "possible outbreak, unverified".
 """
 
 from __future__ import annotations
@@ -30,15 +31,17 @@ class Case:
     disease: str
     region_code: str
     at: datetime
+    reporter: str = ""  # who reported it; "" = an independent report (each counts once)
 
 
 @dataclass(frozen=True)
 class Cluster:
     disease: str
     region_code: str
-    count: int
+    count: int  # photos in the window
     first: datetime
     last: datetime
+    reporters: int = 0  # distinct reporters; the rule compares THIS with min_cases
 
 
 def clusters(
@@ -48,7 +51,8 @@ def clusters(
     min_cases: int = MIN_CASES,
     window: timedelta = WINDOW,
 ) -> list[Cluster]:
-    """Group in-window cases by (disease, division); return groups with >= min_cases.
+    """Group in-window cases by (disease, division); return groups with >= min_cases distinct
+    reporters (a case with an empty reporter counts as its own reporter).
 
     Window edges: a case exactly `window` old is INCLUDED; a case in the future is ignored
     (clock skew must never manufacture an outbreak)."""
@@ -56,16 +60,26 @@ def clusters(
         raise ValueError("min_cases must be >= 1")
     start = now - window
     groups: dict[tuple[str, str], list[datetime]] = {}
-    for case in cases:
+    who: dict[tuple[str, str], set[str]] = {}
+    for index, case in enumerate(cases):
         if case.region_code not in DIVISIONS or not case.disease:
             continue
         if case.at < start or case.at > now:
             continue
-        groups.setdefault((case.disease, case.region_code), []).append(case.at)
+        key = (case.disease, case.region_code)
+        groups.setdefault(key, []).append(case.at)
+        who.setdefault(key, set()).add(case.reporter or f"#{index}")
     out = [
-        Cluster(disease=d, region_code=r, count=len(ts), first=min(ts), last=max(ts))
+        Cluster(
+            disease=d,
+            region_code=r,
+            count=len(ts),
+            first=min(ts),
+            last=max(ts),
+            reporters=len(who[(d, r)]),
+        )  # fmt: skip
         for (d, r), ts in groups.items()
-        if len(ts) >= min_cases
+        if len(who[(d, r)]) >= min_cases
     ]
     out.sort(key=lambda c: (-c.count, c.disease, c.region_code))
     return out

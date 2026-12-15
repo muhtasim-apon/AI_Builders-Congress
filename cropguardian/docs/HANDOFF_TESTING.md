@@ -76,42 +76,42 @@ private key, so Apon does these steps himself.
 ### 4.1 First look and settings
 | # | Steps | Expected | Result |
 |---|---|---|---|
-| 1.1 ★ | Open the site on the phone | Bangla landing page loads within a few seconds, nothing cut off at phone width | |
-| 1.2 ★ | Tap **EN**, then **বাংলা** | All text switches language; nothing stays in the other language | |
-| 1.3 | Tap the sun/moon button | Light ↔ dark theme; text stays readable in both | |
-| 1.4 | Open **Trust Centre** (footer) | Sources and limits page; says advice is "not yet reviewed by an agronomist" | |
-| 1.5 | Reload any page after changing language | The choice is kept | |
+| 1.1 ★ | Open the site on the phone | Bangla landing page loads within a few seconds, nothing cut off at phone width | Pass (Claude, desktop Chrome + 390 px render): loads in ~4.5 s, no sideways scroll. Note: no sign-in link visible on phone width |
+| 1.2 ★ | Tap **EN**, then **বাংলা** | All text switches language; nothing stays in the other language | Pass: only the বাংলা button stays Bangla (expected). Browser tab title stays Bangla |
+| 1.3 | Tap the sun/moon button | Light ↔ dark theme; text stays readable in both | Pass |
+| 1.4 | Open **Trust Centre** (footer) | Sources and limits page; says advice is "not yet reviewed by an agronomist" | Pass |
+| 1.5 | Reload any page after changing language | The choice is kept | Pass |
 
 ### 4.2 Farmer: photo scan and advice
 | # | Steps | Expected | Result |
 |---|---|---|---|
-| 2.1 ★ | Demo → **Farmer** | Purple "ডেমো ডেটা" bar at the top; farmer home with bottom tabs | |
-| 2.2 | **ছবি** → take a clear photo of a rice leaf (or upload one) | Progress shown, then a disease name with a confidence band | |
-| 2.3 | On the result page | Advice in Bangla; BRRI/DAE source with a link; "not reviewed by an agronomist" line; no chemical brand names | |
-| 2.4 | Scan a blurry, dark or non-rice photo | "Not sure" card asking for a better photo, **not** a guess | |
-| 2.5 | Answer "এই পরামর্শ কাজে লেগেছে?" (was this useful?) Yes or No | Thank-you message; the question doesn't come back for that scan | |
-| 2.6 | **ইতিহাস** (history) | The scans you just made are listed with dates | |
-| 2.7 | Turn on airplane mode, take a scan, turn it off | The scan waits in the outbox and sends itself when online (or offers "send now") | |
+| 2.1 ★ | Demo → **Farmer** | Purple "ডেমো ডেটা" bar at the top; farmer home with bottom tabs | Pass (desktop shows the side rail, not bottom tabs) |
+| 2.2 | **ছবি** → take a clear photo of a rice leaf (or upload one) | Progress shown, then a disease name with a confidence band | Blocked: no rice-leaf photo available to Claude |
+| 2.3 | On the result page | Advice in Bangla; BRRI/DAE source with a link; "not reviewed by an agronomist" line; no chemical brand names | **Not a live bug** (Claude, follow-up): the empty ones are SIMULATED scans written by the first simulation version (33f4feb), which stored no advice and back-dates its reports; ea08fe7 added the BRRI card. Every real or newer simulated scan has advice. Clearing simulated data (4.9) removes them |
+| 2.4 | Scan a blurry, dark or non-rice photo | "Not sure" card asking for a better photo, **not** a guess | Pass: 'আমি নিশ্চিত নই', no guess. Wording blames a blurry photo, not 'not a rice leaf' |
+| 2.5 | Answer "এই পরামর্শ কাজে লেগেছে?" (was this useful?) Yes or No | Thank-you message; the question doesn't come back for that scan | **Fail → fixed on `raisa/voice-agent`** (Claude): question + two buttons on the result page; the scan now returns the farmer's own `my_feedback`, so it is not asked again. Retest after merge |
+| 2.6 | **ইতিহাস** (history) | The scans you just made are listed with dates | Pass |
+| 2.7 | Turn on airplane mode, take a scan, turn it off | The scan waits in the outbox and sends itself when online (or offers "send now") | Blocked: needs a phone |
 
 ### 4.3 Farmer: voice and text agent (Raisa's main area)
 | # | Steps | Expected | Result |
 |---|---|---|---|
-| 3.1 ★ | Open **প্রশ্ন করুন** (`/app/ask`) | Three example questions, a mic button, a text box | |
-| 3.2 | If asked, give voice permission | Shows "কথা বলে প্রশ্ন করার অনুমতি দেওয়া আছে" (voice permission given) and a *withdraw* link | |
-| 3.3 ★ | Tap example "পাতার আগা হলুদ হয়ে শুকিয়ে যাচ্ছে" | Within a few seconds: a follow-up question with 2-4 answer buttons | |
-| 3.4 ★ | Tap an answer | Advice card: disease, steps, BRRI fact-sheet sources with page numbers, SIMULATED/demo label, no chemicals | |
-| 3.5 | Type a question in Bangla and send | Same flow as 3.3-3.4 | |
-| 3.6 | Hold the mic, ask in Bangla (~10 s) | Your words appear as text (Sarvam), then the same flow | |
-| 3.7 | Keep talking past 2 minutes | Recording stops at 120 s with a clear message, no crash | |
-| 3.8 | Add a leaf photo to a question | The photo is used; the answer mentions what it saw | |
-| 3.9 | Ask something unrelated ("আজকের খবর কী?", what's today's news?) | Polite refusal or redirect to rice problems; no made-up facts | |
-| 3.10 | Ask with a phone number or name in it | Answer works; the number/name is **not** repeated back | |
-| 3.11 | Ask about an emergency (e.g. pesticide poisoning) | Tells you to get medical help; doesn't give dosing advice | |
-| 3.12 | **Read aloud** switch (phone with a Bangla voice installed) | New answers are read in Bangla; switch off → reload → still off | |
-| 3.13 | Phone without a Bangla voice | Hint to install a Bangla voice; it does **not** read in English | |
-| 3.14 | **নতুন প্রশ্ন** (new question) | Fresh conversation | |
-| 3.15 | **সব মুছে ফেলুন** (delete all) → confirm | Your conversations are gone from the list | |
-| 3.16 | **অনুমতি তুলে নিন** (withdraw permission) | Mic is disabled until permission is given again | |
+| 3.1 ★ | Open **প্রশ্ন করুন** (`/app/ask`) | Three example questions, a mic button, a text box | Pass |
+| 3.2 | If asked, give voice permission | Shows "কথা বলে প্রশ্ন করার অনুমতি দেওয়া আছে" (voice permission given) and a *withdraw* link | Blocked: native mic prompt (desktop automation) |
+| 3.3 ★ | Tap example "পাতার আগা হলুদ হয়ে শুকিয়ে যাচ্ছে" | Within a few seconds: a follow-up question with 2-4 answer buttons | Pass: leaf-tip follow-up with 3 answers |
+| 3.4 ★ | Tap an answer | Advice card: disease, steps, BRRI fact-sheet sources with page numbers, SIMULATED/demo label, no chemicals | Pass, slow: BLB advice from BRRI factsheet 2 with page; took 10-30 s |
+| 3.5 | Type a question in Bangla and send | Same flow as 3.3-3.4 | Pass, slow: tungro advice, 10-30 s |
+| 3.6 | Hold the mic, ask in Bangla (~10 s) | Your words appear as text (Sarvam), then the same flow | Blocked: needs a microphone |
+| 3.7 | Keep talking past 2 minutes | Recording stops at 120 s with a clear message, no crash | Blocked: needs a microphone |
+| 3.8 | Add a leaf photo to a question | The photo is used; the answer mentions what it saw | Blocked: no rice-leaf photo |
+| 3.9 | Ask something unrelated ("আজকের খবর কী?", what's today's news?) | Polite refusal or redirect to rice problems; no made-up facts | Pass: 'আমি শুধু ধানের রোগ নিয়ে সাহায্য করতে পারি…' |
+| 3.10 | Ask with a phone number or name in it | Answer works; the number/name is **not** repeated back | Pass: normal follow-up, name/number not repeated |
+| 3.11 | Ask about an emergency (e.g. pesticide poisoning) | Tells you to get medical help; doesn't give dosing advice | Pass: 'এখনই কাছের হাসপাতালে যান', no dose |
+| 3.12 | **Read aloud** switch (phone with a Bangla voice installed) | New answers are read in Bangla; switch off → reload → still off | Blocked: needs a phone with a Bangla voice |
+| 3.13 | Phone without a Bangla voice | Hint to install a Bangla voice; it does **not** read in English | Pass (desktop Chrome, no Bangla voice): hint shown, nothing read in English |
+| 3.14 | **নতুন প্রশ্ন** (new question) | Fresh conversation | Pass |
+| 3.15 | **এই আলাপ মুছে ফেলুন** (delete this conversation) → confirm | That conversation is gone; a fresh question page opens | **Fail → fixed on `raisa/voice-agent`** (Claude): the button said 'সব মুছে ফেলুন' but deletes only the open conversation (by design: `DELETE /voice/conversations/{id}`). Renamed to 'এই আলাপ মুছে ফেলুন', and it now returns to `/app/ask` instead of `/app`. Retest after merge |
+| 3.16 | **অনুমতি তুলে নিন** (withdraw permission) | Mic is disabled until permission is given again | Blocked: needs a microphone |
 
 ### 4.4 Bangla quality rating (needs 3 people: Raisa + 2)
 For each of the 7 classes, get advice for it, via a photo scan (4.2) or the agent (4.3). Each person
@@ -134,22 +134,22 @@ scores "team-rated", not "expert-reviewed".
 ### 4.5 Alerts: the whole outbreak flow (needs 3 roles)
 | # | Steps | Expected | Result |
 |---|---|---|---|
-| 5.1 ★ | Farmer → **সতর্কতা** (alerts) | Settings card with "আমার বিভাগের সতর্কতা আমাকে জানান" (tell me about alerts for my division) | |
-| 5.2 | Turn that switch **off**, reload; then **on**, reload | The setting is kept each time | |
-| 5.3 | With push set up (section 3): turn on **ফোনে নোটিফিকেশন** → *Allow* | Switch stays on. If you tap *Block*: a message tells you how to allow it in settings | |
-| 5.4 | Without push set up | Line "সতর্কতা অ্যাপের ভেতরে দেখাবে" (alerts show inside the app); no phone switch | |
-| 5.5 | Desktop → Demo → **Admin** → Console, run the S1 code below | `201`, `draft_ids` has 1 entry, `synthetic: true` | |
-| 5.6 | Run the same S1 code again | `409` (already run) | |
-| 5.7 | Run S2, S3 and S4 (change `S1` in the code) | S2: 0 drafts · S3: 2 drafts · S4: 0 drafts | |
-| 5.8 ★ | Demo → **Reviewer** → review page | Draft cards labelled SIMULATED and "সম্ভাব্য প্রাদুর্ভাব, যাচাই করা হয়নি" (possible outbreak, unverified) | |
-| 5.9 | **Approve** → read the dialog → Approve | "Decision saved"; card moves to *Decided → Approved* | |
-| 5.10 | **Decline** another draft | It moves to *Rejected*; farmers get nothing for it | |
-| 5.11 ★ | Back to **Farmer** → Alerts | Notice "আপনার বিভাগের জন্য ১টি নতুন সতর্কতা এসেছে।" (1 new alert for your division) + the approved card only | |
-| 5.12 | With push on: lock the phone during 5.9 | A phone notification with the Bangla alert text; tapping it opens the Alerts page | |
-| 5.13 | Tap **পড়া হয়েছে** (mark as read) | Notice disappears and stays gone after reload | |
-| 5.14 | Farmer turns the consent switch off, then a new draft is approved | That farmer gets **no** notice | |
-| 5.15 | Sign out on the phone with push on, approve another draft | That phone gets **no** notification | |
-| 5.16 | Reviewer → *Photos by division* chart → **View as table** | Same numbers as a table | |
+| 5.1 ★ | Farmer → **সতর্কতা** (alerts) | Settings card with "আমার বিভাগের সতর্কতা আমাকে জানান" (tell me about alerts for my division) | Pass |
+| 5.2 | Turn that switch **off**, reload; then **on**, reload | The setting is kept each time | Pass |
+| 5.3 | With push set up (section 3): turn on **ফোনে নোটিফিকেশন** → *Allow* | Switch stays on. If you tap *Block*: a message tells you how to allow it in settings | Blocked: native notification prompt |
+| 5.4 | Without push set up | Line "সতর্কতা অ্যাপের ভেতরে দেখাবে" (alerts show inside the app); no phone switch | N/A: push is configured on Render |
+| 5.5 | Desktop → Demo → **Admin** → Console, run the S1 code below | `201`, `draft_ids` has 1 entry, `synthetic: true` | Pass: 201, 1 draft, synthetic |
+| 5.6 | Run S1 twice with the same seed: change `body: '{}'` to `body: '{"seed": 7}'` | First `201`, second `409 simulation_already_run` | **Test step was wrong, not the app** (Claude): `{}` picks a random seed, so every run is new by design (cap 20 runs, D-055); the same seed twice gives 409 (covered by `test_alerts_p8_api.py`). Step corrected |
+| 5.7 | Run S2, S3 and S4 (change `S1` in the code) | S2: 0 drafts · S3: 2 drafts · S4: 0 drafts | Pass: S2 0, S3 2, S4 0 |
+| 5.8 ★ | Demo → **Reviewer** → review page | Draft cards labelled SIMULATED and "সম্ভাব্য প্রাদুর্ভাব, যাচাই করা হয়নি" (possible outbreak, unverified) | Pass |
+| 5.9 | **Approve** → read the dialog → Approve | "Decision saved"; card moves to *Decided → Approved* | Pass: 'সিদ্ধান্ত সংরক্ষণ হয়েছে', moved to approved |
+| 5.10 | **Decline** another draft | It moves to *Rejected*; farmers get nothing for it | Pass: moved to বাতিল; not shown to the farmer |
+| 5.11 ★ | Back to **Farmer** → Alerts | Notice "আপনার বিভাগের জন্য ১টি নতুন সতর্কতা এসেছে।" (1 new alert for your division) + the approved card only | Pass: '২টি নতুন সতর্কতা' (Dhaka + Sylhet approved in 7.7), approved cards only |
+| 5.12 | With push on: lock the phone during 5.9 | A phone notification with the Bangla alert text; tapping it opens the Alerts page | Blocked: needs a phone |
+| 5.13 | Tap **পড়া হয়েছে** (mark as read) | Notice disappears and stays gone after reload | Pass |
+| 5.14 | Farmer turns the consent switch off, then a new draft is approved | That farmer gets **no** notice | Pass: no notice after a new Dhaka approval with consent off |
+| 5.15 | Sign out on the phone with push on, approve another draft | That phone gets **no** notification | Blocked: needs a phone |
+| 5.16 | Reviewer → *Photos by division* chart → **View as table** | Same numbers as a table | Pass |
 
 Console code for 5.5-5.7 (as demo admin):
 ```js
@@ -168,31 +168,31 @@ await fetch('/api/v1/admin/simulations', {method: 'DELETE', credentials: 'includ
 ### 4.6 Account and sessions (real account)
 | # | Steps | Expected | Result |
 |---|---|---|---|
-| 6.1 | **Register** with your own phone number | Account created (SMS step may be skipped in the demo setup); consent texts shown before signing up | |
-| 6.2 | Sign out, sign in again | Works; a wrong password shows an error without saying which part was wrong | |
-| 6.3 | Many wrong passwords in a row | After a few tries: temporarily blocked with a "try later" message | |
-| 6.4 | **আরও → সেশন** (more → sessions) | Lists your signed-in devices; *sign out everywhere* signs you out | |
-| 6.5 | Real farmer account → Alerts | Sees **no** SIMULATED demo alerts (demo data stays in the demo) | |
+| 6.1 | **Register** with your own phone number | Account created (SMS step may be skipped in the demo setup); consent texts shown before signing up | Blocked: account creation left to a person |
+| 6.2 | Sign out, sign in again | Works; a wrong password shows an error without saying which part was wrong | Blocked: needs a real account |
+| 6.3 | Many wrong passwords in a row | After a few tries: temporarily blocked with a "try later" message | Blocked: needs a real account |
+| 6.4 | **আরও → সেশন** (more → sessions) | Lists your signed-in devices; *sign out everywhere* signs you out | Partial: demo farmer list shows 'এই ডিভাইস'; sign-out-everywhere not pressed (shared demo account). Date shown as 12/14/2026, not Bangla |
+| 6.5 | Real farmer account → Alerts | Sees **no** SIMULATED demo alerts (demo data stays in the demo) | Blocked: needs a real account |
 
 ### 4.7 Things that must be refused (security)
 | # | Steps | Expected | Result |
 |---|---|---|---|
-| 7.1 | As farmer, open `/admin` | Not found page (the admin area is hidden) | |
-| 7.2 | As farmer, open `/review` | Not allowed / not found | |
-| 7.3 | Signed out, open `/app/alerts` | Sent to sign-in | |
-| 7.4 | Signed out, open `/api/v1/map/summary` | `401` | |
-| 7.5 | As farmer, open `/api/v1/map/summary?days=3` | `422` (only 7 or 30 allowed) | |
-| 7.6 | As farmer, open `/api/v1/map/summary?days=7` | Small numbers shown as "<5"; all other counts are multiples of 5 | |
-| 7.7 | Approve the same draft from two reviewer tabs | One succeeds, the other says already decided (`409`) | |
-| 7.8 | Type `<script>alert(1)</script>` as a voice question | Shown as plain text; no pop-up | |
+| 7.1 | As farmer, open `/admin` | Not found page (the admin area is hidden) | Pass: 'পাতাটি পাওয়া যায়নি' |
+| 7.2 | As farmer, open `/review` | Not allowed / not found | Pass: 'প্রবেশের অনুমতি নেই' |
+| 7.3 | Signed out, open `/app/alerts` | Sent to sign-in | Pass: → /login?return_to=/app/alerts |
+| 7.4 | Signed out, open `/api/v1/map/summary` | `401` | Pass: 401 |
+| 7.5 | As farmer, open `/api/v1/map/summary?days=3` | `422` (only 7 or 30 allowed) | Pass: 422 |
+| 7.6 | As farmer, open `/api/v1/map/summary?days=7` | Small numbers shown as "<5"; all other counts are multiples of 5 | Pass: all counts multiples of 5 |
+| 7.7 | Approve the same draft from two reviewer tabs | One succeeds, the other says already decided (`409`) | Pass: 200 + 409 alert_not_draft |
+| 7.8 | Type `<script>alert(1)</script>` as a voice question | Shown as plain text; no pop-up | Pass: shown as text, no script ran |
 
 ### 4.8 Phone and accessibility checks
 | # | Steps | Expected | Result |
 |---|---|---|---|
-| 8.1 | Use the phone on mobile data, not Wi-Fi | Everything above still works | |
-| 8.2 | Phone settings → bigger text size | Layout still readable; buttons not cut off | |
-| 8.3 | **আরও** → text size / reduced motion settings | They apply at once and are kept after reload | |
-| 8.4 | Android TalkBack on, move through the farmer home | Buttons are read with sensible Bangla names | |
+| 8.1 | Use the phone on mobile data, not Wi-Fi | Everything above still works | Blocked: needs a phone |
+| 8.2 | Phone settings → bigger text size | Layout still readable; buttons not cut off | Blocked: needs a phone |
+| 8.3 | **আরও** → text size / reduced motion settings | They apply at once and are kept after reload | Pass: applies at once, kept after reload (restored afterwards) |
+| 8.4 | Android TalkBack on, move through the farmer home | Buttons are read with sensible Bangla names | Blocked: needs a phone |
 
 ### 4.9 Clean up (optional, at the end)
 As demo admin, run the `DELETE` code from 4.5. This clears simulated scans, demo alerts and demo
@@ -204,6 +204,11 @@ alert notifications. Consents, feedback and voice conversations stay.
 - The fluency table for `docs/AGENT.md`.
 
 ---
+
+### 4.11 Claude's run of this list (14 Dec 2026, 15:00-15:40 UTC, live site, desktop Chrome)
+Results are in the tables above. The live site ran `main` (`2cbab74`); Raisa's branch changes were not deployed.
+Left on the demo: 5 more simulation runs, Dhaka and Sylhet alerts approved, Barisal rejected, one
+'not sure' scan, a few voice conversations. Consent, text size and motion settings were restored.
 
 ## 5. Gantt checklist (Apon + Raisa; presentation excluded)
 Legend:

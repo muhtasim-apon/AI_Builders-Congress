@@ -13,13 +13,15 @@ import {
   Megaphone,
   Mic,
   ShieldCheck,
+  ThumbsDown,
+  ThumbsUp,
 } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { BottomTabBar } from '../../components/nav/BottomTabBar'
 import { OfflineBanner } from '../../components/nav/OfflineBanner'
-import { Badge, SimulatedBadge } from '../../components/ui/badge'
+import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { ConfidenceBandChip } from '../../components/ui/chips'
@@ -29,7 +31,6 @@ import {
   BotanicalGrowth,
   CropScanAnimation,
   LivingFieldContours,
-  MotionToggle,
 } from '../../components/app/LivingEarth'
 import { useUiPrefs, TEXT_SCALES } from '../../lib/uiPrefs'
 import { AnimatedOutlet } from '../../components/app/PageTransition'
@@ -46,6 +47,7 @@ import {
   useMarkNotificationsRead,
   useNotifications,
   useScan,
+  useScanFeedback,
   useScans,
   type OutbreakAlert,
   type Scan,
@@ -105,7 +107,7 @@ export function FarmerLayout() {
   const [queued, setQueued] = useState(0)
   const { t } = useTranslation()
   return (
-    <div className="pb-24">
+    <div>
       <OfflineBanner />
       <OutboxSync onCount={setQueued} />
       {queued > 0 ? (
@@ -141,7 +143,6 @@ export function FarmerHomePage() {
   const scans = useScans()
   const alerts = useAlerts()
   const kb = useKbSources()
-  const demo = state?.role?.startsWith('DEMO_') ?? false
   const all = scans.data ?? []
   // "Confident" = the model gave an answer instead of abstaining; it is not a correctness claim.
   const confident = all.filter((s) => s.status !== 'not_sure').length
@@ -150,10 +151,7 @@ export function FarmerHomePage() {
   return (
     <section>
       <header className="earth-page-heading">
-        <div className="flex flex-wrap items-center gap-3">
-          <p>{formatDate(new Date(), locale)}</p>
-          {demo ? <SimulatedBadge /> : null}
-        </div>
+        <p>{formatDate(new Date(), locale)}</p>
         <h1>
           {t(`farmerHome.greeting.${dayPart(new Date())}`, { name: state?.display_name ?? '' })}
         </h1>
@@ -313,7 +311,6 @@ function ScanRow({ scan }: { scan: Scan }) {
           <span className="block font-semibold">{name}</span>
           <span className="block text-sm text-muted">{formatExact(scan.created_at, locale)}</span>
         </span>
-        {scan.synthetic ? <SimulatedBadge /> : null}
         <ChevronRight className="h-5 w-5 text-muted" aria-hidden="true" />
         <span className="sr-only">{t('cg.history.open')}</span>
       </Link>
@@ -523,10 +520,7 @@ export function ResultPage() {
   const s = scan.data
   return (
     <section className="earth-result space-y-5">
-      <div className="flex items-center justify-between gap-2">
-        <h1>{t('result.title')}</h1>
-        {s.synthetic ? <SimulatedBadge /> : null}
-      </div>
+      <h1>{t('result.title')}</h1>
       <p className="text-sm text-muted">{formatExact(s.created_at, locale)}</p>
 
       {preview ? (
@@ -569,6 +563,7 @@ export function ResultPage() {
         </>
       ) : null}
       {s.status === 'not_sure' ? <NotSure scan={s} /> : null}
+      {s.advice && s.advice_source !== 'none' ? <AdviceFeedback scan={s} /> : null}
 
       <Button asChild size="xl-farmer" variant="secondary">
         <Link to={`/app/ask?scan=${encodeURIComponent(s.id)}`}>
@@ -594,6 +589,48 @@ export function ResultPage() {
         </p>
       </details>
     </section>
+  )
+}
+
+function AdviceFeedback({ scan }: { scan: Scan }) {
+  const { t } = useTranslation()
+  const save = useScanFeedback(scan.id)
+  if (scan.my_feedback != null) {
+    return (
+      <p role="status" className="rounded-lg border border-border bg-surface p-4">
+        {t('result.feedback.thanks')}
+      </p>
+    )
+  }
+  return (
+    <Card>
+      <p className="text-lg font-semibold">{t('result.feedback.question')}</p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <Button
+          size="xl-farmer"
+          variant="outline"
+          disabled={save.isPending}
+          onClick={() => save.mutate(true)}
+        >
+          <ThumbsUp className="h-6 w-6" aria-hidden="true" />
+          {t('result.feedback.helpful')}
+        </Button>
+        <Button
+          size="xl-farmer"
+          variant="outline"
+          disabled={save.isPending}
+          onClick={() => save.mutate(false)}
+        >
+          <ThumbsDown className="h-6 w-6" aria-hidden="true" />
+          {t('result.feedback.notHelpful')}
+        </Button>
+      </div>
+      {save.isError ? (
+        <p role="alert" className="mt-3 text-sm text-danger">
+          {t('errors.generic')}
+        </p>
+      ) : null}
+    </Card>
   )
 }
 
@@ -694,10 +731,7 @@ export function AlertCard({ alert, children }: { alert: OutbreakAlert; children?
       <div className="flex items-start gap-3">
         <Megaphone className="mt-1 h-6 w-6 shrink-0 text-warning" aria-hidden="true" />
         <div className="flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="warning">{t('cg.alerts.unverified')}</Badge>
-            {alert.synthetic ? <SimulatedBadge /> : null}
-          </div>
+          <Badge tone="warning">{t('cg.alerts.unverified')}</Badge>
           <p className="mt-2 text-lg font-semibold">{disease}</p>
           <p className="mt-1">
             {t('cg.alerts.body', {
@@ -799,10 +833,6 @@ export function MorePage() {
       </Link>
       <div className="earth-settings-group">
         <h2 className="text-card">{t('earth.accessibility')}</h2>
-        <div className="earth-settings-row">
-          <span>{t('earth.motion')}</span>
-          <MotionToggle />
-        </div>
         <div className="earth-settings-row">
           <label htmlFor="text-size">{t('earth.textSize')}</label>
           <select

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import socket
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -73,7 +74,8 @@ def database_unavailable(exc: BaseException) -> bool:
         # the driver's SQLSTATE: 08 = connection, 57P = shutdown or starting up, 53300 = too many
         state = str(getattr(exc.orig, "sqlstate", None) or "")
         return state.startswith(("08", "57P")) or state == "53300"
-    if isinstance(exc, PoolTimeoutError | ConnectionError | TimeoutError):
+    # gaierror: Docker/host DNS cannot resolve the database host while it restarts (P11 drill)
+    if isinstance(exc, PoolTimeoutError | ConnectionError | TimeoutError | socket.gaierror):
         return True
     state = str(getattr(exc, "sqlstate", None) or "")  # raised by the driver while connecting
     return state.startswith(("08", "57P")) or state == "53300"

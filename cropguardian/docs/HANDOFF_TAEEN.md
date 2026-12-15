@@ -134,7 +134,7 @@ team-chosen and not validated; say so in `DECISIONS.md` until this runs.
    pushed yet; expected until the push.
 7. Once, the first "View as a farmer" click ended on `/review` showing the demo page; could not
    reproduce. Watch for it.
-8. **Done 15 Dec (D-064):** the admin demo is no longer public; admin is staff-only (live after push).
+8. **Done 15 Dec (D-072):** the admin demo is no longer public; admin is staff-only (live after push).
 
 ## 5. Test data I created (demo tenant, synthetic, wiped automatically)
 One scan (drawn leaf, Dhaka, "Rice blast"), one helpful feedback, one follow-up conversation.

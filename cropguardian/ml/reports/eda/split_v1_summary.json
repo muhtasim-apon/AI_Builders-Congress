@@ -1,0 +1,43 @@
+{
+  "by_split": {
+    "excluded": 68,
+    "test": 699,
+    "train": 3248,
+    "val": 695
+  },
+  "by_split_and_class": {
+    "excluded/bacterial_leaf_blight": 22,
+    "excluded/blast": 2,
+    "excluded/brown_spot": 4,
+    "excluded/healthy": 10,
+    "excluded/narrow_brown_spot": 10,
+    "excluded/tungro": 20,
+    "test/bacterial_leaf_blight": 61,
+    "test/blast": 108,
+    "test/brown_spot": 53,
+    "test/healthy": 162,
+    "test/narrow_brown_spot": 70,
+    "test/sheath_blight": 94,
+    "test/tungro": 151,
+    "train/bacterial_leaf_blight": 280,
+    "train/blast": 503,
+    "train/brown_spot": 246,
+    "train/healthy": 753,
+    "train/narrow_brown_spot": 326,
+    "train/sheath_blight": 438,
+    "train/tungro": 702,
+    "val/bacterial_leaf_blight": 59,
+    "val/blast": 107,
+    "val/brown_spot": 53,
+    "val/healthy": 161,
+    "val/narrow_brown_spot": 70,
+    "val/sheath_blight": 94,
+    "val/tungro": 151
+  },
+  "excluded_mixed_label_images": 68,
+  "groups": 3724,
+  "images": 4710,
+  "max_hamming": 6,
+  "multi_image_groups": 749,
+  "seed": 20261016
+}
