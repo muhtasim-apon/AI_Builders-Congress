@@ -1,0 +1,128 @@
+{
+  "generated_at": "2026-12-15T16:24:20+00:00",
+  "commit": "8bfd21a5e418afe5ea45637408ade9b46f760fab",
+  "synthetic": true,
+  "label": "SIMULATED, not field data",
+  "scenarios": [
+    "S1",
+    "S2",
+    "S3",
+    "S4"
+  ],
+  "seeds_per_scenario": 200,
+  "default": {
+    "min_cases": 3,
+    "window_days": 7
+  },
+  "results": [
+    {
+      "min_cases": 2,
+      "window_days": 3,
+      "drafts_correct": 353,
+      "drafts_unwanted": 43,
+      "clusters_missed": 247,
+      "draft_precision": 0.8914,
+      "cluster_recall": 0.5883
+    },
+    {
+      "min_cases": 2,
+      "window_days": 7,
+      "drafts_correct": 600,
+      "drafts_unwanted": 200,
+      "clusters_missed": 0,
+      "draft_precision": 0.75,
+      "cluster_recall": 1.0
+    },
+    {
+      "min_cases": 2,
+      "window_days": 14,
+      "drafts_correct": 600,
+      "drafts_unwanted": 200,
+      "clusters_missed": 0,
+      "draft_precision": 0.75,
+      "cluster_recall": 1.0
+    },
+    {
+      "min_cases": 3,
+      "window_days": 3,
+      "drafts_correct": 123,
+      "drafts_unwanted": 0,
+      "clusters_missed": 477,
+      "draft_precision": 1.0,
+      "cluster_recall": 0.205
+    },
+    {
+      "min_cases": 3,
+      "window_days": 7,
+      "drafts_correct": 600,
+      "drafts_unwanted": 0,
+      "clusters_missed": 0,
+      "draft_precision": 1.0,
+      "cluster_recall": 1.0
+    },
+    {
+      "min_cases": 3,
+      "window_days": 14,
+      "drafts_correct": 600,
+      "drafts_unwanted": 0,
+      "clusters_missed": 0,
+      "draft_precision": 1.0,
+      "cluster_recall": 1.0
+    },
+    {
+      "min_cases": 4,
+      "window_days": 3,
+      "drafts_correct": 30,
+      "drafts_unwanted": 0,
+      "clusters_missed": 570,
+      "draft_precision": 1.0,
+      "cluster_recall": 0.05
+    },
+    {
+      "min_cases": 4,
+      "window_days": 7,
+      "drafts_correct": 400,
+      "drafts_unwanted": 0,
+      "clusters_missed": 200,
+      "draft_precision": 1.0,
+      "cluster_recall": 0.6667
+    },
+    {
+      "min_cases": 4,
+      "window_days": 14,
+      "drafts_correct": 400,
+      "drafts_unwanted": 0,
+      "clusters_missed": 200,
+      "draft_precision": 1.0,
+      "cluster_recall": 0.6667
+    },
+    {
+      "min_cases": 5,
+      "window_days": 3,
+      "drafts_correct": 2,
+      "drafts_unwanted": 0,
+      "clusters_missed": 598,
+      "draft_precision": 1.0,
+      "cluster_recall": 0.0033
+    },
+    {
+      "min_cases": 5,
+      "window_days": 7,
+      "drafts_correct": 200,
+      "drafts_unwanted": 0,
+      "clusters_missed": 400,
+      "draft_precision": 1.0,
+      "cluster_recall": 0.3333
+    },
+    {
+      "min_cases": 5,
+      "window_days": 14,
+      "drafts_correct": 200,
+      "drafts_unwanted": 0,
+      "clusters_missed": 400,
+      "draft_precision": 1.0,
+      "cluster_recall": 0.3333
+    }
+  ],
+  "note": "Designed clusters = scenario groups with >= 3 reports. At the default rule the check is partly circular (the scenarios were written around it). Other rows show how the team-chosen threshold and window change drafts on the same simulated reports."
+}
