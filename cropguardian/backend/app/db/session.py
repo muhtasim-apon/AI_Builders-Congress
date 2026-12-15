@@ -10,8 +10,10 @@ import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from typing import Any
 from uuid import uuid4
 
+import asyncpg
 from sqlalchemy import MetaData, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -68,7 +70,7 @@ def unique_statement_name() -> str:
 def make_engine(settings: Settings) -> AsyncEngine:
     if not settings.database_url:
         raise RuntimeError("DATABASE_URL not configured")
-    return create_async_engine(
+    engine = create_async_engine(
         normalise_async_url(settings.database_url),
         pool_size=settings.db_pool_size,
         max_overflow=0,
@@ -89,6 +91,25 @@ def make_engine(settings: Settings) -> AsyncEngine:
             },
         },
     )
+    discard_broken_on_ping(engine)
+    return engine
+
+
+def discard_broken_on_ping(engine: AsyncEngine) -> None:
+    """A pooled connection left mid-operation (its request was cancelled while the database
+    restarted) fails pre-ping with asyncpg's InternalClientError, which SQLAlchemy does not treat as
+    a disconnect, so the next request got a 500 (P11 Postgres drill, 15 Dec). Only during the ping,
+    report it as dead: the pool drops it and reconnects. Elsewhere the error stays a 500."""
+    dialect = engine.sync_engine.dialect
+    ping = dialect.do_ping
+
+    def do_ping(dbapi_connection: Any) -> bool:
+        try:
+            return ping(dbapi_connection)
+        except asyncpg.InternalClientError:
+            return False
+
+    dialect.do_ping = do_ping  # type: ignore[method-assign]
 
 
 @asynccontextmanager
