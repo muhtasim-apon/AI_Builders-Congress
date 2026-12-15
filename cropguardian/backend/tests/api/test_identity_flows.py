@@ -410,7 +410,10 @@ def test_demo_sessions_are_confined_to_the_demo_tenant(app_client: Api):
     assert app_client.patch("/api/v1/me", {"display_name": "Hacked"}).status_code == 403
     assert app_client.get("/api/v1/admin/users").status_code == 404
 
-    admin = app_client.post("/api/v1/demo/session", {"role": "DEMO_ADMIN"})
+    # the demo admin is hidden: the public endpoint answers like an unknown admin route
+    hidden = app_client.post("/api/v1/demo/session", {"role": "DEMO_ADMIN"})
+    assert hidden.status_code == 404 and hidden.json()["code"] == "not_found"
+    admin = app_client.post("/api/v1/__test__/demo-admin-session", {})
     assert admin.status_code == 201
     users = app_client.get("/api/v1/admin/users").json()["users"]
     assert users and {u["role"] for u in users} <= {"DEMO_FARMER", "DEMO_REVIEWER", "DEMO_ADMIN"}

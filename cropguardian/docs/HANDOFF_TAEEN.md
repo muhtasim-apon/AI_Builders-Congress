@@ -120,8 +120,12 @@ team-chosen and not validated; say so in `DECISIONS.md` until this runs.
    chunks or say the sources don't cover it.
 2. **Sara:** "Listen" on the result page speaks Bangla with no Bangla voice installed; the Ask page
    shows a hint about installing one, the result page doesn't.
-3. **Sara:** on `/demo` the three buttons stay disabled for about 8–14 s with no message (the
-   proof-of-work CAPTCHA). Show "Getting ready…".
+3. **Sara:** on `/demo` the buttons wait behind "Verifying…" (proof-of-work CAPTCHA). Solving takes
+   about 0.5 s, but `frontend/src/lib/captcha.ts` yields with `setTimeout(0)` every 500 tries, and
+   Chrome throttles timers in a background tab, so a farmer who switches apps can wait 30–60 s.
+   Solve in a Web Worker (or yield far less often).
+   Also: `/staff` is headed "Staff registration" but it is a sign-in form; "Your devices" shows the
+   date as `12/15/2026, 10:12:34 PM` instead of the app's `15 Dec 2026` style.
 4. **Sara:** the Trust Centre "Limits" block shows raw keys (`abstain_below`, `outbreak_rule`,
    `image_retention`) instead of translated labels.
 5. **Sara/Raisa:** with the UI in English, the advice steps still show only in Bangla. Decide if that
@@ -130,6 +134,7 @@ team-chosen and not validated; say so in `DECISIONS.md` until this runs.
    pushed yet; expected until the push.
 7. Once, the first "View as a farmer" click ended on `/review` showing the demo page; could not
    reproduce. Watch for it.
+8. **Done 15 Dec (D-064):** the admin demo is no longer public; admin is staff-only (live after push).
 
 ## 5. Test data I created (demo tenant, synthetic, wiped automatically)
 One scan (drawn leaf, Dhaka, "Rice blast"), one helpful feedback, one follow-up conversation.

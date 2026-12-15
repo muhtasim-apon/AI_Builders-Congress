@@ -281,7 +281,6 @@
     "subtitle": "Pick a role without creating an account.",
     "farmer": "View as a farmer",
     "reviewer": "View as a reviewer",
-    "admin": "View as an admin",
     "note": "All demo data is fake. It is wiped after a while.",
     "timeLeft": "Time left: {{minutes}} minutes"
   },

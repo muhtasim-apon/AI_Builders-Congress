@@ -78,7 +78,7 @@ export const authApi = {
     api.post<void>('/api/v1/auth/password/reset', body, { quiet401: true }),
   totpSetup: () => api.post<{ secret: string; otpauth_uri: string }>('/api/v1/auth/totp/setup'),
   totpConfirm: (code: string) => api.post<SessionReply>('/api/v1/auth/totp/confirm', { code }),
-  demoSession: (body: { role: 'DEMO_FARMER' | 'DEMO_REVIEWER' | 'DEMO_ADMIN'; captcha: string }) =>
+  demoSession: (body: { role: 'DEMO_FARMER' | 'DEMO_REVIEWER'; captcha: string }) =>
     api.post<SessionReply>('/api/v1/demo/session', body, { quiet401: true }),
   sessions: () =>
     api.get<{

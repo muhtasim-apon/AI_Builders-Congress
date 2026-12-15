@@ -4,10 +4,14 @@ between tests. A startup assertion and a boot test prove it is absent everywhere
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from typing import Any
+
+from fastapi import APIRouter, Request, Response
 
 from app.api import deps
+from app.api.v1.auth import _session_reply
 from app.core.errors import AppError
+from app.services import demo as demo_service
 
 router = APIRouter(prefix="/api/v1/__test__", tags=["test-only"], include_in_schema=False)
 
@@ -32,6 +36,18 @@ async def last_email_link(email: str, container: deps.Ctn) -> dict[str, str]:
     if email.lower() not in box.links:
         raise AppError(404, "not_found")
     return {"link": box.last_link(email)}
+
+
+@router.post("/demo-admin-session", status_code=201)
+async def demo_admin_session(
+    container: deps.Ctn, ctx: deps.Ctx, response: Response
+) -> dict[str, Any]:
+    """The demo admin is hidden from the public demo (services/demo.py); tests open it here."""
+    _mailbox(container)
+    token, data = await demo_service.start_demo_session(
+        container.engine, container.sessions, ctx, "DEMO_ADMIN", allow_hidden=True
+    )
+    return await _session_reply(container, response, token, data, "home")
 
 
 @router.post("/reset-limits", status_code=204)
