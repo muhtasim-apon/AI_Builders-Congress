@@ -1,6 +1,6 @@
 # Runtime dependencies (pinned). Hash-locked requirements.lock is produced by `make lock`
 # (pip-compile --generate-hashes) in CI/Docker; this file is the human-edited source.
-fastapi==0.156.4
+fastapi==0.168.0
 starlette==1.9.0  # pinned explicitly: security-critical transitive (7 advisories fixed vs 0.41.x)
 uvicorn[standard]==0.34.0
 gunicorn==23.0.0
